@@ -209,7 +209,7 @@ export function playPowerOn(): void {
 }
 
 /** Short synthesized note: oscillator → gain envelope → destination */
-function tone(ctx: AudioContext, opts: { type: OscillatorType; from: number; to?: number; at: number; duration: number; peak: number }) {
+export function tone(ctx: AudioContext, opts: { type: OscillatorType; from: number; to?: number; at: number; duration: number; peak: number }) {
   const osc = ctx.createOscillator()
   const gain = ctx.createGain()
   osc.type = opts.type
@@ -225,7 +225,7 @@ function tone(ctx: AudioContext, opts: { type: OscillatorType; from: number; to?
 }
 
 /** Resumes a suspended context (must follow a user gesture) and returns it */
-function liveContext(): AudioContext | null {
+export function liveContext(): AudioContext | null {
   const ctx = getAudioContext()
   if (!ctx) return null
   if (ctx.state === 'suspended') ctx.resume().catch(() => {})

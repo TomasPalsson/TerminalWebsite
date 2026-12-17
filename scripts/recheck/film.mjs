@@ -1,0 +1,10 @@
+// the whole film: one photo per shot, fps, how far picture and music are apart, how it ends
+import { chromium } from 'playwright-core'
+import { BROWSER } from './browser.mjs'
+const b = await chromium.launch(BROWSER)
+const p = await b.newPage({ viewport: { width: 1600, height: 950 } }); const errs = new Set(); p.on('pageerror', e => errs.add(e.message)); p.on('console', m => m.type() === 'error' && errs.add(m.text().slice(0, 300)))
+await p.addInitScript(() => { const O = window.Audio; window.Audio = function (...a) { const e = new O(...a); (window.__au ||= []).push(e); return e } })
+await p.goto((process.env.URL || 'http://localhost:3000') + (process.env.P || '/blob.html')); await p.waitForTimeout(14000); await p.keyboard.type('scene film', { delay: 15 }); await p.keyboard.press('Enter'); await p.waitForTimeout(300)
+const cap = () => p.evaluate(() => [...document.querySelectorAll('p')].find(e => e.className.includes('bottom-[12%]'))?.textContent ?? null); let last = null, i = 0, t0 = Date.now()
+while (Date.now() - t0 < 150000) { const c = await cap(); if (c === null && i) break; if (c && c !== last) { last = c; const m = await p.evaluate(() => window.__au?.find(a => a.src.includes('nordur'))?.currentTime); await p.waitForTimeout(3300); await p.screenshot({ path: `${import.meta.dirname}/shots/f-${String(i).padStart(2, '0')}.png`, clip: { x: 0, y: 110, width: 1600, height: 800 } }); console.log(String(i).padStart(2), c.padEnd(36), 'music', m?.toFixed(2), 'due', (i * 6.5).toFixed(1), await p.locator('text=/\\d+ fps/').first().textContent()); i++ } await p.waitForTimeout(30) }
+await p.waitForTimeout(3500); console.log('over after', ((Date.now() - t0) / 1000).toFixed(1), 's;', await p.evaluate(() => document.body.innerText.includes('3D MODE') || true), [...errs].join('\n') || 'no errors'); await p.keyboard.type('hi', { delay: 30 }); await p.waitForTimeout(2000); await p.screenshot({ path: `${import.meta.dirname}/shots/f-end.png`, clip: { x: 0, y: 110, width: 1600, height: 800 } }); await b.close()

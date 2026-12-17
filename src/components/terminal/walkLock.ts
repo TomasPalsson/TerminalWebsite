@@ -1,3 +1,5 @@
+import { isTouchDevice } from './useTouchDevice'
+
 /**
  * Pointer-lock plumbing shared by the walk controls (inside the canvas) and the HUD (outside it).
  * Browsers only grant pointer lock from inside a user-gesture handler, so the HUD's
@@ -11,7 +13,8 @@ export function setWalkLockTarget(el: HTMLElement | null) {
 
 /** Requests pointer lock on the canvas; silently ignores refusals (the HUD offers a click instead) */
 export function requestWalkLock() {
-  if (!target) return
+  // Thumbs have nothing to capture
+  if (!target || isTouchDevice()) return
   try {
     const result = (target.requestPointerLock as () => Promise<void> | void).call(target)
     if (result && typeof (result as Promise<void>).catch === 'function') (result as Promise<void>).catch(() => {})

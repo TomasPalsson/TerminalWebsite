@@ -2,7 +2,7 @@ import type { Profile } from '@/types/profile'
 import { formatMonth, formatPeriod, visible } from '@/services/profile'
 
 /** What kind of thing hangs in the room; drives both the 3D rendering and the info card */
-export type ExhibitKind = 'poster' | 'cert' | 'board' | 'shelf' | 'sign' | 'corkboard' | 'duck' | 'window' | 'clock' | 'lava'
+export type ExhibitKind = 'poster' | 'cert' | 'board' | 'shelf' | 'sign' | 'corkboard' | 'duck' | 'window' | 'clock' | 'lava' | 'cat'
 
 export type ExhibitLink = { label: string; href: string }
 
@@ -28,20 +28,50 @@ export type Exhibit = {
 /** Interior of the room; walls sit just outside these */
 export const ROOM = {
   floorY: -0.86,
-  ceilingY: 2.1,
+  ceilingY: 2.35,
   minX: -3.2,
   maxX: 3.2,
   minZ: -0.8,
   maxZ: 5.2,
 } as const
 
+/** Top surface of the desk; the computer model's base sits exactly here */
+export const DESK_TOP_Y = -0.062
+
+/** The monitor's flat lid, where the cat sleeps */
+export const MONITOR_TOP_Y = 0.602
+
+/** Panoramic opening in the back wall, centred behind the desk */
+export const WINDOW = { x: 0, y: 0.68, width: 4.2, height: 1.86 } as const
+
 /** Footprint of the desk (with a little margin) that the player cannot walk into */
 export const DESK_BOUNDS = { minX: -1.4, maxX: 1.4, minZ: -0.75, maxZ: 1.05 } as const
+
+/** Everything on the floor that blocks walking; matches what room/placements.ts puts there */
+export const OBSTACLES: readonly { minX: number; maxX: number; minZ: number; maxZ: number }[] = [
+  DESK_BOUNDS,
+  { minX: 1.7, maxX: 2.8, minZ: 3.75, maxZ: 4.85 },
+  // Server rack, sofa and the lamp table beside it
+  { minX: 2.2, maxX: 3.2, minZ: -0.8, maxZ: 2.45 },
+  // Coffee table
+  { minX: 1.7, maxX: 2.3, minZ: 0.5, maxZ: 1.75 },
+  // Sideboard
+  { minX: -3.2, maxX: -2.5, minZ: 0.5, maxZ: 3.2 },
+  // Box under the ukulele
+  { minX: 2.6, maxX: 3.2, minZ: 3.55, maxZ: 4.15 },
+  // Wood stove and its hearth
+  { minX: -0.78, maxX: 0.2, minZ: 4.35, maxZ: 5.2 },
+  // Storage shelves and the box beside them
+  { minX: 0.2, maxX: 1.55, minZ: 4.55, maxZ: 5.2 },
+  { minX: -3.2, maxX: -2.15, minZ: -0.8, maxZ: 0.25 },
+]
 
 const WALL_GAP = 0.012
 const LEFT_X = ROOM.minX + WALL_GAP
 const RIGHT_X = ROOM.maxX - WALL_GAP
 const BACK_Z = ROOM.minZ + WALL_GAP
+/** Things hung on the back wall sit proud of its battens (see WallPanels) */
+const BATTEN_Z = BACK_Z + 0.024
 
 const DUCK_TIPS = [
   'Explain the bug to me, line by line. I will not interrupt.',
@@ -55,15 +85,15 @@ const DUCK_TIPS = [
 /** A random tip from the debugging duck */
 export const duckTip = (random = Math.random) => DUCK_TIPS[Math.floor(random() * DUCK_TIPS.length)]
 
-/** Things that need no profile data */
-const staticExhibits = (name: string, role: string): Exhibit[] => [
+/** On and over the window wall, whoever lives here */
+const wallExhibits = (name: string, role: string): Exhibit[] => [
   {
     id: 'sign',
     kind: 'sign',
     title: name,
     subtitle: role,
-    lines: ['Welcome to the room. Walk around (Explore) or type scene look.'],
-    position: [0, 1.45, BACK_Z],
+    lines: ['Welcome to the room. The posters, boards and books are all things I made, did or use.'],
+    position: [0, 1.98, BATTEN_Z],
     rotationY: 0,
     size: [2.4, 0.5],
   },
@@ -73,19 +103,9 @@ const staticExhibits = (name: string, role: string): Exhibit[] => [
     title: 'Kópavogur, Iceland',
     subtitle: 'The view from the office',
     lines: ['Aurora most winter nights. Wind every night.'],
-    position: [2.3, 1.05, BACK_Z],
+    position: [WINDOW.x, WINDOW.y, BACK_Z],
     rotationY: 0,
-    size: [1.1, 0.9],
-  },
-  {
-    id: 'duck',
-    kind: 'duck',
-    title: 'Debugging duck',
-    subtitle: 'Senior rubber consultant',
-    lines: [],
-    position: [-0.34, -0.062, 0.32],
-    rotationY: 0.4,
-    size: [0.1, 0.1],
+    size: [WINDOW.width, WINDOW.height],
   },
   {
     id: 'clock',
@@ -93,9 +113,23 @@ const staticExhibits = (name: string, role: string): Exhibit[] => [
     title: 'Reykjavík time',
     subtitle: 'UTC all year — Iceland skips daylight saving',
     lines: ['Runs on real time. Deadlines run on it too.'],
-    position: [-2.3, 1.3, BACK_Z],
+    position: [-2.65, 1.5, BATTEN_Z + 0.02],
     rotationY: 0,
     size: [0.42, 0.42],
+  },
+]
+
+/** What sits on the desk */
+const DESK_EXHIBITS: Exhibit[] = [
+  {
+    id: 'duck',
+    kind: 'duck',
+    title: 'Debugging duck',
+    subtitle: 'Senior rubber consultant',
+    lines: [],
+    position: [-0.56, DESK_TOP_Y, 0.4],
+    rotationY: 0.4,
+    size: [0.1, 0.1],
   },
   {
     id: 'lava',
@@ -103,9 +137,19 @@ const staticExhibits = (name: string, role: string): Exhibit[] => [
     title: 'Lava lamp',
     subtitle: 'Est. 1996 · still compiling',
     lines: ['Thinking indicator for the whole desk. Wax rises when the build passes.'],
-    position: [0.98, -0.062, -0.1],
+    position: [0.98, DESK_TOP_Y, -0.05],
     rotationY: 0,
-    size: [0.12, 0.36],
+    size: [0.12, 0.42],
+  },
+  {
+    id: 'cat',
+    kind: 'cat',
+    title: 'Process 9 (sleeping)',
+    subtitle: 'Found the warmest thing in the room',
+    lines: ['Uses 0% CPU and all of its heat.', 'Pet to wake. Do not kill -9: it has eight left.'],
+    position: [0, MONITOR_TOP_Y, 0.12],
+    rotationY: 0,
+    size: [0.46, 0.2],
   },
 ]
 
@@ -131,7 +175,7 @@ const certExhibits = (profile: Profile): Exhibit[] =>
     lines: cert.description ? [cert.description.en] : [],
     links: [{ label: 'Verify credential', href: cert.link }],
     image: cert.badge,
-    position: [i === 0 ? -1.25 : 1.25, 0.85, BACK_Z],
+    position: [i === 0 ? -2.65 : 2.65, 0.82, BATTEN_Z],
     rotationY: 0,
     size: [0.55, 0.55],
   }))
@@ -229,7 +273,7 @@ const contactExhibit = ({ contact }: Profile): Exhibit => ({
  * - contact corkboard by the door
  */
 export function buildExhibits(profile: Profile | null): Exhibit[] {
-  const base = staticExhibits(profile?.name ?? 'Tómas Ari Pálsson', profile?.role.en ?? 'Software Engineer')
+  const base = [...wallExhibits(profile?.name ?? 'Tómas Ari Pálsson', profile?.role.en ?? 'Software Engineer'), ...DESK_EXHIBITS]
   if (!profile) return base
   return [
     ...base,
@@ -246,8 +290,11 @@ export const exhibitNormal = (e: Exhibit): [number, number] => [Math.sin(e.rotat
 
 /** Camera position + target that frames the exhibit from the front */
 export function exhibitView(e: Exhibit): { position: [number, number, number]; target: [number, number, number] } {
+  // The window is framed from just above the monitor, looking out
+  if (e.kind === 'window') return { position: [0, 0.98, 0.75], target: [0, 0.94, e.position[2]] }
   const [nx, nz] = exhibitNormal(e)
   const distance = Math.min(2.2, Math.max(0.7, Math.max(...e.size) * 1.4))
+  if (e.kind === 'cat') return { position: [-0.14, e.position[1] + 0.2, 0.9], target: [0.01, e.position[1] + 0.03, e.position[2]] }
   const eyeY = e.kind === 'duck' || e.kind === 'lava' ? e.position[1] + 0.3 : e.position[1] + 0.05
   return {
     position: [e.position[0] + nx * distance, eyeY, e.position[2] + nz * distance],

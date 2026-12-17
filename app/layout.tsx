@@ -19,6 +19,11 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
+      <head>
+        {/* A link, not a CSS @import: the production build drops the import and the fonts never load */}
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,100..800;1,100..800&family=Winky+Sans:ital,wght@0,300..900;1,300..900&display=swap" />
+      </head>
       <body className="bg-neutral-950 h-full">
         <DatadogInit />
         <Providers>

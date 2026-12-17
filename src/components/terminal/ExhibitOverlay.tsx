@@ -6,6 +6,7 @@ import { duckTip, type ExhibitLink } from './exhibits'
 import { useSceneStore } from './sceneStore'
 import { closeCard } from './exhibitActions'
 import { requestWalkLock } from './walkLock'
+import { useTouchDevice } from './useTouchDevice'
 import { MousePointerClick } from 'lucide-react'
 
 /** Tag pills and link buttons under the card body */
@@ -47,6 +48,7 @@ export function ExhibitCard() {
   const focused = useSceneStore((s) => s.focusedExhibit)
   const exhibits = useSceneStore((s) => s.exhibits)
   const walk = useSceneStore((s) => s.walk)
+  const touch = useTouchDevice()
   const exhibit = exhibits.find((e) => e.id === focused)
   const tip = useMemo(() => (focused === 'duck' ? duckTip() : null), [focused])
 
@@ -73,7 +75,7 @@ export function ExhibitCard() {
       onClick={walk ? undefined : closeCard}
     >
       <div
-        className="w-full max-w-md bg-black/90 backdrop-blur border border-terminal/50 rounded-lg p-4 font-mono shadow-lg shadow-terminal/10"
+        className="w-full max-w-md max-h-[55%] sm:max-h-full overflow-y-auto bg-black/90 backdrop-blur border border-terminal/50 rounded-lg p-4 font-mono shadow-lg shadow-terminal/10"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3 mb-2">
@@ -97,7 +99,7 @@ export function ExhibitCard() {
         )}
         <CardFooter tags={exhibit.tags} links={exhibit.links} numbered={walk} />
         <p className="mt-3 text-[10px] text-gray-600">
-          {walk ? 'E or Q — back to walking · 1-4 open links' : 'Q or click away — back to the desk'}
+          {walk ? 'E or Q — back to walking · 1-4 open links' : touch ? 'Tap away — back to the desk' : 'Q or click away — back to the desk'}
         </p>
       </div>
     </div>
@@ -109,31 +111,34 @@ export function WalkHud() {
   const walk = useSceneStore((s) => s.walk)
   const near = useSceneStore((s) => s.nearExhibit)
   const exhibits = useSceneStore((s) => s.exhibits)
+  const pointed = useSceneStore((s) => s.pointedAt)
+  const touch = useTouchDevice()
+  const outside = useSceneStore((s) => s.place === 'world')
   const locked = useSceneStore((s) => s.pointerLocked)
   const cardOpen = useSceneStore((s) => s.focusedExhibit !== null)
   if (!walk) return null
-  const target = exhibits.find((e) => e.id === near)
+  const target = pointed ?? exhibits.find((e) => e.id === near)?.title
   return (
     <div className="absolute inset-0 z-20 pointer-events-none">
-      {!locked && !cardOpen && (
+      {!locked && !cardOpen && !touch && (
         <button
           onClick={requestWalkLock}
           className="absolute inset-0 pointer-events-auto flex flex-col items-center justify-center gap-2 bg-black/40 font-mono text-white cursor-pointer"
         >
           <MousePointerClick size={28} className="text-terminal" />
           <span className="text-sm">Click to look around</span>
-          <span className="text-[10px] text-gray-400">WASD to walk · E to inspect · Q to leave</span>
+          <span className="text-[10px] text-gray-400">WASD to walk · E to use things · Q for the terminal</span>
         </button>
       )}
       <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-3 h-3 rounded-full border border-terminal/80" />
       {target && (
         <div className="absolute left-1/2 top-1/2 translate-x-4 translate-y-3 px-2 py-1 font-mono text-xs bg-black/80 border border-terminal/50 rounded-sm text-white whitespace-nowrap">
-          <span className="text-terminal">[E]</span> {target.title}
+          <span className="text-terminal">[E]</span> {target}
         </div>
       )}
       <div className="absolute bottom-4 left-1/2 -translate-x-1/2 px-3 py-1.5 font-mono text-[10px] text-gray-400 bg-black/70 border border-neutral-800 rounded-full whitespace-nowrap">
         <Footprints size={10} className="inline mr-1 text-terminal" />
-        WASD move · mouse look · shift run · E inspect · Q leave
+        {touch ? 'left thumb walks · right thumb looks' : `WASD move · shift run · space jump · E use${outside ? ' · F snowball · M map' : ' · hold to pick up, let go to throw'} · Esc terminal`}
       </div>
     </div>
   )

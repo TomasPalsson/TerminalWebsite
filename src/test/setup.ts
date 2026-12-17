@@ -377,13 +377,7 @@ vi.mock('next/link', () => ({
 
 // ============================================================================
 // Device Detection Mock
-// ============================================================================
 
-vi.mock('react-device-detect', () => ({
-  isMobile: false,
-  isDesktop: true,
-  isBrowser: true,
-}));
 
 // ============================================================================
 // Console Suppression for Expected Errors

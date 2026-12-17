@@ -1,0 +1,106 @@
+'use client'
+
+import React, { useMemo, useRef } from 'react'
+import { useFrame, useThree } from '@react-three/fiber'
+import * as THREE from 'three'
+import { playFx } from '../../../utils/roomFx'
+import { sceneStore } from '../sceneStore'
+import { floorAt } from './colliders'
+import { hitTarget } from './targets'
+import { wishes } from './wishes'
+
+const BALLS = 14
+const FLAKES = 26
+const SPEED = 15
+const GRAVITY = 9.8
+const RADIUS = 0.055
+const COOLDOWN = 0.28
+
+type Ball = { at: THREE.Vector3; velocity: THREE.Vector3; flying: boolean }
+type Burst = { at: THREE.Vector3; age: number }
+
+const DIR = new THREE.Vector3()
+
+function launch(balls: Ball[], index: number, camera: THREE.Camera) {
+  const ball = balls[index % BALLS]
+  camera.getWorldDirection(DIR)
+  ball.at.copy(camera.position).addScaledVector(DIR, 0.5)
+  ball.at.y -= 0.18
+  ball.velocity.copy(DIR).multiplyScalar(SPEED)
+  ball.velocity.y += 1.8
+  ball.flying = true
+  if (sceneStore.getState().sound) playFx('whoosh')
+}
+
+/** Moves a ball; true when it has hit something */
+function fly({ at, velocity }: Ball, dt: number): boolean {
+  velocity.y -= GRAVITY * dt
+  at.addScaledVector(velocity, dt)
+  if (hitTarget(at, velocity)) return true
+  return at.y < floorAt(at.x, at.z) + RADIUS
+}
+
+const POSE = new THREE.Object3D()
+
+function burstPoints(bursts: Burst[], points: THREE.BufferAttribute, seeds: Float32Array) {
+  bursts.forEach(({ at, age }, b) => {
+    for (let i = 0; i < FLAKES; i++) {
+      const k = (b * FLAKES + i) * 3
+      if (age > 0.9) points.setXYZ(k / 3, 0, -999, 0)
+      else points.setXYZ(k / 3, at.x + (seeds[k] - 0.5) * 3.4 * age, at.y + seeds[k + 1] * 2.6 * age - 4.5 * age * age, at.z + (seeds[k + 2] - 0.5) * 3.4 * age)
+    }
+  })
+  points.needsUpdate = true
+}
+
+/** Made and thrown with F or the right mouse button */
+export function Snowballs() {
+  const camera = useThree((s) => s.camera)
+  const mesh = useRef<THREE.InstancedMesh>(null)
+  const dust = useRef<THREE.Points>(null)
+  const state = useRef({ balls: Array.from({ length: BALLS }, (): Ball => ({ at: new THREE.Vector3(0, -999, 0), velocity: new THREE.Vector3(), flying: false })), bursts: Array.from({ length: 6 }, (): Burst => ({ at: new THREE.Vector3(), age: 9 })), thrown: 0, burst: 0, wait: 0, asked: wishes.throws })
+  const geometry = useMemo(() => {
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6 * FLAKES * 3).fill(-999), 3))
+    return g
+  }, [])
+  const seeds = useMemo(() => Float32Array.from({ length: 6 * FLAKES * 3 }, (_, i) => (Math.sin(i * 78.233) * 43758.5453) % 1).map(Math.abs), [])
+
+  useFrame((_, delta) => {
+    const s = state.current
+    s.wait -= delta
+    if (wishes.throws !== s.asked) {
+      s.asked = wishes.throws
+      if (s.wait <= 0 && !sceneStore.getState().travelling) {
+        s.wait = COOLDOWN
+        launch(s.balls, s.thrown++, camera)
+      }
+    }
+    const dt = Math.min(delta, 0.05) / 2
+    s.balls.forEach((ball, i) => {
+      if (ball.flying && (fly(ball, dt) || fly(ball, dt))) {
+        ball.flying = false
+        Object.assign(s.bursts[s.burst++ % s.bursts.length], { at: ball.at.clone(), age: 0 })
+        if (sceneStore.getState().sound) playFx('crunchSnow')
+      }
+      POSE.position.copy(ball.at)
+      POSE.scale.setScalar(ball.flying ? 1 : 0.001)
+      POSE.updateMatrix()
+      mesh.current?.setMatrixAt(i, POSE.matrix)
+    })
+    if (mesh.current) mesh.current.instanceMatrix.needsUpdate = true
+    s.bursts.forEach((b) => (b.age += delta))
+    if (dust.current) burstPoints(s.bursts, dust.current.geometry.attributes.position as THREE.BufferAttribute, seeds)
+  })
+  return (
+    <>
+      <instancedMesh ref={mesh} args={[undefined, undefined, BALLS]} frustumCulled={false} castShadow raycast={() => null}>
+        <icosahedronGeometry args={[RADIUS, 2]} />
+        <meshStandardMaterial color="#e6eefa" roughness={0.9} />
+      </instancedMesh>
+      <points ref={dust} geometry={geometry} frustumCulled={false} raycast={() => null}>
+        <pointsMaterial color="#e6eefa" size={0.045} transparent opacity={0.85} depthWrite={false} />
+      </points>
+    </>
+  )
+}

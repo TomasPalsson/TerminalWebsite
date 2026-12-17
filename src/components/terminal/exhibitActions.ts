@@ -1,4 +1,5 @@
 import { playFanfare, playQuack } from '../../utils/audio'
+import { playPurr } from '../../utils/roomAudio'
 import { sceneStore } from './sceneStore'
 import { reactions } from './reactions'
 
@@ -13,6 +14,10 @@ export function activateExhibit(id: string) {
   if (id === 'duck') {
     reactions.duck += 1
     if (sound) playQuack()
+  }
+  if (id === 'cat') {
+    reactions.cat += 1
+    if (sound) playPurr()
   }
   if (sound && sceneStore.getState().celebrateNonce !== before) playFanfare()
 }

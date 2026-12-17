@@ -1,0 +1,128 @@
+import { describe, expect, it, vi } from 'vitest'
+import * as THREE from 'three'
+import { sceneStore } from '../../sceneStore'
+import { groundAt } from '../terrain'
+import { BACK, CRYSTALS, CZ, FLOOR, HALF, MOUTH, POOL, SOLIDS, layoutColumns, vaultHeight } from './iceCaveLayout'
+import { vaultGeometry } from './iceCaveVault'
+import { iceGeometry } from './iceCaveFall'
+import { advance } from './iceCaveState'
+import { PARTIALS, ringChord, ringNote } from './iceCaveSound'
+
+const audio = vi.hoisted(() => {
+  const made = { oscillators: [] as { freq: number }[] }
+  const param = () => ({ value: 0, setValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn() })
+  const node = () => ({ connect: vi.fn(), gain: param(), delayTime: param(), frequency: param(), buffer: null as unknown })
+  const ctx = {
+    currentTime: 0,
+    sampleRate: 8000,
+    destination: {},
+    createGain: node,
+    createConvolver: node,
+    createBuffer: (_c: number, n: number) => ({ getChannelData: () => new Float32Array(n) }),
+    createOscillator: () => {
+      const o = { ...node(), type: 'sine', start: vi.fn(), stop: vi.fn(), frequency: { value: 0 } }
+      made.oscillators.push(o.frequency)
+      return o
+    },
+  }
+  return { made, ctx }
+})
+vi.mock('../../../../utils/audio', () => ({ liveContext: () => audio.ctx }))
+
+describe('the wall of basalt', () => {
+  const columns = layoutColumns()
+  it('has 150 to 250 pipes, none taller than about nine metres above the ground', () => {
+    expect(columns.length).toBeGreaterThanOrEqual(150)
+    expect(columns.length).toBeLessThanOrEqual(250)
+    columns.forEach((c) => {
+      expect(c.h).toBeGreaterThan(0)
+      if (c.base < FLOOR + 3) expect(c.base + c.h - groundAt(c.x, c.z)).toBeLessThan(9.6)
+    })
+  })
+  it('leaves the arch open: no pipe stands in the hall', () => {
+    columns.filter((c) => c.base < FLOOR + 3 && c.x < BACK).forEach((c) => expect(Math.abs(c.z - CZ), `${c.x},${c.z}`).toBeGreaterThan(HALF + 0.3))
+  })
+})
+
+describe('the hall', () => {
+  it('is a squarish arch that narrows to nothing at the sides', () => {
+    expect(vaultHeight(0)).toBeCloseTo(3.7, 5)
+    expect(vaultHeight(HALF)).toBeCloseTo(0, 5)
+    expect(vaultHeight(1)).toBeGreaterThan(3)
+  })
+  it('has normals pointing in: down from the roof, up from the floor', () => {
+    const g = vaultGeometry()
+    const [p, n, uv] = [g.attributes.position, g.attributes.normal, g.attributes.uv]
+    for (let i = 0; i < p.count; i++) {
+      if (p.getY(i) > FLOOR + 3.4) expect(n.getY(i)).toBeLessThan(0)
+      // The floor strip is numbered from 90 along its second coordinate
+      if (uv.getY(i) >= 90) expect(n.getY(i)).toBeGreaterThan(0.9)
+    }
+  })
+  it('keeps the walkable floor at the ground', () => {
+    const g = vaultGeometry()
+    const floorY = new THREE.Box3().setFromBufferAttribute(g.attributes.position as THREE.BufferAttribute).min.y
+    expect(floorY - groundAt(77, CZ)).toBeLessThan(0.05)
+    expect(floorY).toBeGreaterThanOrEqual(groundAt(77, CZ))
+  })
+  it('has fused ice in a single skin with no stretched triangles', () => {
+    const g = iceGeometry()
+    const [p, idx] = [g.attributes.position, g.index as THREE.BufferAttribute]
+    const [a, b] = [new THREE.Vector3(), new THREE.Vector3()]
+    for (let i = 0; i < idx.count; i += 3) {
+      a.fromBufferAttribute(p, idx.getX(i))
+      b.fromBufferAttribute(p, idx.getX(i + 1))
+      expect(a.distanceTo(b)).toBeLessThan(1.2)
+    }
+  })
+})
+
+describe('the way in', () => {
+  /** Is a walker's centre at (x, z) pushed out of any solid? */
+  const blocked = (x: number, z: number) =>
+    SOLIDS.some((s) => ('r' in s ? Math.hypot(x - s.x, z - s.z) < s.r + 0.35 : Math.abs(x - s.x) < s.w / 2 + 0.35 && Math.abs(z - s.z) < s.d / 2 + 0.35))
+  it('leads through the arch, beside the pool, to the crystals', () => {
+    for (let x = MOUTH - 3; x < 78.4; x += 0.25) expect(blocked(x, CZ + 1.35), `x ${x}`).toBe(false)
+    expect(blocked(POOL.x, POOL.z)).toBe(true)
+  })
+  it('is shut everywhere else along the wall', () => {
+    for (let z = CZ - 14; z <= CZ + 14; z += 0.5) {
+      if (Math.abs(z - CZ) < HALF) continue
+      expect(blocked(MOUTH + 1.5, z) || blocked(MOUTH + 4, z), `z ${z}`).toBe(true)
+    }
+  })
+})
+
+describe('the crystals', () => {
+  it('sing D minor pentatonic, rising', () => {
+    const pitchClasses = CRYSTALS.map((c) => Math.round(69 + 12 * Math.log2(c.freq / 440)) % 12)
+    pitchClasses.forEach((pc) => expect([0, 2, 5, 7, 9]).toContain(pc))
+    CRYSTALS.slice(1).forEach((c, i) => expect(c.freq).toBeGreaterThan(CRYSTALS[i].freq))
+    expect(CRYSTALS).toHaveLength(7)
+  })
+  it('make all of them sing only when played in rising order', () => {
+    let state = { progress: 0, done: false }
+    for (let i = 0; i < 7; i++) {
+      expect(state.done).toBe(false)
+      state = advance(state.progress, i)
+    }
+    expect(state.done).toBe(true)
+    // A wrong note starts over, and a first note counts as a start
+    state = advance(advance(advance(0, 0).progress, 1).progress, 3)
+    expect(state.progress).toBe(0)
+    expect(advance(3, 0).progress).toBe(1)
+    expect(advance(2, 2).progress).toBe(3)
+  })
+  it('ring long glassy notes with partials through a reverb, only with the sound on', () => {
+    sceneStore.setState({ sound: false })
+    ringNote(2)
+    expect(audio.made.oscillators).toHaveLength(0)
+    sceneStore.setState({ sound: true })
+    ringNote(2)
+    expect(audio.made.oscillators.length).toBe(PARTIALS.length + 1)
+    expect(audio.made.oscillators[0].value).toBeCloseTo(CRYSTALS[2].freq * 2 ** (-1.8 / 1200), 3)
+    audio.made.oscillators.length = 0
+    ringChord()
+    expect(audio.made.oscillators.length).toBeGreaterThan(7 * PARTIALS.length)
+  })
+})

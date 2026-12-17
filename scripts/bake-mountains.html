@@ -1,0 +1,77 @@
+<!doctype html>
+<!--
+  Bakes public/textures/mountains.webp: the range seen across the fjord from the 3D terminal's window.
+  A domain-warped, erosion-like heightfield is ray-marched with soft moon shadows, so the site only
+  has to sample a texture. Open in a browser with WebGL2 and call bake() - it resolves to a PNG data URL.
+  x: azimuth -90..90 deg, y: elevation 0..MAX_EL. R: moonlight, G: sky light, B: haze, A: coverage.
+-->
+<canvas id="c"></canvas>
+<script>
+const W = 4096, H = 600, TILE = 32
+const FRAG = `#version 300 es
+precision highp float;
+precision highp int;
+out vec4 o;
+uniform vec2 uOffset;
+const float MAX_EL = 0.46;
+uvec2 pcg(uvec2 v){v=v*1664525u+1013904223u;v.x+=v.y*1664525u;v.y+=v.x*1664525u;v^=v>>16u;v.x+=v.y*1664525u;v.y+=v.x*1664525u;v^=v>>16u;return v;}
+float hash(vec2 p){return float(pcg(uvec2(ivec2(p)+ivec2(40000))).x)/4294967295.0;}
+vec3 noised(vec2 x){vec2 p=floor(x),w=fract(x);vec2 u=w*w*w*(w*(w*6.-15.)+10.),du=30.*w*w*(w*(w-2.)+1.);
+ float a=hash(p),b=hash(p+vec2(1,0)),c=hash(p+vec2(0,1)),d=hash(p+vec2(1,1));float k1=b-a,k2=c-a,k4=a-b-c+d;
+ return vec3(-1.+2.*(a+k1*u.x+k2*u.y+k4*u.x*u.y),2.*du*vec2(k1+k4*u.y,k2+k4*u.x));}
+const mat2 M=mat2(.8,-.6,.6,.8);
+float terrain(vec2 p,int oct){
+ float dist=length(p);
+ vec2 q=p*.115+vec2(3.7,11.3);
+ float a=0.,b=1.;vec2 d=vec2(0);
+ for(int i=0;i<oct;i++){vec3 n=noised(q);d+=n.yz*.72;
+  float r=1.-abs(n.x); // ridged, damped on slopes so gullies stay smooth and crests sharp
+  a+=b*(r*r*1.15-.28)/(1.+dot(d,d)*.42);b*=.5;q=M*q*2.03;}
+ float az=atan(p.x,p.y);
+ float shore=smoothstep(8.5,19.,dist+1.5*noised(vec2(az*4.,1.)).x);
+ float valley=1.-.42*exp(-(az+.12)*(az+.12)*10.24)*smoothstep(40.,18.,dist);
+ return a*6.4*shore*valley-.35+shore*.35;}
+vec3 normal(vec2 p,float e){return normalize(vec3(terrain(p-vec2(e,0),12)-terrain(p+vec2(e,0),12),2.*e,terrain(p-vec2(0,e),12)-terrain(p+vec2(0,e),12)));}
+float shadow(vec3 p,vec3 l){float r=1.,t=.08;for(int i=0;i<70;i++){vec3 q=p+l*t;float h=q.y-terrain(q.xz,8);r=min(r,10.*h/t);if(r<.001||q.y>9.)break;t+=clamp(h*.6,.05,.8);}return clamp(r,0.,1.);}
+vec4 shade(vec2 uv){
+ float az=(uv.x-.5)*3.14159265,el=uv.y*MAX_EL;
+ vec3 d=vec3(sin(az)*cos(el),sin(el),cos(az)*cos(el)),ro=vec3(0,.12,0);
+ float t=7.,pt=t;bool hit=false;
+ for(int i=0;i<520;i++){vec3 p=ro+d*t;float h=p.y-terrain(p.xz,9);if(h<.0012*t*.4){hit=true;break;}if(t>62.||p.y>11.)break;pt=t;t+=max(.012,h*.32);}
+ if(!hit)return vec4(0);
+ for(int i=0;i<10;i++){float m=.5*(pt+t);vec3 p=ro+d*m;if(p.y<terrain(p.xz,11))t=m;else pt=m;}
+ vec3 p=ro+d*t;vec3 n=normal(p.xz,.0011*t),big=normal(p.xz,.16);
+ vec3 l=normalize(vec3(.78,.42,-.34));
+ float sh=shadow(p+n*.02,l);
+ float dif=clamp(dot(n,l),0.,1.)*sh;
+ float steep=1.-n.y;
+ float grain=noised(p.xz*9.).x*.5+noised(p.xz*27.).x*.25;
+ float snow=smoothstep(.50,.30,steep+grain*.11-.03*p.y);
+ float alb=mix(.10+.05*grain,.95,snow);
+ float ao=clamp(.45+.55*big.y+.25*(n.y-big.y),0.,1.)*clamp(.55+.18*p.y,.5,1.);
+ float haze=1.-exp(-pow(t/46.,1.6));haze=max(haze,.8*exp(-p.y*2.2)*smoothstep(8.,24.,t));
+ return vec4(pow(clamp(dif*alb*1.05,0.,1.),.4545),pow(clamp(ao*alb,0.,1.),.4545),haze,1);}
+void main(){vec4 s=vec4(0);for(int j=0;j<2;j++)for(int i=0;i<2;i++){vec2 px=gl_FragCoord.xy+uOffset-.5+(vec2(i,j)+.5)/2.;vec4 c=shade(px/vec2(${W},${H}));s+=vec4(c.rgb*c.a,c.a);}
+ o=vec4(s.a>0.?s.rgb/s.a:vec3(0),s.a/4.);}`
+async function bake() {
+  const gl = Object.assign(document.createElement('canvas'), { width: TILE, height: TILE }).getContext('webgl2', { premultipliedAlpha: false, preserveDrawingBuffer: true })
+  const program = gl.createProgram()
+  for (const [type, src] of [[gl.VERTEX_SHADER, '#version 300 es\nvoid main(){gl_Position=vec4(vec2(gl_VertexID&1,gl_VertexID>>1)*4.-1.,0,1);}'], [gl.FRAGMENT_SHADER, FRAG]]) {
+    const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s)
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s))
+    gl.attachShader(program, s)
+  }
+  gl.linkProgram(program)
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error('link: ' + gl.getProgramInfoLog(program))
+  gl.useProgram(program); gl.viewport(0, 0, TILE, TILE)
+  const offset = gl.getUniformLocation(program, 'uOffset'), px = new Uint8Array(TILE * TILE * 4), image = new ImageData(W, H)
+  for (let y = 0; y < H; y += TILE) for (let x = 0; x < W; x += TILE) {
+    gl.uniform2f(offset, x, y); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.readPixels(0, 0, TILE, TILE, gl.RGBA, gl.UNSIGNED_BYTE, px)
+    for (let j = 0; j < TILE && y + j < H; j++) image.data.set(px.subarray(j * TILE * 4, j * TILE * 4 + Math.min(TILE, W - x) * 4), ((H - 1 - y - j) * W + x) * 4)
+    await new Promise((r) => setTimeout(r))
+  }
+  if (gl.isContextLost() || gl.getError()) throw new Error('WebGL failed during the bake')
+  const c = document.getElementById('c'); c.width = W; c.height = H; c.getContext('2d').putImageData(image, 0, 0)
+  return c.toDataURL('image/png')
+}
+</script>

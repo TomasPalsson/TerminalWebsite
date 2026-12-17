@@ -6,7 +6,7 @@ import { extractText } from '../../utils/textExtraction'
 
 // Group commands by category
 const commandCategories: Record<string, string[]> = {
-  'System': ['clear', 'exit', 'echo', 'color', 'scene', 'alias', 'export', 'unset'],
+  'System': ['clear', 'exit', 'echo', 'color', 'scene', 'play', 'alias', 'export', 'unset'],
   'Info': ['help', 'ip', 'weather'],
   'Portfolio': ['projects', 'school', 'cv', 'certs'],
   'Tools': ['calc', 'curl', 'shorten'],
@@ -32,7 +32,7 @@ function categorize() {
 }
 
 /** Compact listing for the 3D CRT: one category per line, names wrapped to the screen width */
-export function plainHelp(width = 58): string {
+export function plainHelp(width = 54): string {
   const label = 12
   const lines = ['Commands — help <name> for usage', '']
   categorize().forEach(({ category, commands }) => {

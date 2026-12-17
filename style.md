@@ -33,5 +33,5 @@
 - Keep custom keyframes/animations in Tailwind theme; `animation: cursor` already defined for blink effects.
 
 ## Assets & Static Files
-- Static assets belong in `public/` and are referenced with root-relative paths (e.g., `/scene.gltf`).
+- Static assets belong in `public/` and are referenced with root-relative paths (e.g., `/models/scope.glb`).
 - Avoid embedding large base64 data in components; prefer external files in `public/`.

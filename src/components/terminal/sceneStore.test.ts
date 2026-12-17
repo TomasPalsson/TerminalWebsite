@@ -2,6 +2,14 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 import { sceneStore, useSceneStore, DEFAULT_SCENE_STATE, CAMERA_PRESET_NAMES, type SceneState } from './sceneStore'
 
+describe('camera presets', () => {
+  it('puts the open card away when leaving an exhibit', () => {
+    sceneStore.setState({ focusedExhibit: 'duck' })
+    sceneStore.setCamera('wide')
+    expect(sceneStore.getState().focusedExhibit).toBeNull()
+  })
+})
+
 describe('sceneStore', () => {
   beforeEach(() => {
     localStorage.clear()
@@ -29,6 +37,7 @@ describe('sceneStore', () => {
       sound: true,
       props: true,
       discovered: [],
+      lights: [],
     })
   })
 
