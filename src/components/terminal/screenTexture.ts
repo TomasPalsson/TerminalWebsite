@@ -3,11 +3,11 @@
  */
 
 export const SCREEN = {
-  width: 1024,
-  height: 768,
-  margin: 40,
-  fontSize: 26,
-  lineHeight: 38,
+  width: 1280,
+  height: 960,
+  margin: 44,
+  fontSize: 36,
+  lineHeight: 51,
   font: '"JetBrains Mono", "Courier New", monospace',
 } as const
 
@@ -89,72 +89,6 @@ export function wrapRows(lines: string[], cols: number): WrappedRow[] {
 
 /** Hard-wraps each line to `cols` characters, breaking at the last space when there is one */
 export const wrapLines = (lines: string[], cols: number): string[] => wrapRows(lines, cols).map((r) => r.text)
-
-export type DrawScreenOptions = {
-  ctx: CanvasRenderingContext2D
-  lines: string[]
-  color: string
-  cursorVisible: boolean
-  power: boolean
-}
-
-/** Paints the terminal buffer (scrolled to the bottom), block cursor, scanlines and vignette */
-export function drawScreen({ ctx, lines, color, cursorVisible, power }: DrawScreenOptions) {
-  const { width, height, margin, fontSize, lineHeight, font } = SCREEN
-
-  ctx.save()
-  ctx.shadowBlur = 0
-  ctx.fillStyle = power ? screenBackground(color) : SCREEN_BG_OFF
-  ctx.fillRect(0, 0, width, height)
-
-  if (power) {
-    ctx.font = `${fontSize}px ${font}`
-    ctx.textBaseline = 'top'
-    const charWidth = ctx.measureText('M').width || fontSize * 0.6
-    const cols = Math.floor((width - margin * 2) / charWidth)
-    const maxRows = Math.floor((height - margin * 2) / lineHeight)
-
-    const visible = wrapRows(lines, cols).slice(-maxRows)
-
-    ctx.shadowBlur = 12
-    visible.forEach(({ text, kind }, row) => {
-      const ink = inkFor(kind, color)
-      ctx.fillStyle = ink
-      ctx.shadowColor = ink
-      if (kind === 'prompt') {
-        // Dim prompt glyph, bright command
-        ctx.fillStyle = shade(color, 0.7)
-        ctx.fillText('$', margin, margin + row * lineHeight)
-        ctx.fillStyle = ink
-        ctx.fillText(text.slice(1), margin + charWidth, margin + row * lineHeight)
-      } else {
-        ctx.fillText(text, margin, margin + row * lineHeight)
-      }
-    })
-
-    ctx.fillStyle = shade(color, 1.35)
-    if (cursorVisible && visible.length > 0) {
-      const last = visible[visible.length - 1].text
-      const x = margin + last.length * charWidth
-      const y = margin + (visible.length - 1) * lineHeight
-      ctx.fillRect(x + 2, y + 2, charWidth - 2, lineHeight - 8)
-    }
-    ctx.shadowBlur = 0
-
-    // Scanlines: every third raster row is darkened
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.28)'
-    for (let y = 0; y < height; y += 3) ctx.fillRect(0, y, width, 1)
-  }
-
-  // Vignette so the tube looks curved even though the mesh is flat
-  const vignette = ctx.createRadialGradient(width / 2, height / 2, height * 0.35, width / 2, height / 2, width * 0.72)
-  vignette.addColorStop(0, 'rgba(0, 0, 0, 0)')
-  vignette.addColorStop(1, 'rgba(0, 0, 0, 0.6)')
-  ctx.fillStyle = vignette
-  ctx.fillRect(0, 0, width, height)
-  ctx.restore()
-}
-
 
 /* ---------- Screensavers ---------- */
 
@@ -242,6 +176,26 @@ export function drawDvdFrame(ctx: CanvasRenderingContext2D, state: DvdState, lab
   ctx.font = `18px ${SCREEN.font}`
   ctx.fillText('· TERMINAL ·', state.x + DVD_W / 2, state.y + DVD_H / 2 + 28)
   ctx.textAlign = 'left'
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.28)'
-  for (let y = 0; y < height; y += 3) ctx.fillRect(0, y, width, 1)
+}
+
+/** Shown above the prompt until the first command is run */
+export const WELCOME: readonly string[] = [
+  'TOMASP RETRO SYSTEMS  BIOS v2.6',
+  '',
+  'Welcome. It is night in Iceland and the',
+  'aurora is out.',
+  '',
+  'help          what this terminal can do',
+  'scene help    play with the room',
+  'scene walk    get up and look around',
+  'play          games on the television',
+  '',
+]
+
+/** The buffer as it should appear: a fresh shell (nothing but the live prompt) gets the welcome text */
+export const withWelcome = (lines: string[], touch = false): string[] => {
+  if (lines.length > 1) return lines
+  // There is no walking without a keyboard
+  const welcome = touch ? WELCOME.map((line) => (line.startsWith('scene walk') ? 'tap Tour      get up and look around' : line)) : WELCOME
+  return [...welcome, ...lines]
 }

@@ -3,10 +3,10 @@
  * @module terminal3d
  */
 
+import type { LiveLine } from '../components/terminal/liveLine'
+
 /** Configuration for CRT visual effects */
 export interface CRTEffectSettings {
-  /** Enable scanline overlay */
-  scanlines: boolean
   /** Enable bloom/glow effect */
   bloom: boolean
   /** Enable barrel distortion */
@@ -62,26 +62,30 @@ export interface AmbientEffectsProps {
   enabled: boolean
   /** Enable dust particles */
   showDust?: boolean
-  /** Enable glow particles */
-  showGlow?: boolean
+  /** Whether the desk lamp is lighting the dust */
+  lampOn?: boolean
 }
 
 /** Props for TerminalScene component */
 export interface TerminalSceneProps {
+  /** The line being typed */
+  live: LiveLine
   /** Terminal text buffer to display */
   buffer: string[]
   /** Enable CRT post-processing effects */
   enableEffects: boolean
+  /** True once the boot overlay has lifted; starts the opening camera move */
+  ready?: boolean
   /** Camera configuration */
   cameraConfig?: Partial<CameraConfig>
 }
 
 /** Default camera configuration */
 export const DEFAULT_CAMERA_CONFIG: CameraConfig = {
-  defaultPosition: [0.05, 0.62, 1.25],
-  target: [0, 0.3, 0.2],
+  defaultPosition: [0.05, 0.64, 1.46],
+  target: [0, 0.265, 0.1],
   minDistance: 0.35,
-  maxDistance: 3,
+  maxDistance: 3.6,
   minPolarAngle: Math.PI / 12,      // 15 degrees - room for the top-down view
   maxPolarAngle: Math.PI / 2.05,    // just under desk level - never go under the desk
   minAzimuthAngle: -Math.PI * 0.42, // ±75 degrees
@@ -90,7 +94,6 @@ export const DEFAULT_CAMERA_CONFIG: CameraConfig = {
 
 /** Default CRT effect settings */
 export const DEFAULT_CRT_SETTINGS: CRTEffectSettings = {
-  scanlines: true,
   bloom: true,
   distortion: false,
   flicker: false,

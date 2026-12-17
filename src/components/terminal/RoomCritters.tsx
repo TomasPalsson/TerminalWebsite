@@ -1,21 +1,58 @@
 'use client'
 
-import React, { useRef } from 'react'
+import React, { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import type { Exhibit } from './exhibits'
 import { Interactive } from './RoomExhibits'
 import { reactions } from './reactions'
 
-const YELLOW = '#ffd60a'
-const ORANGE = '#fb923c'
+const YELLOW = '#ffc400'
+const ORANGE = '#ff7a1a'
 
-/** Rubber duck that squashes and hops when activated */
-export function Duck({ exhibit }: { exhibit: Exhibit }) {
+/** A sphere pushed into a duck's hull: flat keel, full chest, tail flicked up at the back */
+function hullGeometry() {
+  const g = new THREE.SphereGeometry(0.05, 48, 36)
+  const p = g.attributes.position as THREE.BufferAttribute
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i) / 0.05
+    const y = p.getY(i) / 0.05
+    const z = p.getZ(i) / 0.05
+    const back = Math.max(0, -z)
+    const tail = Math.pow(back, 3)
+    p.setXYZ(
+      i,
+      x * 0.05 * (1 - tail * 0.62) * (1 + Math.max(0, z) * 0.04),
+      Math.max(-0.03, y * 0.042 * (1 - tail * 0.45) + tail * 0.034),
+      z * 0.062
+    )
+  }
+  g.computeVertexNormals()
+  return g
+}
+
+/** Upper and lower bill */
+function Beak() {
+  const orange = <meshPhysicalMaterial color={ORANGE} roughness={0.4} clearcoat={0.4} />
+  return (
+    <>
+      <mesh position={[0, 0.0865, 0.062]} rotation={[-0.16, 0, 0]} scale={[1.15, 0.34, 1]} castShadow>
+        <sphereGeometry args={[0.0135, 28, 20]} />
+        {orange}
+      </mesh>
+      <mesh position={[0, 0.081, 0.059]} rotation={[0.18, 0, 0]} scale={[0.95, 0.28, 0.85]}>
+        <sphereGeometry args={[0.0135, 28, 20]} />
+        {orange}
+      </mesh>
+    </>
+  )
+}
+
+/** Plays one squash-and-hop each time the duck is activated */
+function useHop() {
   const body = useRef<THREE.Group>(null)
   const seen = useRef(reactions.duck)
   const hop = useRef(0)
-
   useFrame((_, delta) => {
     if (!body.current) return
     if (reactions.duck !== seen.current) {
@@ -34,30 +71,43 @@ export function Duck({ exhibit }: { exhibit: Exhibit }) {
     }
   })
 
+  return body
+}
+
+/** Rubber duck that squashes and hops when activated */
+export function Duck({ exhibit }: { exhibit: Exhibit }) {
+  const body = useHop()
+  const hull = useMemo(() => hullGeometry(), [])
+
   return (
     <Interactive exhibit={exhibit}>
-      {(highlighted) => (
-        <group ref={body}>
-          <mesh position={[0, 0.045, 0]} scale={[1, 0.8, 1.25]} castShadow>
-            <sphereGeometry args={[0.05, 20, 16]} />
-            <meshStandardMaterial color={YELLOW} roughness={0.45} emissive={YELLOW} emissiveIntensity={highlighted ? 0.35 : 0} />
-          </mesh>
-          <mesh position={[0, 0.1, 0.035]} castShadow>
-            <sphereGeometry args={[0.032, 20, 16]} />
-            <meshStandardMaterial color={YELLOW} roughness={0.45} emissive={YELLOW} emissiveIntensity={highlighted ? 0.35 : 0} />
-          </mesh>
-          <mesh position={[0, 0.095, 0.068]} rotation={[Math.PI / 2, 0, 0]}>
-            <coneGeometry args={[0.013, 0.03, 12]} />
-            <meshStandardMaterial color={ORANGE} roughness={0.5} />
-          </mesh>
-          {[-1, 1].map((side) => (
-            <mesh key={side} position={[side * 0.016, 0.112, 0.056]}>
-              <sphereGeometry args={[0.005, 8, 8]} />
-              <meshStandardMaterial color="#111" roughness={0.3} />
+      {(highlighted) => {
+        const rubber = <meshPhysicalMaterial color={YELLOW} roughness={0.34} clearcoat={0.5} clearcoatRoughness={0.25} emissive={YELLOW} emissiveIntensity={highlighted ? 0.35 : 0.02} />
+        return (
+          <group ref={body}>
+            <mesh geometry={hull} position={[0, 0.03, 0]} castShadow receiveShadow>
+              {rubber}
             </mesh>
-          ))}
-        </group>
-      )}
+            <mesh position={[0, 0.089, 0.026]} scale={[1, 0.96, 1.02]} castShadow receiveShadow>
+              <sphereGeometry args={[0.032, 40, 30]} />
+              {rubber}
+            </mesh>
+            {[-1, 1].map((side) => (
+              <group key={side}>
+                <mesh position={[side * 0.043, 0.038, -0.008]} rotation={[0.35, side * -0.18, side * 0.12]} scale={[0.28, 0.62, 1]} castShadow>
+                  <sphereGeometry args={[0.03, 28, 20]} />
+                  {rubber}
+                </mesh>
+                <mesh position={[side * 0.0145, 0.099, 0.0525]} scale={[1, 1.15, 0.6]}>
+                  <sphereGeometry args={[0.0052, 20, 16]} />
+                  <meshPhysicalMaterial color="#0b0b0d" roughness={0.08} clearcoat={1} />
+                </mesh>
+              </group>
+            ))}
+            <Beak />
+          </group>
+        )
+      }}
     </Interactive>
   )
 }

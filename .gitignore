@@ -30,3 +30,8 @@ dist-ssr
 # Next.js
 .next
 out
+
+# Pictures and packages of scripts/recheck
+scripts/recheck/shots/
+scripts/recheck/node_modules/
+scripts/recheck/package-lock.json

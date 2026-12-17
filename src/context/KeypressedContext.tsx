@@ -1,6 +1,7 @@
 'use client'
 
 import React, { useState, useEffect, createContext, useRef, useCallback } from "react";
+import { editLine } from "../utils/lineEditing";
 
 export type VimEditorConfig = {
   filename: string | null
@@ -9,7 +10,7 @@ export type VimEditorConfig = {
   onClose: () => void
 }
 
-export type TerminalShortcut = 'ctrl+r' | 'history-up' | 'history-down' | 'tab'
+export type TerminalShortcut = 'ctrl+r' | 'history-up' | 'history-down' | 'tab' | 'clear' | 'accept'
 
 /** Raw keyboard input, delivered to subscribers synchronously from the key handler */
 export type TerminalInputEvent =
@@ -134,27 +135,26 @@ export const KeyPressProvider = ({ children, onKeyPress, headless = false }: Key
       return;
     }
 
+    if (e.ctrlKey && e.key.toLowerCase() === "l") {
+      e.preventDefault();
+      emit({ type: 'shortcut', name: 'clear' });
+      return;
+    }
+
     const currentText = textRef.current;
     const cursor = cursorPosRef.current;
+    // Moving right from the end of the line takes the suggestion, if one is showing
+    const forward = e.key === "ArrowRight" || e.key === "End" || (e.ctrlKey && e.key.toLowerCase() === "e");
+    if (forward && cursor === currentText.length) emit({ type: 'shortcut', name: 'accept' });
 
-    if (e.key.length === 1) {
-      const next = currentText.slice(0, cursor) + e.key + currentText.slice(cursor);
-      commitInput(next, cursor + 1);
-    } else if (e.key === "Backspace") {
-      if (cursor === 0) return;
-      const next = currentText.slice(0, cursor - 1) + currentText.slice(cursor);
-      commitInput(next, Math.max(0, cursor - 1));
-    } else if (e.key === "Enter") {
-      const next = currentText.slice(0, cursor) + "\n" + currentText.slice(cursor);
-      commitInput(next, cursor + 1);
-    } else if (e.key === "ArrowLeft") {
-      const newCursor = Math.max(0, cursor - 1);
-      setCursorPos(newCursor);
-      cursorPosRef.current = newCursor;
-    } else if (e.key === "ArrowRight") {
-      const newCursor = Math.min(currentText.length, cursor + 1);
-      setCursorPos(newCursor);
-      cursorPosRef.current = newCursor;
+    const edited = editLine(currentText, cursor, e);
+    if (edited) {
+      if (e.ctrlKey || e.altKey) e.preventDefault();
+      if (edited.text !== currentText) commitInput(edited.text, edited.cursor);
+      else if (!forward || cursor !== currentText.length) {
+        setCursorPos(edited.cursor);
+        cursorPosRef.current = edited.cursor;
+      }
     }
     if (onKeyPress) onKeyPress(e.key, e);
   };

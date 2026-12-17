@@ -10,6 +10,7 @@ export default {
     extend: {
       animation: {
         cursor: 'blink 1s step-end infinite',
+        flash: 'flash 0.5s ease-out forwards',
       },
       keyframes: {
         blink: {

@@ -11,8 +11,12 @@ import {
   type SceneToggle,
   type Screensaver,
 } from '../terminal/sceneStore'
+import { isTouchDevice } from '../terminal/useTouchDevice'
 import { exhibitView } from '../terminal/exhibits'
 import { activateExhibit } from '../terminal/exhibitActions'
+import { takePhoto } from '../terminal/touch/photo'
+import { tidyUp } from '../terminal/touch/TouchWorld'
+import { goOutside } from '../terminal/world/WorldOverlay'
 import { persistColor } from '../../utils/colorPersistence'
 
 /** Phosphor presets for `scene theme` */
@@ -39,8 +43,13 @@ const TOGGLES: Record<string, SceneToggle> = {
   lights: 'roomLights',
   party: 'party',
   disco: 'party',
+  music: 'music',
+  record: 'music',
   gravity: 'gravity',
   xray: 'xray',
+  curtains: 'curtains',
+  fairylights: 'fairyLights',
+  floorlamp: 'floorLamp',
 }
 
 const CAMERA_ALIASES = ['cam', 'camera', 'view']
@@ -106,11 +115,12 @@ const Status = ({ state, headless }: { state: SceneState; headless: boolean }) =
     ['props', onOff(state.props)],
     ['gravity', onOff(state.gravity)],
     ['party', onOff(state.party)],
+    ['music', onOff(state.music)],
     ['xray', onOff(state.xray)],
     ['saver', state.screensaver],
     ['found', `${state.exhibits.filter((e) => state.discovered.includes(e.id)).length}/${state.exhibits.length}`],
   ]
-  if (headless && state.fps > 0) rows.push(['fps', String(state.fps)])
+  if (headless && state.fps > 0) rows.push(['fps', `${state.fps} (${state.quality} quality)`])
   return (
     <Panel
       title="3d scene"
@@ -139,6 +149,8 @@ const usage = (
     <p className="text-gray-400 mb-3">scene [command] [value]</p>
     <p className="text-terminal mb-2">Look around:</p>
     <div className="space-y-1 text-gray-400 mb-3">
+      <p><span className="text-white">film</span> — Sit back: two minutes, indoors and out</p>
+      <p><span className="text-white">outside</span> — Through the door, into the night</p>
       <p><span className="text-white">look</span> — List everything in the room</p>
       <p><span className="text-white">goto &lt;id&gt;</span> — Fly to a thing and open its card</p>
       <p><span className="text-white">walk on|off</span> — First-person mode (WASD, mouse, E, Q to leave)</p>
@@ -147,11 +159,15 @@ const usage = (
     <p className="text-terminal mb-2">Room:</p>
     <div className="space-y-1 text-gray-400 mb-3">
       <p><span className="text-white">power · lamp · lights · fx · sound · spin · props</span> on|off</p>
+      <p><span className="text-white">music on|off</span> — The record on the sideboard</p>
       <p><span className="text-white">party on|off</span> — Disco lights and a chiptune</p>
       <p><span className="text-white">gravity on|off</span> — Off, and the desk floats away</p>
       <p><span className="text-white">xray on|off</span> — Wireframe everything</p>
       <p><span className="text-white">saver {SCREENSAVERS.join('|')}</span> — Screensaver on the CRT</p>
       <p><span className="text-white">theme {Object.keys(THEMES).join('|')}</span> — Phosphor colour</p>
+      <p><span className="text-white">curtains · fairylights · floorlamp</span> on|off</p>
+      <p><span className="text-white">tidy</span> — Put back what you threw about</p>
+      <p><span className="text-white">photo</span> — Take a picture of the room</p>
       <p><span className="text-white">reset</span> — Back to defaults</p>
     </div>
     <p className="text-gray-500 text-xs">Omit the value to toggle. Run <span className="text-terminal">scene</span> alone for the current state.</p>
@@ -191,7 +207,7 @@ const runSaver = (value: string | undefined) => {
 }
 
 /** Two-column key/value rows for the CRT */
-const columns = (rows: [string, string][], width = 29) =>
+const columns = (rows: [string, string][], width = 27) =>
   rows
     .reduce<string[]>((lines, [key, value], i) => {
       const cell = `${key.padEnd(8)}${value}`
@@ -204,14 +220,19 @@ const columns = (rows: [string, string][], width = 29) =>
 const PLAIN_HELP = [
   'scene <command> [value]',
   '',
+  'film            two minutes, indoors and out',
+  'outside         through the door, into the night',
   'look            list the room',
   'goto <id>       fly to it, open its card',
   'walk on|off     first person: WASD, mouse, E, Q',
   `cam <view>      ${CAMERA_PRESET_NAMES.join('|')}`,
   'power lamp lights fx sound spin props',
-  'party gravity xray   …on|off (omit to toggle)',
+  'party music gravity xray  …on|off (omit to toggle)',
   `saver <name>    ${SCREENSAVERS.join('|')}`,
   `theme <name>    ${Object.keys(THEMES).join('|')}`,
+  'curtains fairylights floorlamp',
+  'tidy            put back what you threw',
+  'photo           take a picture',
   'reset           back to defaults',
 ].join('\n')
 
@@ -230,7 +251,7 @@ const plainStatus = (state: SceneState) =>
     ['xray', onOff(state.xray)],
     ['saver', state.screensaver],
     ['found', `${state.exhibits.filter((e) => state.discovered.includes(e.id)).length}/${state.exhibits.length}`],
-    ['fps', state.fps ? String(state.fps) : '-'],
+    ['fps', state.fps ? `${state.fps} (${state.quality})` : '-'],
   ]).join('\n')
 
 const plainLook = (state: SceneState) =>
@@ -264,7 +285,28 @@ export const SceneCommand: Command = {
     if (sub === 'saver' || sub === 'screensaver') return runSaver(value)
     if (sub === 'theme' || sub === 'phosphor') return runTheme(value)
 
+    if (sub === 'film' || sub === 'tour') {
+      sceneStore.playFilm()
+      return <Ok>rolling — any key to leave</Ok>
+    }
+
+    if (sub === 'outside' || sub === 'out') {
+      goOutside()
+      return <Ok>mind the step</Ok>
+    }
+
+    if (sub === 'tidy') {
+      tidyUp()
+      return <Ok>everything back in its place</Ok>
+    }
+
+    if (sub === 'photo') {
+      takePhoto()
+      return <Ok>click</Ok>
+    }
+
     if (sub === 'reset') {
+      tidyUp()
       sceneStore.reset()
       return <Ok>scene reset to defaults</Ok>
     }
@@ -273,6 +315,7 @@ export const SceneCommand: Command = {
     if (key) {
       const next = parseSwitch(value, state[key])
       if (next === null) return <Fail>Expected on, off or toggle — got &quot;{value}&quot;</Fail>
+      if (key === 'walk' && next && isTouchDevice()) return <Fail>Walking needs a keyboard and mouse — tap Tour instead</Fail>
       sceneStore.setState({ [key]: next })
       return <Ok>{sub} {onOff(next)}</Ok>
     }

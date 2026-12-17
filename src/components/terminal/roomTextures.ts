@@ -146,23 +146,59 @@ export const paintBoard =
     ctx.stroke()
   }
 
-/** Glowing neon name sign; painted bright so bloom picks it up */
+type SignLine = { text: string; y: number; font: string; tube: number }
+
+const signLines = (exhibit: Exhibit, h: number): SignLine[] => [
+  { text: exhibit.title, y: h * 0.4, font: `400 ${h * 0.4}px ${MONO}`, tube: h * 0.024 },
+  { text: exhibit.subtitle ?? '', y: h * 0.78, font: `400 ${h * 0.16}px ${MONO}`, tube: h * 0.012 },
+]
+
+const eachSignLine = (ctx: CanvasRenderingContext2D, exhibit: Exhibit, w: number, h: number, draw: (line: SignLine, x: number) => void) => {
+  ctx.clearRect(0, 0, w, h)
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.lineJoin = 'round'
+  ctx.lineCap = 'round'
+  signLines(exhibit, h).forEach((line) => {
+    ctx.font = line.font
+    draw(line, w / 2)
+  })
+  ctx.shadowBlur = 0
+}
+
+/** Neon name sign: every letter stroke is a glass tube, coloured at the rim and white-hot in the middle */
 export const paintSign =
-  (exhibit: Exhibit): Painter =>
-  (ctx, w, h) => {
-    ctx.clearRect(0, 0, w, h)
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    ctx.shadowColor = '#4ade80'
-    ctx.shadowBlur = w * 0.02
-    ctx.fillStyle = '#c8ffd9'
-    ctx.font = `700 ${h * 0.4}px ${MONO}`
-    ctx.fillText(exhibit.title, w / 2, h * 0.38)
-    ctx.shadowBlur = w * 0.012
-    ctx.fillStyle = '#86efac'
-    ctx.font = `${h * 0.2}px ${MONO}`
-    ctx.fillText(exhibit.subtitle ?? '', w / 2, h * 0.76)
-  }
+  (exhibit: Exhibit, color = '#4ade80'): Painter =>
+  (ctx, w, h) =>
+    eachSignLine(ctx, exhibit, w, h, ({ text, y, tube }, x) => {
+      ctx.shadowColor = color
+      ctx.shadowBlur = h * 0.035
+      ctx.strokeStyle = color
+      ctx.lineWidth = tube
+      ctx.strokeText(text, x, y)
+      ctx.shadowBlur = 0
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.9)'
+      ctx.fillText(text, x, y)
+    })
+
+/** The same sign as light thrown on the wall behind it: only the blur, no tube */
+export const paintSignHalo =
+  (exhibit: Exhibit, color = '#4ade80'): Painter =>
+  (ctx, w, h) =>
+    eachSignLine(ctx, exhibit, w, h, ({ text, y, tube }, x) => {
+      ctx.shadowColor = color
+      ctx.strokeStyle = color
+      ctx.lineWidth = tube * 3
+      ctx.globalAlpha = 0.5
+      ;[0.16, 0.09, 0.05].forEach((blur) => {
+        ctx.shadowBlur = h * blur
+        // Drawn off-canvas so only its shadow lands on the wall
+        ctx.shadowOffsetX = w * 2
+        ctx.strokeText(text, x - w * 2, y)
+      })
+      ctx.shadowOffsetX = 0
+      ctx.globalAlpha = 1
+    })
 
 const CARD_COLORS = ['#fde68a', '#fca5a5', '#a5f3fc', '#bbf7d0']
 
@@ -223,9 +259,16 @@ export const paintSpine =
   (ctx, w, h) => {
     ctx.fillStyle = color
     ctx.fillRect(0, 0, w, h)
-    ctx.fillStyle = 'rgba(0,0,0,0.25)'
-    ctx.fillRect(0, 0, w, h * 0.03)
-    ctx.fillRect(0, h * 0.97, w, h * 0.03)
+    // Rounded back: darker toward both hinges, gilt bands at head and foot
+    const round = ctx.createLinearGradient(0, 0, w, 0)
+    round.addColorStop(0, 'rgba(0,0,0,0.55)')
+    round.addColorStop(0.3, 'rgba(255,255,255,0.10)')
+    round.addColorStop(0.7, 'rgba(0,0,0,0.05)')
+    round.addColorStop(1, 'rgba(0,0,0,0.6)')
+    ctx.fillStyle = round
+    ctx.fillRect(0, 0, w, h)
+    ctx.fillStyle = '#c9a75a'
+    ;[0.045, 0.062, 0.935, 0.952].forEach((y) => ctx.fillRect(0, h * y, w, h * 0.006))
     ctx.save()
     ctx.translate(w / 2, h / 2)
     ctx.rotate(-Math.PI / 2)
@@ -255,7 +298,7 @@ export class PaintedSurface {
     this.ctx = canvas.getContext('2d')!
     this.texture = new THREE.CanvasTexture(canvas)
     this.texture.colorSpace = THREE.SRGBColorSpace
-    this.texture.anisotropy = 4
+    this.texture.anisotropy = 8
   }
 
   paint(painter: Painter) {
@@ -275,7 +318,9 @@ export function makeCanvasTexture(width: number, height: number, paint: Painter)
 export function whenFontsReady(onReady: () => void): () => void {
   let live = true
   if (typeof document !== 'undefined' && 'fonts' in document) {
-    document.fonts.ready.then(() => {
+    // Text that only exists on a canvas does not make the browser fetch its font, so ask for both by name
+    const faces = [`700 32px ${MONO}`, `400 32px ${MONO}`, `700 32px ${HAND}`, `400 32px ${HAND}`]
+    Promise.allSettled(faces.map((face) => document.fonts.load(face))).then(() => {
       if (live) onReady()
     })
   }

@@ -8,7 +8,7 @@ export default interface Command {
   args: string[];
   run: (args: string[], context: KeyPressContextType) => Promise<React.ReactNode | null>;
   /**
-   * Optional compact plain-text rendering for the 3D CRT (~60 columns, 19 rows).
+   * Optional compact plain-text rendering for the 3D CRT (55 columns, 17 rows).
    * Return null to fall back to flattening the rich output.
    */
   plain?: (args: string[], context: KeyPressContextType) => string | null;

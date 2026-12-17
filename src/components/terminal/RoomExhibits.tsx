@@ -1,13 +1,16 @@
 'use client'
 
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useTexture } from '@react-three/drei'
-import type { ThreeEvent } from '@react-three/fiber'
+import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import * as THREE from 'three'
 import type { Exhibit } from './exhibits'
-import { PaintedSurface, paintBoard, paintCorkboard, paintPoster, paintSign, paintSpine, whenFontsReady, type Painter } from './roomTextures'
+import { PaintedSurface, paintBoard, paintCorkboard, paintPoster, paintSign, paintSignHalo, paintSpine, whenFontsReady, type Painter } from './roomTextures'
 import { sceneStore, useSceneStore } from './sceneStore'
 import { activateExhibit } from './exhibitActions'
+import { useAccentColor } from './accent'
+import { useSurface } from './surfaces'
+import { Model } from './SceneModels'
 
 const HIGHLIGHT = '#22c55e'
 
@@ -50,22 +53,30 @@ function Framed({ size, texture, highlighted, frameColor = '#1a1612', depth = 0.
   transparent?: boolean
 }) {
   const [w, h] = size
-  const border = Math.min(w, h) * 0.06
+  const border = Math.min(w, h) * 0.045
+  const rails: [number, number, number, number][] = [
+    [0, (h + border) / 2, w + border * 2, border],
+    [0, -(h + border) / 2, w + border * 2, border],
+    [-(w + border) / 2, 0, border, h],
+    [(w + border) / 2, 0, border, h],
+  ]
   return (
     <group>
-      <mesh position={[0, 0, -depth / 2]} castShadow>
-        <boxGeometry args={[w + border * 2, h + border * 2, depth]} />
-        <meshStandardMaterial
-          color={frameColor}
-          roughness={0.6}
-          emissive={HIGHLIGHT}
-          emissiveIntensity={highlighted ? 0.3 : 0}
-        />
-      </mesh>
+      {rails.map(([x, y, rw, rh], i) => (
+        <mesh key={i} position={[x, y, depth / 2]} castShadow receiveShadow>
+          <boxGeometry args={[rw, rh, depth]} />
+          <meshStandardMaterial color={frameColor} roughness={0.38} metalness={0.25} emissive={HIGHLIGHT} emissiveIntensity={highlighted ? 0.05 : 0} />
+        </mesh>
+      ))}
       {/* Self-lit a little so wall pieces stay readable in a dark room */}
-      <mesh position={[0, 0, 0.002]}>
+      <mesh position={[0, 0, 0.006]} receiveShadow>
         <planeGeometry args={[w, h]} />
-        <meshStandardMaterial map={texture} emissiveMap={texture} emissive="#ffffff" emissiveIntensity={0.55} roughness={0.85} transparent={transparent} />
+        <meshStandardMaterial map={texture} emissiveMap={texture} emissive="#ffffff" emissiveIntensity={highlighted ? 0.5 : 0.24} roughness={0.7} transparent={transparent} />
+      </mesh>
+      {/* Picture glass: only its reflections show */}
+      <mesh position={[0, 0, depth * 0.6]}>
+        <planeGeometry args={[w, h]} />
+        <meshStandardMaterial color="#000" roughness={0.35} envMapIntensity={0.35} transparent blending={THREE.AdditiveBlending} depthWrite={false} />
       </mesh>
     </group>
   )
@@ -112,7 +123,7 @@ export function CertExhibit({ exhibit }: { exhibit: Exhibit }) {
         <group>
           <Framed size={exhibit.size} texture={texture} highlighted={highlighted} frameColor="#0f0f12" depth={0.04} transparent />
           {/* Matte behind the transparent badge */}
-          <mesh position={[0, 0, 0.001]}>
+          <mesh position={[0, 0, 0.003]}>
             <planeGeometry args={exhibit.size} />
             <meshStandardMaterial color="#111318" roughness={0.9} />
           </mesh>
@@ -122,19 +133,52 @@ export function CertExhibit({ exhibit }: { exhibit: Exhibit }) {
   )
 }
 
-/** Neon name sign: glowing text plus a faint light on the wall */
+const SIGN_PX: [number, number] = [2048, 427]
+
+/** How brightly the neon burns: stutters as the tube strikes, then a barely visible mains hum */
+function neonLevel(t: number): number {
+  if (t < 1.6) return Math.sin(t * 43) * Math.sin(t * 17 + 1) > 0.25 - t * 0.35 ? 1 : 0.06
+  return 1 + Math.sin(t * 50) * 0.015
+}
+
+/** Neon name sign: tubes held off the wall, their halo on it, and the light they throw into the room */
 export function SignExhibit({ exhibit }: { exhibit: Exhibit }) {
-  const painter = useMemo(() => paintSign(exhibit), [exhibit])
-  const texture = usePaintedTexture(1536, 320, painter)
+  const color = useAccentColor()
+  const tubes = usePaintedTexture(...SIGN_PX, useMemo(() => paintSign(exhibit, color), [exhibit, color]))
+  const halo = usePaintedTexture(...SIGN_PX, useMemo(() => paintSignHalo(exhibit, color), [exhibit, color]))
+  const tubeMaterial = useRef<THREE.MeshBasicMaterial>(null)
+  const haloMaterial = useRef<THREE.MeshBasicMaterial>(null)
+  const light = useRef<THREE.PointLight>(null)
+  const litFor = useRef(0)
+
+  useFrame((_, delta) => {
+    litFor.current += Math.min(delta, 0.05)
+    const level = neonLevel(litFor.current)
+    tubeMaterial.current?.color.setScalar(level * 1.35)
+    haloMaterial.current?.color.setScalar(level * 0.32)
+    if (light.current) light.current.intensity = level * 1.1
+  })
+
   return (
     <Interactive exhibit={exhibit}>
       {(highlighted) => (
-        <group>
-          <mesh position={[0, 0, 0.01]}>
+        <group scale={highlighted ? 1.015 : 1}>
+          <mesh position={[0, 0, 0.004]}>
             <planeGeometry args={exhibit.size} />
-            <meshBasicMaterial map={texture} transparent toneMapped={false} />
+            <meshBasicMaterial ref={haloMaterial} map={halo} transparent blending={THREE.AdditiveBlending} depthWrite={false} />
           </mesh>
-          <pointLight position={[0, -0.1, 0.25]} color="#4ade80" intensity={highlighted ? 1.2 : 0.6} distance={2.5} decay={2} />
+          <mesh position={[0, 0, 0.055]}>
+            <planeGeometry args={exhibit.size} />
+            <meshBasicMaterial ref={tubeMaterial} map={tubes} transparent depthWrite={false} />
+          </mesh>
+          {/* Steel standoffs */}
+          {[-0.36, -0.12, 0.12, 0.36].map((x) => (
+            <mesh key={x} position={[x * exhibit.size[0], 0.045, 0.028]} rotation={[Math.PI / 2, 0, 0]}>
+              <cylinderGeometry args={[0.005, 0.005, 0.054, 10]} />
+              <meshStandardMaterial color="#9aa0aa" metalness={0.9} roughness={0.3} />
+            </mesh>
+          ))}
+          <pointLight ref={light} position={[0, -0.05, 0.4]} color={color} intensity={0} distance={4.5} decay={1.8} />
         </group>
       )}
     </Interactive>
@@ -182,37 +226,52 @@ function BookMesh({ book }: { book: Book }) {
   )
 }
 
-/** Bookshelf where every spine is one skill */
+/** Bookshelf where every spine is one skill; warm strips light each row from above */
 export function ShelfExhibit({ exhibit }: { exhibit: Exhibit }) {
   const [w, h] = exhibit.size
   const rows = 3
   const books = useMemo(() => layoutBooks(exhibit.tags ?? [], w, h, rows), [exhibit.tags, w, h])
+  const walnut = useSurface('walnut', [1, 1])
 
   return (
     <Interactive exhibit={exhibit}>
-      {(highlighted) => (
-        <group>
-          {[-1, 1].map((side) => (
-            <mesh key={side} position={[(side * w) / 2, 0, 0]} castShadow receiveShadow>
-              <boxGeometry args={[0.03, h, SHELF_DEPTH]} />
-              <meshStandardMaterial color="#2b1d14" roughness={0.8} emissive={HIGHLIGHT} emissiveIntensity={highlighted ? 0.35 : 0} />
+      {(highlighted) => {
+        const wood = <meshStandardMaterial {...walnut} color="#8a6a52" roughness={0.8} emissive={HIGHLIGHT} emissiveIntensity={highlighted ? 0.03 : 0} />
+        return (
+          <group>
+            {[-1, 1].map((side) => (
+              <mesh key={side} position={[side * (w / 2 + 0.015), 0, 0]} castShadow receiveShadow>
+                <boxGeometry args={[0.03, h + 0.025, SHELF_DEPTH]} />
+                {wood}
+              </mesh>
+            ))}
+            <mesh position={[0, 0, -SHELF_DEPTH / 2 + 0.01]} receiveShadow>
+              <boxGeometry args={[w, h, 0.02]} />
+              <meshStandardMaterial {...walnut} color="#4a382c" roughness={0.9} />
             </mesh>
-          ))}
-          <mesh position={[0, 0, -SHELF_DEPTH / 2 + 0.01]} receiveShadow>
-            <boxGeometry args={[w, h, 0.02]} />
-            <meshStandardMaterial color="#20150f" roughness={0.9} />
-          </mesh>
-          {Array.from({ length: rows + 1 }, (_, r) => (
-            <mesh key={r} position={[0, -h / 2 + (r * h) / rows, 0]} castShadow receiveShadow>
-              <boxGeometry args={[w, 0.025, SHELF_DEPTH]} />
-              <meshStandardMaterial color="#2b1d14" roughness={0.8} />
-            </mesh>
-          ))}
-          {books.map((book) => (
-            <BookMesh key={book.label} book={book} />
-          ))}
-        </group>
-      )}
+            {Array.from({ length: rows + 1 }, (_, r) => (
+              <mesh key={r} position={[0, -h / 2 + (r * h) / rows, 0]} castShadow receiveShadow>
+                <boxGeometry args={[w, 0.025, SHELF_DEPTH]} />
+                {wood}
+              </mesh>
+            ))}
+            {Array.from({ length: rows }, (_, r) => (
+              <mesh key={`strip-${r}`} position={[0, -h / 2 + ((r + 1) * h) / rows - 0.016, SHELF_DEPTH / 2 - 0.02]}>
+                <boxGeometry args={[w - 0.04, 0.006, 0.01]} />
+                <meshStandardMaterial color="#000" emissive="#ffc58a" emissiveIntensity={2.2} />
+              </mesh>
+            ))}
+            {books.map((book) => (
+              <BookMesh key={book.label} book={book} />
+            ))}
+            {/* Things that fill the rows where the books run out */}
+            <Model name="encyclopedia" position={[0.3, -h / 2 + 0.013, 0]} rotation={[0, -0.05, 0]} scale={1.25} />
+            <Model name="succulent" position={[0.31, -h / 6 + 0.013, 0.02]} rotation={[0, 0.8, 0]} scale={1.15} />
+            <Model name="horse" position={[0.27, h / 6 + 0.013, 0.02]} rotation={[0, -0.5, 0]} scale={1.5} />
+            <Model name="cat" position={[0.22, h / 2 + 0.013, 0.01]} rotation={[0, -0.4, 0]} scale={0.95} />
+          </group>
+        )
+      }}
     </Interactive>
   )
 }

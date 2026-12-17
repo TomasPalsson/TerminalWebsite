@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest'
-import { buildExhibits, duckTip, exhibitNormal, exhibitView, skillBooks, ROOM, DESK_BOUNDS } from './exhibits'
+import { buildExhibits, duckTip, exhibitNormal, exhibitView, skillBooks, ROOM, DESK_BOUNDS, WINDOW } from './exhibits'
+import * as THREE from 'three'
+import { clampToRoom, findNearExhibit } from './WalkControls'
 import type { Profile } from '@/types/profile'
 
 const profile: Profile = {
@@ -48,7 +50,7 @@ describe('skillBooks', () => {
 describe('buildExhibits', () => {
   it('always includes the sign, window, duck, clock and lava lamp', () => {
     const ids = buildExhibits(null).map((e) => e.id)
-    expect(ids).toEqual(['sign', 'window', 'duck', 'clock', 'lava'])
+    expect(ids).toEqual(['sign', 'window', 'clock', 'duck', 'lava', 'cat'])
   })
 
   it('falls back to a default name without a profile', () => {
@@ -116,9 +118,57 @@ describe('exhibitView', () => {
   })
 })
 
+describe('back wall', () => {
+  it('hangs nothing in front of the glass', () => {
+    const inFront = buildExhibits(profile).filter((e) => {
+      const onBackWall = Math.abs(e.position[2] - ROOM.minZ) < 0.1 && e.kind !== 'window'
+      const overlapX = Math.abs(e.position[0] - WINDOW.x) < (e.size[0] + WINDOW.width) / 2
+      const overlapY = Math.abs(e.position[1] - WINDOW.y) < (e.size[1] + WINDOW.height) / 2
+      return onBackWall && overlapX && overlapY
+    })
+    expect(inFront.map((e) => e.id)).toEqual([])
+  })
+})
+
 describe('duckTip', () => {
   it('picks deterministically from the tip list', () => {
     expect(duckTip(() => 0)).toContain('Explain the bug')
     expect(duckTip(() => 0.999)).toContain('pair programmer')
+  })
+})
+
+describe('the furnished room', () => {
+  /** Every spot a player can get to from where walking starts, on a 5 cm grid */
+  function walkableSpots(): THREE.Vector3[] {
+    const step = 0.05
+    const start = new THREE.Vector3(0, 0, 2.9)
+    const key = (p: THREE.Vector3) => `${Math.round(p.x / step)},${Math.round(p.z / step)}`
+    const seen = new Set([key(start)])
+    const spots = [start]
+    for (const from of spots) {
+      ;[[step, 0], [-step, 0], [0, step], [0, -step]].forEach(([dx, dz]) => {
+        const wanted = new THREE.Vector3(from.x + dx, 0, from.z + dz)
+        const got = wanted.clone()
+        clampToRoom(got, from)
+        if (Math.hypot(got.x - wanted.x, got.z - wanted.z) > 1e-6 || seen.has(key(got))) return
+        seen.add(key(got))
+        spots.push(got)
+      })
+    }
+    return spots
+  }
+
+  it('leaves a way to walk up to every exhibit', () => {
+    const exhibits = buildExhibits(profile)
+    const spots = walkableSpots()
+    const unreachable = exhibits.filter(
+      (e) =>
+        !spots.some((p) => {
+          const look = new THREE.Vector3(e.position[0] - p.x, 0, e.position[2] - p.z).normalize()
+          const pitch = Math.atan2(e.position[1] - p.y, Math.hypot(e.position[0] - p.x, e.position[2] - p.z))
+          return findNearExhibit(exhibits, p, look, pitch) === e.id
+        })
+    )
+    expect(unreachable.map((e) => e.id)).toEqual([])
   })
 })

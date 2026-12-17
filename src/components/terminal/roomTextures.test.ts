@@ -31,6 +31,8 @@ const makeCtx = () => {
     restore: vi.fn(),
     translate: vi.fn(),
     rotate: vi.fn(),
+    strokeText: vi.fn(),
+    createLinearGradient: vi.fn(() => ({ addColorStop: vi.fn() })),
     fillText(text: string) {
       this.texts.push(text)
     },

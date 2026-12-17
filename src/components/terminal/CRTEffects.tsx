@@ -1,53 +1,32 @@
 'use client'
 
 import React from 'react'
-import { Bloom, ChromaticAberration, Noise, Scanline, Vignette } from '@react-three/postprocessing'
-import { BlendFunction } from 'postprocessing'
+import { Bloom, ChromaticAberration, N8AO, Noise, ToneMapping, Vignette } from '@react-three/postprocessing'
+import { BlendFunction, ToneMappingMode } from 'postprocessing'
 import type { CRTEffectsProps } from '../../types/terminal3d'
 import { DEFAULT_CRT_SETTINGS } from '../../types/terminal3d'
+import { useSceneStore } from './sceneStore'
+import { QUALITY } from './quality'
 
 /**
- * CRT post-processing effects for authentic retro monitor look
- * Includes bloom, scanlines, film grain, vignette and chromatic aberration
+ * Camera and lens: contact shadows, glow around bright things, film response and a touch of grain.
+ * Scanlines live on the picture tube itself, not over the whole frame.
  */
 export default function CRTEffects({ enabled, settings }: CRTEffectsProps) {
   const effectSettings = { ...DEFAULT_CRT_SETTINGS, ...settings }
+  const quality = useSceneStore((s) => s.quality)
 
   if (!enabled) return null
 
   return (
     <>
-      {/* Phosphor glow bloom effect */}
-      {effectSettings.bloom && (
-        <Bloom
-          intensity={0.6}
-          luminanceThreshold={0.7}
-          luminanceSmoothing={0.25}
-          radius={0.45}
-          mipmapBlur
-        />
-      )}
-
-      {/* Faint scanline overlay across the whole frame; the screen itself has its own baked in */}
-      {effectSettings.scanlines && (
-        <Scanline
-          blendFunction={BlendFunction.OVERLAY}
-          density={1.2}
-          opacity={0.05}
-        />
-      )}
-
-      {/* Film grain keeps the dark room from banding */}
-      <Noise premultiply blendFunction={BlendFunction.SCREEN} opacity={0.06} />
-
-      {/* Subtle color fringing for CRT authenticity */}
-      <ChromaticAberration
-        offset={[0.0006, 0.0006]}
-        radialModulation
-        modulationOffset={0.4}
-      />
-
-      <Vignette eskil={false} offset={0.25} darkness={0.75} />
+      {QUALITY[quality].ambientOcclusion ? <N8AO aoRadius={0.22} distanceFalloff={0.6} intensity={2.4} quality="medium" halfRes color="#000000" /> : <></>}
+      {effectSettings.bloom ? <Bloom intensity={0.75} luminanceThreshold={0.9} luminanceSmoothing={0.35} radius={0.72} mipmapBlur /> : <></>}
+      <ChromaticAberration offset={[0.00055, 0.00055]} radialModulation modulationOffset={0.45} />
+      {/* The composer turns the renderer's own tone mapping off; without this, highlights clip to flat white */}
+      <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
+      <Vignette eskil={false} offset={0.22} darkness={0.62} />
+      <Noise premultiply blendFunction={BlendFunction.SCREEN} opacity={0.05} />
     </>
   )
 }

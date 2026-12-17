@@ -23,6 +23,8 @@ import {
   ReverseSearchPrompt,
 } from "./terminal";
 import { completeInput, type TabState } from "./terminal/tabCompletion";
+import { expandHistory } from "./terminal/historyExpansion";
+import { describeLine, suggestRest, type LiveLine } from "./terminal/liveLine";
 
 // Commands that accept filesystem paths as arguments
 // Used to enable filesystem path completion instead of command completion
@@ -30,12 +32,15 @@ const fsCommands = ['cd', 'ls', 'cat', 'touch', 'mkdir', 'rm', 'rmdir', 'cp', 'm
 
 type Props = {
   onBufferChange?: (lines: string[]) => void;
+  /** The line being typed, with its cursor and suggestions (3D terminal) */
+  onLiveChange?: (line: LiveLine) => void;
   headless?: boolean;
 };
 
 const PROMPT = "$ ";
+const commandNames = () => ["clear", ...Array.from(commandMap.keys())];
 
-const TerminalHandler = ({ onBufferChange, headless = false }: Props) => {
+const TerminalHandler = ({ onBufferChange, onLiveChange, headless = false }: Props) => {
   const context = useContext(KeyPressContext);
   const router = useRouter();
 
@@ -164,7 +169,7 @@ const TerminalHandler = ({ onBufferChange, headless = false }: Props) => {
   const completeTab = () => {
     const result = completeInput(text.replace(/\n$/, ""), tabState, {
       fsCommands,
-      commandNames: ["clear", ...Array.from(commandMap.keys())],
+      commandNames: commandNames(),
       getPathCompletions: (prefix) => {
         fileSystem.initialize();
         return fileSystem.getCompletions(prefix);
@@ -179,6 +184,13 @@ const TerminalHandler = ({ onBufferChange, headless = false }: Props) => {
     setTabState(result.tabState);
   };
 
+  const clearScreen = () => {
+    setOutput([]);
+    setPlainLines([]);
+    setSuggestions(null);
+    setTabState(null);
+  };
+
   const handleShortcut = (name: TerminalShortcut) => {
     if (name === "ctrl+r") {
       setSearchMode(true);
@@ -189,7 +201,11 @@ const TerminalHandler = ({ onBufferChange, headless = false }: Props) => {
       return;
     }
     if (searchMode) return;
-    if (name === "history-up") navigateHistory("up");
+    if (name === "clear") clearScreen();
+    // Only the 3D screen shows the suggestion, so only there can it be accepted
+    else if (name === "accept") {
+      if (headless && !suggestions) setLine(text + suggestRest(text, commandHistory, commandNames()));
+    } else if (name === "history-up") navigateHistory("up");
     else if (name === "history-down") navigateHistory("down");
     else if (name === "tab") completeTab();
   };
@@ -216,36 +232,7 @@ const TerminalHandler = ({ onBufferChange, headless = false }: Props) => {
 
       const rawTokens = cmd.split(/\s+/);
 
-      const expandedTokens: string[] = [];
-      let expansionError: React.ReactNode | null = null;
-
-      rawTokens.forEach((token) => {
-        if (token === "!!") {
-          if (!lastCommandTokens.length) {
-            expansionError = <span className="text-red-500">No previous command to repeat.</span>;
-            return;
-          }
-          expandedTokens.push(...lastCommandTokens);
-          return;
-        }
-        if (token === "!$") {
-          if (lastCommandTokens.length < 2) {
-            expansionError = <span className="text-red-500">No previous argument to use.</span>;
-            return;
-          }
-          expandedTokens.push(lastCommandTokens[lastCommandTokens.length - 1]);
-          return;
-        }
-        if (token === "!*") {
-          if (lastCommandTokens.length < 2) {
-            expansionError = <span className="text-red-500">No previous arguments to use.</span>;
-            return;
-          }
-          expandedTokens.push(...lastCommandTokens.slice(1));
-          return;
-        }
-        expandedTokens.push(token);
-      });
+      const { tokens: expandedTokens, error: expansionError } = expandHistory(rawTokens, lastCommandTokens);
 
       // Expand aliases
       aliasService.initialize();
@@ -276,13 +263,10 @@ const TerminalHandler = ({ onBufferChange, headless = false }: Props) => {
       const command = commandMap.get(base);
 
       if (base === "clear") {
-        setOutput([]);
-        setPlainLines([]);
+        clearScreen();
         clearText();
         setLastCommandTokens([]);
         setHistoryIndex(null);
-        setSuggestions(null);
-        setTabState(null);
 
         // Scroll to the top after clearing
         const container = bottomRef.current?.parentElement;
@@ -373,6 +357,12 @@ const TerminalHandler = ({ onBufferChange, headless = false }: Props) => {
     const liveWithPrompt = PROMPT + live;
     onBufferChange([...mapped, liveWithPrompt]);
   }, [plainLines, text]);
+
+  useEffect(() => {
+    onLiveChange?.(
+      describeLine({ text, cursor: cursorPos, history: commandHistory, commands: commandNames(), hints: suggestions, searching: searchMode })
+    );
+  }, [onLiveChange, text, cursorPos, commandHistory, suggestions, searchMode]);
 
   /* Ensure scrolling when output changes */
   useEffect(() => {

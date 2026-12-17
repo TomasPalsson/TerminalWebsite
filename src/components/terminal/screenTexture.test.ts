@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { wrapLines, wrapRows, drawScreen, phosphorColor, SCREEN, SCREEN_BG_OFF, screenBackground, shade, classifyLine, inkFor, createMatrixState, drawMatrixFrame, createDvdState, drawDvdFrame } from './screenTexture'
+import { wrapLines, wrapRows, phosphorColor, SCREEN, screenBackground, shade, classifyLine, inkFor, createMatrixState, drawMatrixFrame, createDvdState, drawDvdFrame, withWelcome, WELCOME } from './screenTexture'
 
 /** Minimal 2D context stub that records what was painted */
 const makeCtx = (charWidth = 10) => {
@@ -81,37 +81,6 @@ describe('phosphorColor', () => {
   })
 })
 
-describe('drawScreen', () => {
-  it('paints the raster, the last rows and a block cursor when powered', () => {
-    const ctx = makeCtx(10)
-    const lines = Array.from({ length: 40 }, (_, i) => `line ${i}`)
-    drawScreen({ ctx, lines, color: '#39ff6e', cursorVisible: true, power: true })
-
-    expect(ctx.fillRects[0]).toMatchObject({ x: 0, y: 0, w: SCREEN.width, h: SCREEN.height, style: screenBackground('#39ff6e') })
-    const maxRows = Math.floor((SCREEN.height - SCREEN.margin * 2) / SCREEN.lineHeight)
-    expect(ctx.texts).toHaveLength(maxRows)
-    expect(ctx.texts[ctx.texts.length - 1].text).toBe('line 39')
-    expect(ctx.texts[0].y).toBe(SCREEN.margin)
-
-    const cursor = ctx.fillRects.find((r) => r.style === shade('#39ff6e', 1.35))
-    expect(cursor).toBeDefined()
-    expect(cursor!.x).toBe(SCREEN.margin + 'line 39'.length * 10 + 2)
-  })
-
-  it('draws no cursor when it is blinked off', () => {
-    const ctx = makeCtx()
-    drawScreen({ ctx, lines: ['$ '], color: '#39ff6e', cursorVisible: false, power: true })
-    expect(ctx.fillRects.some((r) => r.style === shade('#39ff6e', 1.35))).toBe(false)
-  })
-
-  it('paints only dead glass when powered off', () => {
-    const ctx = makeCtx()
-    drawScreen({ ctx, lines: ['$ hello'], color: '#39ff6e', cursorVisible: true, power: false })
-    expect(ctx.fillRects[0].style).toBe(SCREEN_BG_OFF)
-    expect(ctx.texts).toHaveLength(0)
-  })
-})
-
 describe('screensavers', () => {
   it('matrix rain advances every column and recycles heads that fall off', () => {
     const ctx = makeCtx()
@@ -136,5 +105,25 @@ describe('screensavers', () => {
     expect(state.vx).toBe(-5)
     expect(state.hue).not.toBe(hue)
     expect(ctx.texts.map((t) => t.text)).toContain('tomasari.is')
+  })
+})
+
+describe('withWelcome', () => {
+  it('greets a fresh shell above the live prompt', () => {
+    expect(withWelcome(['$ '])).toEqual([...WELCOME, '$ '])
+  })
+
+  it('does not offer walking on touch devices', () => {
+    expect(withWelcome(['$ '], true).join()).not.toContain('scene walk')
+    expect(withWelcome(['$ '], true).join()).toContain('tap Tour')
+  })
+
+  it('gets out of the way once something has been run', () => {
+    const buffer = ['$ help', 'commands', '$ ']
+    expect(withWelcome(buffer)).toBe(buffer)
+  })
+
+  it('fits the tube without wrapping', () => {
+    WELCOME.forEach((line) => expect(line.length).toBeLessThanOrEqual(60))
   })
 })
