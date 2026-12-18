@@ -1,10 +1,11 @@
 import * as THREE from 'three'
+import { versioned } from '../../../../utils/assetVersions'
 
 /**
  * The needles of the conifers: scanned fir twigs laid out as boughs by scripts/bake-foliage.mjs. The picture holds two
  * halves of a bough, each from its stem out to its tips, the stems back to back along the middle of the picture.
  */
-export const NEEDLES_URL = '/textures/scan-needles.webp'
+export const NEEDLES_URL = versioned('/textures/scan-needles.webp')
 /** Different halves in the picture: a bough takes one for each side */
 export const HALVES = 2
 /** A corner of the picture that is plain opaque white: everything that is not needles points its uvs here */

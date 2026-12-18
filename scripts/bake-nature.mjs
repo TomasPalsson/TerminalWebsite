@@ -58,3 +58,7 @@ async function bake(name) {
 }
 
 for (const name of only.length ? only : Object.keys(NATURE)) await bake(name)
+
+// What was baked is asked for by an address that carries its bytes' version: bring the table up to date
+const { writeAssetVersions } = await import('./asset-versions.mjs')
+writeAssetVersions()

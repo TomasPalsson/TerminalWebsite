@@ -185,3 +185,7 @@ for (let y = SIZE - 16; y < SIZE; y++) for (let x = SIZE - 16; x < SIZE; x++) ou
 const path = new URL('../public/textures/scan-needles.webp', import.meta.url).pathname
 const info = await sharp(out, { raw: { width: SIZE, height: SIZE, channels: 4 } }).webp({ quality: 80, alphaQuality: 70, effort: 6 }).toFile(path)
 console.log('needles', `${(info.size / 1024).toFixed(0)} kB`, 'covered', (covered / SIZE / SIZE).toFixed(2), 'mean colour', mean.slice(0, 3).map((v) => (v / mean[3]).toFixed(0)).join(' '))
+
+// What was baked is asked for by an address that carries its bytes' version: bring the table up to date
+const { writeAssetVersions } = await import('./asset-versions.mjs')
+writeAssetVersions()

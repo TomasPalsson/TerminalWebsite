@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { seededRandom } from '../../random'
 import { groundAt } from '../terrain'
-import { CZ, DROPS, DROP_TIP, FALL, FLOOR, MOUTH, apse, vaultHeight } from './iceCaveLayout'
+import { APEX, CZ, DROPS, DROP_TIP, FALL, FLOOR, HALF, MOUTH, apse, vaultHeight } from './iceCaveLayout'
 
 /** The frozen waterfall, its icicles and the cave's: fused ropes of ice, thicker towards the foot, with a thread still running */
 
@@ -143,6 +143,19 @@ function caveIcicles(a: Arrays) {
   }
 }
 
+/** A fringe of icicles along the lip of the mouth, longest over the middle, where the drip from the roof is */
+function mouthIcicles(a: Arrays) {
+  const random = seededRandom(626)
+  for (let n = 0; n < 34; n++) {
+    const th = Math.PI * (0.2 + 0.6 * random())
+    const [c, s] = [Math.cos(th), Math.sin(th)]
+    const y = FLOOR + (APEX + 0.02) * s ** 0.77
+    const z = CZ - (HALF + 0.02) * Math.sign(c) * Math.abs(c) ** 0.77
+    const len = (0.12 + 0.75 * random() ** 2.2) * (0.35 + 0.65 * s ** 4)
+    icicle(a, [MOUTH - 0.22 + random() * 0.3, y, z], len, 0.02 + len * 0.05 + random() * 0.015, 0.65, (random() - 0.5) * 0.04, random())
+  }
+}
+
 /** The thread of water still running, behind the fused rope at the crevice */
 function thread(a: Arrays) {
   const base = a.pos.length / 3
@@ -174,7 +187,7 @@ function toGeometry(a: Arrays): THREE.BufferGeometry {
 
 /** Curtain, icicles and thread as one skin */
 export function iceGeometry(): THREE.BufferGeometry {
-  const parts = [curtain, fallIcicles, caveIcicles, thread].map((build) => {
+  const parts = [curtain, fallIcicles, caveIcicles, mouthIcicles, thread].map((build) => {
     const a = empty()
     build(a)
     return toGeometry(a)

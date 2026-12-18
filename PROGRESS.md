@@ -45,9 +45,31 @@ lists the makers (also `public/models/CREDITS.md`, `public/audio/world/CREDITS.m
   `visit.mjs`, `leak.mjs`, `phoneworld.mjs`) passes; far herds are posed less often on low quality
   (`creatures/thrift.ts`). A first visit outside downloads about 9.3 MB (models 4.0, music 2.2, scans 1.6,
   recordings 1.0, code 0.6).
-- **Before deploying**: production serves glb, mp3 and webp as immutable for a year under unhashed names, so a
-  later re-bake of any `/models/world`, `/audio/world` or `/textures/scan-*` file will not reach returning visitors.
-  Version the URLs or shorten that policy.
+- **Fifth wave**: the last hand-drawn places are dressed from the scans with no new downloads: ice cave (glacier
+  ice in `places/iceCaveShaderIce.ts`, scanned rock at the mouth, icicle fringe), elf rock (`elfRockLook.ts`,
+  `elfRockStones.ts`: lava with moss and lichen, lit rooms behind the windows, trodden paths), star hill and
+  telescope, cairns, signpost (11 draw calls to 1), snowmen, sledge and the frozen lake with two pressure ridges
+  (`places/fineLook.ts` adds brass, enamel, steel, glass, knit, packed snow, twig and rope on top of `stoneLook`).
+  New on the sledging hill: two start poles. The lake's ridges have no collider. Motion: hooves are locked to the
+  snow while planted (`places/horsesPlant.ts`), the owl flies round the spruce crowns (`woodOwlWay.ts`) and the owl
+  and gull swaps cross-fade (`creatures/fade.ts`), the cat crouches and leaps in an arc that clears the bale, dog paws
+  hold their height, the reindeer scrape drags along the snow. `strip.mjs` takes `with=File:Component` and `fov=`.
+  Still rough: owl wings shrink rather than tuck, the gull fades with wings open, the cat's leap down is a steep
+  dive, a halted horse may take up to four tidy steps, the cave's ice still swirls and its shader is unmeasured on a
+  phone, cairn snow is patchy up close.
+- **Before deploying**: nothing left to do by hand. Production still serves glb, mp3 and webp as immutable for a
+  year under unhashed names, so every baked file the world fetches is now asked for as `name?v=<hash of its bytes>`
+  (`src/utils/assetVersions.ts`; table written by `node scripts/asset-versions.mjs`, which `npm run build` runs first
+  and every bake script runs last; `assetVersions.test.ts` fails when a file and the table disagree). A re-bake
+  reaches returning visitors; an unchanged file stays cached. The room's own models and textures (`/models/*.glb`,
+  `/textures/*` other than `scan-*`) are still unversioned: version them the same way before re-baking one.
+- **What arrives when** (world README, "What is downloaded, and when"): the curtain waits only for code and scans.
+  Models: the twelve seen from the cabin door together, then the rest four at a time, farthest last
+  (`creatures/line.ts`, order = `CREATURES` in `creatures/models.ts`); recordings:
+  wind, sea, gusts and steps at once, the others when the walker nears where they are heard (`world/earshot.ts`).
+  Measured on the built site (wire bytes, world only): before the curtain can rise 1.68 MB had to be there (code and
+  six scans), now 1.41 MB; after a minute at the cabin 8.45 MB had come, now 8.02 MB; after the farm and the pier
+  8.45 MB, now 8.16 MB. `scan-bark.webp` is 512 px now (364 kB to 90 kB, same picture on the trunks).
 - **Known rough edges**: horses' fore hooves still step about 29% short at the tolt (hind are close now); the cat's
   sit is only passable from the side and its walk and leap were never seen moving; ptarmigan wings are flat sheets;
   the flying owl keeps its cartoon eyes. dog.glb was 830 kB and is 449 kB: `slack` and `packing` in its recipe

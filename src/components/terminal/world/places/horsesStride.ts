@@ -6,7 +6,10 @@ const TOP = /^(shoulder|thigh)/
 const HOOF = /^[fr]_hoof\.?[LR]_(?!end)/
 
 /** One leg: the bone it swings from, its hoof, how far the hoof must be moved for each moment of the walk, and what was read from and written to the bone */
-type Leg = { top: THREE.Object3D; hoof: THREE.Object3D; hoofZ: Float32Array; shift: Float32Array; perReach: Float32Array; clip: THREE.Quaternion; wrote: THREE.Quaternion }
+export type Leg = { top: THREE.Object3D; hoof: THREE.Object3D; tip: THREE.Object3D; hoofZ: Float32Array; hoofY: Float32Array; tipY: Float32Array; start: number; steps: number; shift: Float32Array; perReach: Float32Array; clip: THREE.Quaternion; wrote: THREE.Quaternion }
+
+/** Where one leg is in its step: on the ground or, in the air, how far through its swing (0..1); and where in the round of samples that is */
+export type Step = { down: boolean; through: number; at: number }
 
 const [FROM, TO, ACROSS, FRAME] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Quaternion()]
 const ease = (k: number) => k * k * (3 - 2 * k)
@@ -39,7 +42,7 @@ function stanceOf(z: Float32Array) {
  * `reach` lengthens that line for a horse going faster than it can step, as one does at the tolt.
  */
 export class Stride {
-  private readonly legs: Leg[] = []
+  readonly legs: Leg[] = []
   /** Metres of ground one round of the walk covers, at the size the model is baked, once `learn` has run */
   length = 0
 
@@ -47,7 +50,10 @@ export class Stride {
     root.traverse((top) => {
       if (!(top as THREE.Bone).isBone || !TOP.test(top.name)) return
       const hoof = hoofUnder(top)
-      if (hoof) this.legs.push({ top, hoof, hoofZ: new Float32Array(0), shift: new Float32Array(0), perReach: new Float32Array(0), clip: top.quaternion.clone(), wrote: top.quaternion.clone() })
+      const none = new Float32Array(0)
+      // The toe is the hoof's own end, where the model has one
+      const tip = hoof?.children.find((o) => /_end/.test(o.name)) ?? hoof
+      if (hoof && tip) this.legs.push({ top, hoof, tip, hoofZ: none, hoofY: none, tipY: none, start: 0, steps: 0, shift: none, perReach: none, clip: top.quaternion.clone(), wrote: top.quaternion.clone() })
     })
   }
 
@@ -59,13 +65,15 @@ export class Stride {
 
   /** Learns the walk. `pose(u)` must put the horse in its walk, `u` of the way through, 0..1. */
   learn(pose: (u: number) => void, samples = 48) {
-    for (const leg of this.legs) leg.hoofZ = new Float32Array(samples)
+    for (const leg of this.legs) [leg.hoofZ, leg.hoofY, leg.tipY] = [new Float32Array(samples), new Float32Array(samples), new Float32Array(samples)]
     for (let i = 0; i < samples; i++) {
       pose(i / samples)
       this.root.updateMatrixWorld(true)
       for (const leg of this.legs) {
         this.measure(leg)
         leg.hoofZ[i] = TO.z
+        leg.hoofY[i] = TO.y
+        leg.tipY[i] = this.root.worldToLocal(leg.tip.getWorldPosition(TO)).y
       }
     }
     const stances = this.legs.map((leg) => stanceOf(leg.hoofZ))
@@ -78,8 +86,7 @@ export class Stride {
     const n = leg.hoofZ.length
     const span = this.length * duty
     const middle = leg.hoofZ[start] - range / 2
-    leg.shift = new Float32Array(n)
-    leg.perReach = new Float32Array(n)
+    Object.assign(leg, { start, steps, shift: new Float32Array(n), perReach: new Float32Array(n) })
     for (let j = 0; j < n; j++) {
       const i = (start + j) % n
       if (j <= steps) {
@@ -88,11 +95,29 @@ export class Stride {
         leg.perReach[i] = (0.5 - j / steps) * span
       } else {
         // In the air: from where the line left it to where the line will want it, eased over the swing
-        const back = 1 - 2 * ease((j - steps) / (n - steps))
+        const through = (j - steps) / (n - steps)
+        const back = 1 - 2 * ease(through)
         leg.shift[i] = (range / 2) * back
-        leg.perReach[i] = (-span / 2) * back
+        // It leaves the ground and lands going back as fast as the ground does, not catching up with the body and stopping there
+        leg.perReach[i] = (-span / 2) * (back + ((2 * (n - steps)) / steps) * through * (1 - through) * (1 - 2 * through))
       }
     }
+  }
+
+  /** Where leg `k` is in its step when the walk is `u` of the way through */
+  stepOf(k: number, u: number, out: Step): Step {
+    const leg = this.legs[k]
+    const n = leg.shift.length
+    out.at = (u - Math.floor(u)) * n
+    const since = n ? (out.at - leg.start + n) % n : 0
+    out.down = since <= leg.steps
+    out.through = out.down ? 0 : (since - leg.steps) / (n - leg.steps)
+    return out
+  }
+
+  /** What stands in the top joints now is what was written by hand: said by whoever turns them further after `reach` */
+  keep() {
+    for (const leg of this.legs) leg.wrote.copy(leg.top.quaternion)
   }
 
   /** The moment of the walk, 0..1, at which the hooves stand nearest to where they are right now: the one to start walking from */

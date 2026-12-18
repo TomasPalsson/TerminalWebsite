@@ -107,3 +107,7 @@ await out.transform(meshopt({ encoder: MeshoptEncoder, level: 'medium' }))
 const glb = await io.writeBinary(out)
 await writeFile(`${target}/camp.glb`, glb)
 console.log(`camp.glb ${(glb.length / 1024).toFixed(0)} kB`)
+
+// What was baked is asked for by an address that carries its bytes' version: bring the table up to date
+const { writeAssetVersions } = await import('./asset-versions.mjs')
+writeAssetVersions()

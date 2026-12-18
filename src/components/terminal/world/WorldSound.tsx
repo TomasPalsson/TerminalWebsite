@@ -3,11 +3,15 @@
 import { useEffect, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { useSceneStore } from '../sceneStore'
+import { listenAhead } from './earshot'
 import { SEA_LEVEL, shoreAt } from './terrain'
 import { setLayer, setScore, startWorldAudio } from './worldAudio'
 import { worldUniforms } from './worldUniforms'
 
-/** Wind, the sea when it is near, and the music */
+/** Seconds between looks at which recordings the walker may soon hear */
+const LISTEN_EVERY = 1
+
+/** Wind, the sea when it is near, and the music; and has the recordings of whatever is near fetched */
 export function WorldSound() {
   const sound = useSceneStore((s) => s.sound)
   useEffect(() => (sound ? startWorldAudio() : undefined), [sound])
@@ -20,12 +24,18 @@ export function WorldSound() {
     hushed.current = orchestra
   }, [orchestra])
   const wait = useRef(0)
+  const listen = useRef(0)
   useFrame(({ camera }, delta) => {
     wait.current -= delta
+    listen.current -= delta
     if (!sound || wait.current > 0) return
     wait.current = 0.12
     const t = worldUniforms.uTime.value
     const { x, y, z } = camera.position
+    if (listen.current <= 0) {
+      listen.current = LISTEN_EVERY
+      listenAhead(x, z)
+    }
     // High ground is windier, and it comes in gusts
     const height = Math.min(1, Math.max(0, (y - SEA_LEVEL - 5) / 20))
     const gust = Math.max(0, Math.sin(t * 0.23) * Math.sin(t * 0.071 + 1) + 0.3 * Math.sin(t * 0.9))

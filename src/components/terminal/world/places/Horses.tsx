@@ -7,12 +7,14 @@ import { lathe, mergeParts, rod } from '../../room/geometry'
 import { sceneStore } from '../../sceneStore'
 import { seededRandom } from '../../random'
 import { useSolids, type Solid } from '../colliders'
+import { groundAt } from '../terrain'
 import { Actor } from '../creatures/actor'
 import { useCreature } from '../creatures/models'
 import { COATS, dress, undress } from './horsesCoat'
 import { HorseRig, type Carriage } from './horsesRig'
+import { Planting } from './horsesPlant'
 import { playHorse } from './horsesSound'
-import { REACH_SINKS, WALK_COVERS, bank, clipFor, collected, footing, paceFor, reachFor, smooth, type Footing } from './horsesStance'
+import { WALK_COVERS, bank, clipFor, collected, footing, paceFor, reachFor, smooth, type Footing } from './horsesStance'
 import { Steam, SteamSim, type Breather } from './horsesSteam'
 import { Stride } from './horsesStride'
 import { HorseTouch, type Act } from './horsesTouch'
@@ -26,6 +28,8 @@ const SIZES = [1, 0.96, 1.04]
 /** The hooves stand this deep in the snow */
 const SUNK = 0.03
 
+const floor = (x: number, z: number) => groundAt(x, z) - SUNK
+
 /** Two circles a horse, front and rear, moved every frame; the walker reads them as they stand */
 const SOLIDS: Solid[] = Array.from({ length: START.length * 2 }, () => ({ x: 0, z: 0, r: 0.42 }))
 
@@ -35,7 +39,7 @@ const APPLE = mergeParts([
 ])
 
 /** One horse on stage: the model's copy, the bones moved by hand, and what it keeps between frames */
-type Horse = { actor: Actor; rig: HorseRig; stride: Stride; size: number; covers: number; startAt: number; ground: Footing; carriage: Carriage; breather: Breather; skins: THREE.MeshStandardMaterial[] }
+type Horse = { actor: Actor; rig: HorseRig; stride: Stride; plant: Planting; size: number; covers: number; ground: Footing; carriage: Carriage; breather: Breather; skins: THREE.MeshStandardMaterial[] }
 
 type Model = ConstructorParameters<typeof Actor>[0]
 
@@ -56,9 +60,9 @@ function createHorse(model: Model, i: number): Horse {
     actor,
     rig,
     stride,
+    plant: new Planting(actor.root, stride, floor),
     size: SIZES[i],
     covers: stride.length / (walk?.duration ?? 1) || WALK_COVERS,
-    startAt: stride.nearest(),
     ground: { y: 0, pitch: 0, roll: 0 },
     carriage: { swish: 0, lift: 0, breath: 0, collect: 0 },
     breather: { nose: rig.nose, ahead: rig.ahead, speed: 0 },
@@ -91,17 +95,21 @@ function poseHorse(h: Horse, w: Wanderer, i: number, t: number, dt: number) {
   const sway = (1 - moving) * Math.sin(t * 0.31 + i * 2) * 0.012
   const clip = clipFor(w.speed, h.actor.playing)
   const reach = clip === 'walk' ? reachFor(w.speed, h.size) : 1
-  h.actor.root.position.set(w.x, y - SUNK - (reach - 1) * REACH_SINKS * h.size, w.z)
+  // A leg that reaches stands lower: the body comes down by what the hooves were found to be short of the ground
+  h.actor.root.position.set(w.x, y - SUNK + h.plant.sink * h.size, w.z)
   h.actor.root.rotation.set(pitch, w.heading, roll - bank(w.speed, w.turn) + sway)
-  // It sets off from the moment of the walk that is most like the way it stands, and takes a little longer to come to rest
-  h.actor.play(clip, clip === 'walk' ? { fade: 0.4, from: h.startAt } : { fade: 0.6 }).pace(clip === 'walk' ? paceFor(w.speed, h.size, h.covers) : 1)
+  // It sets off from the moment of the walk that is most like the way it stands now, and takes a little longer to come to rest
+  if (clip !== h.actor.playing) h.actor.play(clip, clip === 'walk' ? { fade: 0.4, from: h.stride.nearest() } : { fade: 0.6 })
+  h.actor.pace(clip === 'walk' ? paceFor(w.speed, h.size, h.covers) : 1)
   h.actor.update(dt)
-  h.stride.reach(reach, h.actor.phaseOf('walk'), h.actor.weightOf('walk'))
   h.carriage.swish = 0.2 * Math.sin(t * 1.3 + i) * (1 - run) + 0.12 * run * Math.sin(t * 7 + i)
   h.carriage.lift = 0.04 + 0.1 * moving + 0.5 * run
   h.carriage.breath = Math.sin(t * (1.6 + 2.4 * run) + i * 1.9)
   h.carriage.collect = run
   h.rig.pose(w.neck, h.carriage)
+  // The legs last: the neck's first bone carries the shoulders, and a hoof is held where it stands whatever moved it
+  h.stride.reach(reach, h.actor.phaseOf('walk'), h.actor.weightOf('walk'))
+  h.plant.update(dt, clip === 'walk', h.actor.phaseOf('walk'), 1 + 0.5 * run)
   h.breather.speed = w.speed
 }
 

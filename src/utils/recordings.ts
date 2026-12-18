@@ -1,10 +1,13 @@
+import { versioned } from './assetVersions'
 import { liveContext } from './audio'
 import { RECORDING_TABLE } from './recordingTable'
 
 /**
  * Real recordings for the world outside (see public/audio/world/CREDITS.md), fetched once each and kept decoded.
  * Until one has arrived, and for good if it never does, the play functions answer false and the caller makes the
- * sound itself the way it always did.
+ * sound itself the way it always did. Not all are fetched on arrival: what plays at once is (world/worldAudio.ts),
+ * the rest when the walker comes near where it is heard (world/earshot.ts), and anything else the first time
+ * somebody tries to play it.
  */
 export type RecordingKey = keyof typeof RECORDING_TABLE
 
@@ -12,7 +15,10 @@ type Entry = { file: string; seconds: number; takes?: readonly (readonly [number
 const TABLE: Record<RecordingKey, Entry> = RECORDING_TABLE
 
 export const RECORDING_KEYS = Object.keys(RECORDING_TABLE) as RecordingKey[]
-export const urlOf = (key: RecordingKey) => `/audio/world/${TABLE[key].file}`
+/** Where the file lies on the site */
+export const pathOf = (key: RecordingKey) => `/audio/world/${TABLE[key].file}`
+/** The address it is asked for by: the path with the version of its bytes, so a recording baked anew is fetched anew */
+export const urlOf = (key: RecordingKey) => versioned(pathOf(key))
 /** Where each take lies in its file: [start, seconds] */
 export const takesOf = (key: RecordingKey) => TABLE[key].takes ?? []
 /** The stretch that repeats without a seam: [start, seconds], or nothing for a file of takes */
@@ -63,6 +69,20 @@ export function loadRecording(key: RecordingKey): Promise<AudioBuffer | null> {
 /** Fetches every recording, one after another so they do not crowd out what the page needs first */
 export function preloadRecordings(keys: readonly RecordingKey[] = RECORDING_KEYS): Promise<void> {
   return keys.reduce((before, key) => before.then(() => loadRecording(key)).then(() => undefined), Promise.resolve())
+}
+
+const inLine = new Set<RecordingKey>()
+let line: Promise<unknown> = Promise.resolve()
+
+/**
+ * Asks for a recording without hurry: it is fetched after whatever was wanted before it, one at a time. Costs next
+ * to nothing when it is here or in the line already, so it may be asked for again and again.
+ */
+export function wantRecording(key: RecordingKey): void {
+  const ctx = liveContext()
+  if (!ctx || inLine.has(key) || shelf.get(key)?.ctx === ctx) return
+  inLine.add(key)
+  line = line.then(() => loadRecording(key)).then(() => void inLine.delete(key))
 }
 
 /** The decoded recording if it is here; asks for it otherwise, so a later call may find it */
@@ -220,4 +240,6 @@ export function resetRecordingsForTests(): void {
   fed.clear()
   shelf.clear()
   lastTake.clear()
+  inLine.clear()
+  line = Promise.resolve()
 }

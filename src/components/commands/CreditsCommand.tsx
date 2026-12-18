@@ -1,4 +1,5 @@
 import React from 'react'
+import { versioned } from '../../utils/assetVersions'
 import Command from './Command'
 
 export type Credit = { file: string; title: string; author: string; licence: string; url: string; note?: string }
@@ -40,7 +41,7 @@ export const CreditsCommand: Command = {
   ),
   args: [],
   run: async () => {
-    const lists = await Promise.all(LISTS.map(async ([heading, url]) => ({ heading, credits: await readCredits(url) })))
+    const lists = await Promise.all(LISTS.map(async ([heading, url]) => ({ heading, credits: await readCredits(versioned(url)) })))
     return (
       <div className="font-mono text-sm space-y-3">
         {lists

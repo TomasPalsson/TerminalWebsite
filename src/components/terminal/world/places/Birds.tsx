@@ -6,6 +6,7 @@ import * as THREE from 'three'
 import { seededRandom } from '../../random'
 import { Touchable } from '../../touch/Touchable'
 import type { Touch } from '../../touch/touches'
+import { show, thinnable } from '../creatures/fade'
 import { meshesOf, plainGeometry, useCreature } from '../creatures/models'
 import { SEA_LEVEL } from '../terrain'
 import type { Lane } from './birdsFlight'
@@ -52,12 +53,21 @@ function makeRavens(model: Model, events: (i: number) => { aloft: (up: boolean) 
 function makeGulls(model: Model, standing: Model) {
   const from = meshesOf(standing.scene)[0]
   const { material: plumage, head } = birdMaterial(from.material as THREE.Material, { neck: GULL_NECK, rim: 0.5, lift: 0.1 })
-  const still = new THREE.Mesh(plainGeometry(from), plumage)
-  const { material } = birdMaterial(meshesOf(model.scene)[0].material as THREE.Material, { rim: 0.45, lift: 0.14 })
+  const still = new THREE.Mesh(plainGeometry(from), thinnable(plumage))
+  const look = { rim: 0.45, lift: 0.14 }
+  const drawn = meshesOf(model.scene)[0].material as THREE.Material
+  // The one that comes down has feathers of its own: it thins out as it becomes the standing bird, the others do not
+  const [material, visitor] = [birdMaterial(drawn, look).material, thinnable(birdMaterial(drawn, look).material)]
   const clips = gullClips(model.animations[0])
-  const birds = LANES.map((lane, i) => new Gull(model, clips, lane, i + 1, seededRandom(53 + i * 11), i === VISITOR ? { stands: gullStands(), still, head } : undefined))
-  for (const bird of birds) dress(bird.actor.root, material, false)
-  return { birds, still, materials: [material, plumage] }
+  const blend = (standingShare: number, flyingShare: number) => {
+    show(still, [plumage], standingShare)
+    show(birds[VISITOR].actor.root, [visitor], flyingShare)
+  }
+  const birds: Gull[] = LANES.map((lane, i) => new Gull(model, clips, lane, i + 1, seededRandom(53 + i * 11), i === VISITOR ? { stands: gullStands(), still, head, blend } : undefined))
+  birds.forEach((bird, i) => dress(bird.actor.root, i === VISITOR ? visitor : material, false))
+  // Until it first comes down there is only the bird that flies
+  blend(0, 1)
+  return { birds, still, materials: [material, visitor, plumage] }
 }
 
 /** The birds of the winter night: a pair of ravens about the farm, and gulls over the fjord off the pier */

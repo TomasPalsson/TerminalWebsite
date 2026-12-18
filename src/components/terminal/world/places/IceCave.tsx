@@ -3,10 +3,11 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
-import { mergeParts } from '../../room/geometry'
 import { Touchable } from '../../touch/Touchable'
 import type { Touch } from '../../touch/touches'
 import { useSolids } from '../colliders'
+import { useCreature } from '../creatures/models'
+import { useScans } from '../scans'
 import { worldUniforms } from '../worldUniforms'
 import { useLamp, type Lamp } from '../lamps'
 import { columnGeometry, columnMatrices, snowCapGeometry } from './iceCaveColumns'
@@ -19,6 +20,8 @@ import { dropSound } from './iceCaveSound'
 import { strike } from './iceCaveState'
 import { sparkGeometry } from './iceCaveSpark'
 import { vaultGeometry } from './iceCaveVault'
+import { mergeKinds, rockPictures } from './stoneSurface'
+import { unitShapes } from './woodStones'
 
 type Vec3 = [number, number, number]
 
@@ -36,10 +39,11 @@ const LAMP: Lamp = {
 
 /** The wall of basalt organ pipes, snow lying on their broken tops */
 function Basalt() {
+  const scans = useScans()
   const { pipeGeo, capGeo, pipeMat, capMat, columns, matrices } = useMemo(() => {
     const columns = layoutColumns()
-    return { pipeGeo: columnGeometry(), capGeo: snowCapGeometry(), pipeMat: basaltMaterial(), capMat: snowMaterial(), columns, matrices: columnMatrices(columns) }
-  }, [])
+    return { pipeGeo: columnGeometry(), capGeo: snowCapGeometry(), pipeMat: basaltMaterial(scans), capMat: snowMaterial(), columns, matrices: columnMatrices(columns) }
+  }, [scans])
   useEffect(() => () => [pipeGeo, capGeo, pipeMat, capMat].forEach((d) => d.dispose()), [pipeGeo, capGeo, pipeMat, capMat])
   const pipes = useRef<THREE.InstancedMesh>(null)
   const caps = useRef<THREE.InstancedMesh>(null)
@@ -64,14 +68,16 @@ function Basalt() {
 
 /** The hall, the frozen fall, the pool, the small stones and the crystals: each one draw call */
 function Hall() {
+  const scans = useScans()
+  const { scene: rocks } = useCreature('rocks')
   const parts = useMemo(
     () => ({
-      vault: vaultGeometry(), hall: hallMaterial(),
+      vault: vaultGeometry(), hall: hallMaterial(scans),
       ice: iceGeometry(), iceMat: iceMaterial(),
-      rock: mergeParts(rockParts()), rockMat: rockMaterial(),
+      rock: mergeKinds(rockParts(unitShapes(rocks))), rockMat: rockMaterial(scans, rockPictures(rocks).color),
       crystals: crystalGeometry(), crystalMat: crystalMaterial(),
     }),
-    []
+    [scans, rocks]
   )
   useEffect(() => () => Object.values(parts).forEach((d) => d.dispose()), [parts])
   return (

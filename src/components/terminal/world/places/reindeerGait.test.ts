@@ -55,12 +55,23 @@ describe('a reindeer\'s gaits', () => {
     expect(dutyOf(WALK)).toBeGreaterThan(0.5)
   })
 
-  it('scrapes with the hoof out in front, knee up on the way out and straight on the way back', () => {
-    for (let t = 0; t < 2; t += 0.05) {
-      const { swing, fold } = scrapeAt(t)
-      expect(swing).toBeLessThan(0)
-      expect(fold).toBeGreaterThan(0)
+  it('scrapes with the hoof out in front: drawn back along the snow, then lifted with the knee and put out again', () => {
+    let [drawn, lifted, was] = [0, 0, scrapeAt(0)]
+    for (let t = 0.01; t < 2; t += 0.01) {
+      const now = scrapeAt(t)
+      expect(now.swing).toBeLessThan(0)
+      expect(now.fold).toBeGreaterThanOrEqual(0)
+      // On the snow the leg is straight and the hoof only ever comes back; and the leg never jumps
+      if (now.lift === 0 && was.lift === 0) expect(now.swing).toBeGreaterThanOrEqual(was.swing)
+      if (now.lift === 0) expect(now.fold).toBe(0)
+      expect(Math.abs(now.lift - was.lift)).toBeLessThan(0.1)
+      expect(Math.abs(now.swing - was.swing)).toBeLessThan(0.04)
+      drawn += now.lift === 0 ? 1 : 0
+      lifted = Math.max(lifted, now.fold)
+      was = now
     }
+    expect(drawn).toBeGreaterThan(60)
+    expect(lifted).toBeGreaterThan(0.6)
   })
 
   it('bends the neck right down to graze and lifts it to look', () => {

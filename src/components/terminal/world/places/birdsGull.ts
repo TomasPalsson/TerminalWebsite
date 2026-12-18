@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { Actor, slices } from '../creatures/actor'
+import { handOver } from '../creatures/fade'
 import { Route, newPose, onLane, paced, pacedSpeed, rowing, turns, type Lane, type Perch } from './birdsFlight'
 import type { Head } from './birdsLook'
 import { gullCry } from './birdsSound'
@@ -19,8 +20,13 @@ const CLEAR = 5
 /** A way through the air: where it starts and ends, the headings there, and points to fly through before and after */
 type Leg = { from: Perch; to: Perch; lead: THREE.Vector3[]; tail: THREE.Vector3[] }
 type Mode = 'soar' | 'down' | 'stand' | 'up'
-/** What the one gull that comes down needs: where it may stand, and the standing bird it turns into while it does */
-export type Visits = { stands: Perch[]; still: THREE.Object3D; head: Head }
+/**
+ * What the one gull that comes down needs: where it may stand, the standing bird it turns into while it does, and
+ * `blend`, which shows so much (0..1) of the standing bird and of the flying one, its wings drawn in by `fold` (0..1)
+ */
+export type Visits = { stands: Perch[]; still: THREE.Object3D; head: Head; blend: (still: number, flying: number, fold: number) => void }
+/** Seconds over which the bird that flies becomes the bird that stands, and back */
+const SWAP = 0.36
 
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 const ahead = (p: { x: number; y: number; z: number }, heading: number, far: number, up: number) => new THREE.Vector3(p.x + Math.sin(heading) * far, p.y + up, p.z + Math.cos(heading) * far)
@@ -46,6 +52,9 @@ export class Gull {
   private gazeGoal = 0
   private gazeIn = 0
   private nod = 0
+  /** 0 the bird that flies … 1 the bird that stands */
+  private stood = 0
+  private readonly shares: [number, number] = [0, 0]
 
   constructor(
     model: { scene: THREE.Object3D; animations: THREE.AnimationClip[] },
@@ -65,7 +74,6 @@ export class Gull {
     this.row.time = (seed * 0.37) % 1.2
     this.visitIn = 22 + random() * 20
     this.cryIn = 8 + seed * 9 + random() * 20
-    if (visits) visits.still.visible = false
   }
 
   frame(dt: number, time: number, camera: THREE.Vector3) {
@@ -77,13 +85,26 @@ export class Gull {
     else this.between(dt, time)
     this.row.setEffectiveWeight(this.beat * BEAT)
     this.glide.setEffectiveWeight(1 - this.beat * BEAT)
-    if (this.mode !== 'stand') this.actor.update(dt)
+    if (this.mode !== 'stand' || this.stood < 1) this.actor.update(dt)
+    if (this.visits) this.swap(dt)
     this.cryIn -= dt
     if (this.cryIn < 0) {
       this.cryIn = 30 + this.random() * 50
       this.nod = this.mode === 'stand' ? 1 : 0
       gullCry(camera.distanceTo(this.mode === 'stand' && this.visits ? this.visits.still.position : this.root.position), 0.94 + (this.seed % 3) * 0.06)
     }
+  }
+
+  /** The flying bird thins out as the standing one fills in, once its feet are on the post; and the other way as it springs off */
+  private swap(dt: number) {
+    const to = this.mode === 'stand' ? 1 : 0
+    if (this.stood === to) return
+    this.stood = THREE.MathUtils.clamp(this.stood + ((to ? 1 : -1) * dt) / SWAP, 0, 1)
+    // The one that goes and the one that comes: the flying bird goes when it lands, the standing one when it leaves
+    const [goes, comes] = handOver(to ? this.stood : 1 - this.stood, this.shares)
+    const fold = this.stood * this.stood * (3 - 2 * this.stood)
+    if (to) this.visits?.blend(comes, goes, fold)
+    else this.visits?.blend(goes, comes, fold)
   }
 
   private place(lift = 0) {
@@ -163,8 +184,6 @@ export class Gull {
     const to = stands[this.stand]
     still.position.set(to.x, to.y, to.z)
     still.rotation.set(0, to.face, 0)
-    still.visible = true
-    this.root.visible = false
     this.mode = 'stand'
     this.t = 0
     this.dur = 28 + this.random() * 25
@@ -207,8 +226,6 @@ export class Gull {
     }
     this.mode = 'up'
     this.visitIn = 45 + this.random() * 45
-    still.visible = false
-    this.root.visible = true
     this.pose.pitch = 0
   }
 

@@ -35,9 +35,6 @@ export function reachFor(speed: number, scale = 1): number {
   return v <= FULL_PACE ? 1 : v / (FULL_PACE + (v - FULL_PACE) * 0.6)
 }
 
-/** How far the body sinks as the legs reach: a leg swung further from the vertical stands lower, by so much a unit of reach */
-export const REACH_SINKS = 0.07
-
 /** 0 at a walk, 1 at a full tolt */
 export const collected = (speed: number) => smooth(1.6, TOLT_SPEED * 0.85, speed)
 

@@ -3,6 +3,7 @@ import { rod, tube } from '../../room/geometry'
 import { frontAt, hitRock, topAt } from './elfRockField'
 import { seededRandom } from '../../random'
 import { box, ICE, frame, moving, pebble, put, ring, type Piece, type Vec3 } from './elfRockGeo'
+import type { Tread } from './elfRockStones'
 
 const WOOD = '#7a553a'
 const DARK_WOOD = '#4f3622'
@@ -13,25 +14,20 @@ function wall(field: Sdf, x: number, y: number): { at: Vec3; yaw: number } {
   return { at, yaw: Math.atan2(normal[0], normal[2]) }
 }
 
-/** Tiny stone stairs climbing the wall: each tread a block that grows out of the rock */
-export function stairs(field: Sdf, from: [number, number], to: [number, number], steps: number): Piece[] {
-  const tops: Vec3[] = []
-  const treads = Array.from({ length: steps }, (_, i) => {
+/** Where each tread of a stair sits on the wall, the lowest first */
+export function treadsOf(field: Sdf, from: [number, number], to: [number, number], steps: number): Tread[] {
+  const rise = (to[1] - from[1]) / steps
+  return Array.from({ length: steps }, (_, i) => {
     const k = (i + 1) / steps
-    const [x, y] = [from[0] + (to[0] - from[0]) * k, from[1] + (to[1] - from[1]) * k]
-    const { at, yaw } = wall(field, x, y)
-    const rise = (to[1] - from[1]) / steps
-    const [c, s] = [Math.cos(yaw), Math.sin(yaw)]
-    // The rail runs on the open side: a post at each tread, a rope through their tops
-    tops.push([at[0] + 0.13 * c + 0.09 * s, at[1] + 0.1, at[2] - 0.13 * s + 0.09 * c])
-    const local = [
-      put(box(0.2, rise, 0.15, 0.03), i % 2 ? '#5b5b63' : '#66666e', [0, -rise / 2, 0.06], [0, 0.04 * Math.sin(i * 3), 0.02 * Math.cos(i * 5)]),
-      put(box(0.22, 0.016, 0.17, 0.02), '#55555b', [0, 0, 0.065], [0, 0.04 * Math.sin(i * 3), 0]),
-      put(rod(0.0035, 0.09, 5), DARK_WOOD, [0.13, 0.045, 0.09]),
-    ]
-    return frame(local, at, yaw)
-  }).flat()
-  return [...treads, put(tube(tops, 0.0025, 4, steps * 2), '#8a7350')]
+    return { ...wall(field, from[0] + (to[0] - from[0]) * k, from[1] + (to[1] - from[1]) * k), rise }
+  })
+}
+
+/** The rail of the tiny stone stairs, on their open side: a post at each tread, a rope through their tops. The treads are scanned stone (elfRockStones.ts). */
+export function stairRail(treads: Tread[]): Piece[] {
+  const tops = treads.map(({ at, yaw }): Vec3 => [at[0] + 0.13 * Math.cos(yaw) + 0.09 * Math.sin(yaw), at[1] + 0.1, at[2] - 0.13 * Math.sin(yaw) + 0.09 * Math.cos(yaw)])
+  const posts = treads.flatMap(({ at, yaw }) => frame([put(rod(0.0035, 0.09, 5), DARK_WOOD, [0.13, 0.045, 0.09])], at, yaw))
+  return [...posts, put(tube(tops, 0.0025, 4, treads.length * 2), '#8a7350')]
 }
 
 /** A balcony of planks on two brackets, a rail of posts with a handrail, and a hook for the washing */
@@ -124,16 +120,28 @@ export function mill(field: Sdf, x: number, y: number): { pieces: Piece[]; path:
   return { pieces: frame(local, at, yaw), path: flow.map(toRock) }
 }
 
-/** Icicles hanging from the lip of a shelf: found by shooting up from the floor to the roof, a little way in from the front */
+/** The lip of the roof over a shelf at x: the furthest out that there is still rock overhead, found by walking in from the front */
+function lipOver(field: Sdf, x: number, floor: number): Vec3 | null {
+  const back = frontAt(field, x, floor + 0.55).at[2]
+  for (let z = back + 0.84; z > back + 0.03; z -= 0.06) {
+    if (field(x, floor + 0.3, z) < 0.02) continue
+    const roof = hitRock(field, [x, floor + 0.3, z], [0, 1, 0]).at
+    if (roof[1] < floor + 1.2) return roof
+  }
+  return null
+}
+
+/** Icicles hanging from the lip of the roof over a shelf, where the day's melt runs off and freezes again */
 export function icicles(field: Sdf, x0: number, x1: number, floor: number, count: number, seed: number): Piece[] {
   const random = seededRandom(seed)
   return Array.from({ length: count }, (_, i) => {
     const x = x0 + ((i + random() * 0.8) / count) * (x1 - x0)
-    const lip = frontAt(field, x, floor + 0.55).at[2]
-    const roof = hitRock(field, [x, floor + 0.25, lip - 0.02 - random() * 0.15], [0, 1, 0]).at
-    const len = 0.03 + random() * 0.09
-    return put(rod(0.0012, len, 5, 0.009 + random() * 0.004), ICE, [x, roof[1] - len / 2 + 0.004, roof[2]], [(random() - 0.5) * 0.12, 0, (random() - 0.5) * 0.12])
-  })
+    const lip = lipOver(field, x, floor)
+    // Most are short; a few have had all winter
+    const len = 0.035 + random() * 0.07 + random() ** 4 * 0.2
+    const turn: Vec3 = [(random() - 0.5) * 0.1, 0, (random() - 0.5) * 0.1]
+    return lip ? [put(rod(0.0012, len, 5, 0.007 + len * 0.05 + random() * 0.004), ICE, [x, lip[1] - len / 2 + 0.01, lip[2] - random() * 0.03], turn)] : []
+  }).flat()
 }
 
 /** A timbered wall built across a niche: limewash between dark beams, with braces; doors and windows are set in it */

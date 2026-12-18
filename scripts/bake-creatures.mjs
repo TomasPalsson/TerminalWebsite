@@ -167,3 +167,7 @@ const page = await readFile(`${out}/../CREDITS.md`, 'utf8').catch(() => '')
 const [head] = page.split('\n## The world outside')
 const lines = credits.map((c) => `- \`world/${c.file}\`: "${c.title}" by ${c.author}, ${c.licence}, ${c.url}${c.note ? ` (${c.note})` : ''}`)
 await writeFile(`${out}/../CREDITS.md`, `${head.trimEnd()}\n\n## The world outside\n\nBaked by \`scripts/bake-creatures.mjs\` from Sketchfab; simplified, resized and recompressed, some posed or coloured anew.\n\n${lines.join('\n')}\n`)
+
+// What was baked is asked for by an address that carries its bytes' version: bring the table up to date
+const { writeAssetVersions } = await import('./asset-versions.mjs')
+writeAssetVersions()

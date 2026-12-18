@@ -1,11 +1,13 @@
+import { versioned } from '../../../utils/assetVersions'
 import { liveContext } from '../../../utils/audio'
+import { AT_ONCE } from './earshot'
 import { loadRecording, preloadRecordings, startBed, type Bed, type RecordingKey } from '../../../utils/recordings'
 
 /** Sounds outdoors that never stop, only swell and fade: each layer's level is set many times a second. Made from noise at first; wind and sea are real recordings once those have been fetched */
 type Noise = 'wind' | 'gusts' | 'sea' | 'runners'
 type Layer = Noise | 'music'
 
-const MUSIC = '/audio/uti.mp3'
+const MUSIC = versioned('/audio/uti.mp3')
 const MUSIC_LEVEL = 0.8
 
 type Running = { layers: Record<Layer, GainNode>; out: GainNode; stop: () => void }
@@ -123,8 +125,8 @@ export function startWorldAudio(): () => void {
     }, 700)
   }
   running = { layers: { ...layers, music }, out, stop }
-  // Everything else out here that has a recording: fetched now, quietly, so it is there when its moment comes
-  void preloadRecordings()
+  // What plays from the first moment; the rest is fetched as the walker nears where it is heard (earshot.ts)
+  void preloadRecordings(AT_ONCE)
   return stop
 }
 

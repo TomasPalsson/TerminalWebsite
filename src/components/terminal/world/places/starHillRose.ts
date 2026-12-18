@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { box, lathe, type Part } from '../../room/geometry'
 import { DECK_H } from './starHillDeck'
+import { fine } from './fineLook'
 
 const BRASS = '#a07a34'
 const DARK = '#7a5a26'
@@ -34,11 +35,11 @@ export function roseParts(cx: number, y: number, cz: number): Part[] {
   const top = y + DECK_H + 0.001
   const lie: [number, number, number] = [-Math.PI / 2, 0, 0]
   const ring = (inner: number, outer: number) => lathe([[inner, 0], [inner, INLAY], [outer, INLAY], [outer, 0]], 64)
-  return [
+  return fine('brass', [
     { shape: flat(starShape(1.5, 0.98, 0.3), INLAY), color: BRASS, at: [cx, top, cz], turn: lie },
     { shape: flat(starShape(0.62, 0.56, 0.2), INLAY), color: DARK, at: [cx, top + INLAY, cz], turn: lie },
     { shape: ring(1.6, 1.66), color: BRASS, at: [cx, top, cz] },
     { shape: ring(0.5, 0.54), color: BRASS, at: [cx, top + INLAY, cz] },
     ...letterN(cx, top, cz - 1.9),
-  ]
+  ])
 }

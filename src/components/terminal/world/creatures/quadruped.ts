@@ -73,6 +73,41 @@ export function turnAbout(bone: THREE.Object3D | undefined, axis: THREE.Vector3,
   bone.quaternion.premultiply(TURN.setFromAxisAngle(AXIS, angle))
 }
 
+const [SPOT, TIP] = [new THREE.Vector3(), new THREE.Vector3()]
+
+/**
+ * Moves a bone straight up in the world by `metres` (down when negative), whichever way its parents are turned. A
+ * straight leg swung from its top carries its paw round an arc, highest at either end of the step; letting the top
+ * joint down by that little keeps a paw on the ground the whole time it is planted, and nobody sees a shoulder move
+ * a centimetre. The bone's world matrix must be fresh; put the bone back where its clip had it before the next frame.
+ */
+export function shiftUp(bone: THREE.Object3D | undefined, metres: number) {
+  if (!bone?.parent || metres === 0) return
+  bone.getWorldPosition(SPOT)
+  SPOT.y += metres
+  bone.position.copy(bone.parent.worldToLocal(SPOT))
+}
+
+/** A leg as it hangs: how far its paw is below its top joint, and how far ahead of it, metres */
+export type Hang = { drop: number; ahead: number }
+
+/** Measures a leg as its clip has it, in the world: the nose points along (`sin`, `cos`) of the heading. Fresh matrices needed */
+export function hangOf(top: THREE.Object3D | undefined, paw: THREE.Object3D | undefined, sin: number, cos: number, out: Hang): Hang {
+  if (!top || !paw) return Object.assign(out, { drop: 0, ahead: 0 })
+  top.getWorldPosition(SPOT)
+  paw.getWorldPosition(TIP)
+  out.drop = SPOT.y - TIP.y
+  out.ahead = (TIP.x - SPOT.x) * sin + (TIP.z - SPOT.z) * cos
+  return out
+}
+
+/**
+ * How much higher the paw rides when its leg is swung `turn` radians back from where it hangs (forward when
+ * negative). A paw that hangs ahead of its top joint is not at the bottom of its arc to begin with, so it rises on
+ * the way back and dips on the way forward: both are in this.
+ */
+export const arcRise = (hang: Hang, turn: number) => hang.drop * (1 - Math.cos(turn)) + hang.ahead * Math.sin(turn)
+
 /** The first bone whose name starts with this: loaders change the punctuation in names, never the beginning */
 export function boneNamed(root: THREE.Object3D, start: string): THREE.Object3D | undefined {
   let found: THREE.Object3D | undefined

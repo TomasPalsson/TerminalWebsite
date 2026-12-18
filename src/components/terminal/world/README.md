@@ -18,7 +18,7 @@ One file in `places/`, exporting a component without props, plus one line in `pl
 | Blocking the way | `useSolids(constantList)`; something to stand on: `useDecks(constantList)` |
 | Doing something | `<Touchable touch={...} at={...}>` from `../../touch/Touchable`: hover label, `act`, `fx`, `motion`, `loose`. Reach is 3 m |
 | Sitting | `sitDown(x, y, z)` from `seat.ts` with the height of the eyes |
-| Sound | a key of `SOUNDS` in `src/utils/roomFx.ts`, or `liveContext()`/`tone()` from `src/utils/audio.ts`. Check `sceneStore.getState().sound`. A real recording, when there is one: `playRecording(key, { gain, rate, pan, out })` from `src/utils/recordings.ts` answers false until its file has been fetched, so make the sound from noise then, as before (keys and sources: `scripts/sounds.mjs`; `scripts/recheck/loudness.mjs` weighs made against recorded) |
+| Sound | a key of `SOUNDS` in `src/utils/roomFx.ts`, or `liveContext()`/`tone()` from `src/utils/audio.ts`. Check `sceneStore.getState().sound`. A real recording, when there is one: `playRecording(key, { gain, rate, pan, out })` from `src/utils/recordings.ts` answers false until its file has been fetched, so make the sound from noise then, as before; say where it is heard in `earshot.ts` so it is fetched in time (keys and sources: `scripts/sounds.mjs`; `scripts/recheck/loudness.mjs` weighs made against recorded) |
 
 Budget for one place: 8 draw calls, 60k triangles, 1 ms a frame, no downloads. Nothing allocates every frame.
 Snow lies on everything that faces up: `#dfe9f5`, roughness 0.85. Woods and stone are dark; it is the lamps and the sky
@@ -47,6 +47,24 @@ wakes it. So for a place:
   shaders. A place frees by itself only what it holds off the stage: render targets, spares not in the scene.
 - Each place has its own `Suspense`: one that waits for a download holds nobody else up, and one that comes after the
   curtain has risen is compiled by itself and then shown (`Latecomer` in `World.tsx`).
+- The curtain waits for the world's code and the six scans of `scans.ts`, and for nothing else: no model, no recording.
+
+## What is downloaded, and when
+
+- **Addresses carry a version.** The site serves glb, mp3 and webp as unchanging for a year, so every baked file is
+  asked for as `name?v=<ten letters of its SHA-256>`: `versioned(path)` from `src/utils/assetVersions.ts`, table in
+  `src/utils/assetVersionTable.ts`, written by `node scripts/asset-versions.mjs` (run by `npm run build` and at the end
+  of every bake script). Covered: `/models/world/*.glb`, `/audio/world/*.mp3`, both folders' credits (`*.json`),
+  `/textures/scan-*.webp` and the music `/audio/uti.mp3`. A new kind of file is added to `VERSIONED` in that script and
+  asked for through `versioned()`. `assetVersions.test.ts` fails while the table is behind the files.
+- **Models** (`creatures/models.ts`) come in the order of `CREATURES`: the twelve seen from the cabin door together,
+  then the rest four at a time, what lives far off last (`creatures/line.ts`). `useCreature` waits for its model's
+  turn, then for the model; a place appears when all its models have come, so keep one place's models side by side
+  in the list, and put a new model where it is first seen from (and count it in `AT_THE_DOOR` if that is the door).
+- **Recordings**: wind, sea, gusts and footsteps on arrival (`worldAudio.ts`). Every other one is listed in
+  `earshot.ts` with the spots it is heard from, and fetched when the walker comes within reach of one; `playRecording`
+  is unchanged and still answers false (make the sound yourself) until the file is there, and asks for it if nobody has.
+  A new recording must be added to `HEARD_FROM` or `AT_ONCE` there: the types insist.
 
 This needs React's `Activity`, which the React inside Next has and the one the tests run on has not; without it the
 world is built at the door, a piece at a time.

@@ -4,8 +4,11 @@
 import { spawnSync } from 'node:child_process'
 
 const SCANS = { snow: 'snow_02', rock: 'dark_rock_02', wood: 'rough_wood', bark: 'pine_bark', hay: 'reed_roof_04', turf: 'grass_ground' }
-/** The farm's own two are seen from close by only on small things, so they are packed smaller */
-const SMALL = { hay: 640, turf: 512 }
+/**
+ * The farm's own two are seen from close by only on small things, so they are packed smaller. Bark is laid on at
+ * 0.55 m a copy (scans.ts), far finer than the others: half the size still gives a pixel for every millimetre
+ */
+const SMALL = { hay: 640, turf: 512, bark: 512 }
 const [folder, ...only] = process.argv.slice(2)
 
 const read = (file, format, SIZE) => {
@@ -31,3 +34,7 @@ for (const [name, asset] of Object.entries(SCANS).filter(([name]) => !only.lengt
   if (status !== 0) throw new Error(String(stderr))
   console.log(name, asset, 'mean', mean.toFixed(0), 'spread', spread.toFixed(0))
 }
+
+// What was baked is asked for by an address that carries its bytes' version: bring the table up to date
+const { writeAssetVersions } = await import('./asset-versions.mjs')
+writeAssetVersions()

@@ -1,6 +1,9 @@
+import { SCAN_PARS } from '../scans'
 import { CZ, MOUTH, POOL } from './iceCaveLayout'
 import { CAVE_LIGHT, NOISE } from './iceCaveGlsl'
+import { GLACIER, GLOSS } from './iceCaveShaderIce'
 import { POOL_CHUNK } from './iceCaveShaderWater'
+import { KIND } from './stoneSurface'
 
 /** The hall itself (ice over rock, floor) and the small stones in it: lit only by the cave's own light */
 
@@ -22,99 +25,67 @@ export const HALL_VERT = /* glsl */ `
   }
 `
 
+/** Photographed rock (scans.ts) laid on from three sides, at two sizes: xyz which way the surface leans, w how light it is */
+const SCANNED = /* glsl */ `
+  uniform sampler2D uScanRock, uScanSnow;
+  ${SCAN_PARS}
+  /* how the place being drawn changes from one pixel to the next: asked once, before anything is left out */
+  vec3 acrossP, downP;
+  vec4 scanned(vec3 p, vec3 n, float coarse, float fine) {
+    vec3 side = scanSides(n), dx = acrossP, dy = downP;
+    return scanFrom(uScanRock, p / coarse, side, dx / coarse, dy / coarse) + scanFrom(uScanRock, p / fine + .37, side, dx / fine, dy / fine) * .6;
+  }
+`
+
 export const HALL_FRAG = /* glsl */ `
   ${NOISE}
   ${CAVE_LIGHT}
   ${OUTSIDE}
   ${POOL_CHUNK}
+  ${SCANNED}
   varying vec3 vP; varying vec3 vN; varying vec2 vUv2; varying float vRidge;
+  ${GLOSS}
+  ${GLACIER}
 
-  /* bubbles trapped in the ice, each a ring with a bright rim */
-  float bubbles(vec3 p) {
-    vec3 g = p * 6.5, id = floor(g), f = fract(g) - .5;
-    float h = hash13(id);
-    float r = .05 + .11 * h, d = length(f - (hash33(id) - .5) * .5);
-    return step(.62, h) * (smoothstep(r, r * .7, d) * .35 + smoothstep(r * 1.2, r, d) * smoothstep(r * .6, r, d));
-  }
-
-  /* veins of black ash frozen in: thin, ragged, a little way under the surface */
-  float veins(vec3 p) {
-    vec3 w = p * .55 + vec3(vnoise(p * 1.3), vnoise(p * 1.3 + 4.), vnoise(p * 1.3 + 9.)) * 1.1;
-    float v = abs(vnoise(w) - .5);
-    return (1. - smoothstep(0., .02, v)) * smoothstep(.3, .5, fbm(p * .4 + 11.));
-  }
-
-  /* scallops: the dimples ice melts into, ridges sharp between them; x is the ridge, y the dimple's depth */
-  vec3 scallops(vec2 uv, float size) {
-    vec2 g = uv / size, i = floor(g), f = fract(g);
-    float d1 = 9., d2 = 9., hid = 0.;
-    for (int a = -1; a <= 1; a++) for (int b = -1; b <= 1; b++) {
-      vec2 o = vec2(float(a), float(b)), id = i + o;
-      vec2 h = fract(sin(vec2(dot(id, vec2(127.1, 311.7)), dot(id, vec2(269.5, 183.3)))) * 43758.5453);
-      vec2 pt = o + h - f;
-      float d = dot(pt, pt);
-      if (d < d1) { d2 = d1; d1 = d; hid = h.x; } else if (d < d2) d2 = d;
-    }
-    d1 = sqrt(d1); d2 = sqrt(d2);
-    return vec3(1. - smoothstep(0., .22, d2 - d1), d1, hid);
-  }
-
-  /* the surface's own relief turned into a shading normal */
-  vec3 bump(vec3 n, float h) {
-    vec3 dpx = dFdx(vP), dpy = dFdy(vP);
-    vec3 r1 = cross(dpy, n), r2 = cross(n, dpx);
-    float det = dot(dpx, r1);
-    return normalize(abs(det) * n - sign(det) * (dFdx(h) * r1 + dFdy(h) * r2) * .6);
-  }
-
-  vec3 ice(vec3 p, vec3 n, vec3 v) {
-    vec3 big = scallops(vUv2 + vec2(0., 3.), .85), fine = scallops(vUv2 * 1.1, .34);
-    vec3 sc = vec3(max(big.x, fine.x * .55), mix(big.y, fine.y, .35), big.z);
-    n = bump(n, -(sc.x * .5 + sc.y * .3) * .07 * smoothstep(1.4, 2.2, p.y - FLOOR));
-    vec3 deep = vec3(.004, .035, .14), mid = vec3(.02, .16, .4), pale = vec3(.4, .74, .92);
-    vec3 pv = p - v * .1;
-    float depth = fbm(pv * 1.3 + 2.);
-    vec3 c = mix(deep, mid, depth * 1.2);
-    float sky = pow(clamp(.5 - n.y * .5, 0., 1.), 1.4);
-    c += pale * (.02 + .1 * sky) * (1. - sc.x * .5);
-    c += pale * smoothstep(.5, 1., sc.x) * .16 * (.4 + .6 * sky);
-    /* where moonlight comes through thin ice the roof glows */
-    float moonlit = smoothstep(.42, .85, fbm(vec3(vUv2.x * .33, vUv2.y * .3, .7)));
-    c += vec3(.12, .42, .62) * moonlit * (.25 + .75 * sky) * (1. - sc.x * .4) * (.6 + .9 * (1. - smoothstep(0., .3, sc.y)));
-    c *= (.7 + .5 * sc.z) * (.88 + .12 * (1. - sc.x));
-    float cs = caustic(vUv2 * .5, uTime * .3) + .5 * caustic(vUv2 * .83 + 3., uTime * .22 + 2.);
-    cs *= .6 + .8 * (1. - sc.x);
-    c += vec3(.25, .65, 1.) * cs * (.08 + .22 * sky);
-    
-    c += vec3(.5, .8, 1.) * bubbles(pv) * .3;
-    c = mix(c, vec3(.003, .004, .008), veins(pv) * .8);
-    float fr = pow(1. - max(dot(n, v), 0.), 3.);
-    c += vec3(.12, .32, .6) * fr * .45;
-    /* deeper in, the roof is darker: only patches of it let the moon through */
-    c *= .62 + .38 * smoothstep(${MOUTH.toFixed(2)} + 4., ${MOUTH.toFixed(2)} + .5, p.x) + .3 * moonlit;
-    c += crystalLight(p, n) * vec3(.45, .8, 1.) * .4 + lampLight(p, n) * vec3(.3, .32, .35) * .4;
-    return c;
-  }
-
+  /* the mountain the ice lies against: the same basalt pipes as outside, wet at the foot, rimed higher up */
   vec3 rock(vec3 p, vec3 n, vec3 v) {
     float cx = p.x / 1.08 + .12 * sin(p.y * .6);
     float cell = floor(cx), fx = fract(cx) - .5;
-    float seam = smoothstep(.38, .5, abs(fx));
-    /* each pipe is faceted: its two sloping faces and the groove between pipes */
-    vec3 nr = normalize(n + vec3(clamp(fx * 5., -1., 1.) * 1.1, 0., 0.) * (1. - abs(n.x)));
-    vec3 c = vec3(.05, .058, .075) * (.4 + 1.3 * hash13(vec3(cell, 3., 1.))) * (1. - .9 * seam) * (.6 + .6 * fbm(p * 3.));
-    float frost = smoothstep(.55, .78, fbm(p * 1.7 + 5.)) * (.3 + .7 * smoothstep(1.4, .1, p.y - FLOOR));
-    vec3 lit = caveLight(p, nr) * 1.6 + outside(p, nr) + vec3(.01, .018, .03);
-    return mix(c * lit * 2.6, vec3(.5, .65, .8) * lit * .55, frost) + c * .5;
+    float seam = smoothstep(.36, .5, abs(fx));
+    // Each pipe is faceted, and broken across here and there
+    float joint = smoothstep(.04, 0., abs(fract(p.y * .9 + hash13(vec3(cell, 5., 2.))) - .5) - .47);
+    vec4 seen = scanned(p, n, 1.5, .4);
+    vec3 nr = normalize(n + vec3(clamp(fx * 5., -1., 1.) * .9, 0., 0.) * (1. - abs(n.x)) + seen.xyz * 1.3);
+    vec3 c = vec3(.062, .066, .08) * (.55 + .9 * hash13(vec3(cell, 3., 1.))) * (1. - .85 * max(seam, joint)) * max(.25, 1. + seen.w * 1.1);
+    float h = p.y - FLOOR;
+    float wet = smoothstep(1.1, .1, h + (fbm(p * 2.1) - .5) * .8);
+    float frost = smoothstep(.5, .75, fbm(p * 1.7 + 5.) + seen.w * .15) * (.25 + .75 * smoothstep(.2, 1.5, h));
+    vec3 lit = caveLight(p, nr) * 1.6 + outside(p, nr) + vec3(.02, .04, .07);
+    vec3 stone = c * lit * 2.8 * (1. - .35 * wet) + gloss(p, nr, v, 40.) * (.03 + .3 * wet) * (1. - seam);
+    return mix(stone, vec3(.5, .65, .8) * lit * .6 * (.8 + .4 * vnoise(p * 50.)), frost * .8) + c * .7;
   }
 
+  /* the floor: dark gravel the ice ground out of the mountain, meltwater standing in it and running out to the mouth */
   vec3 ground(vec3 p, vec3 n, vec3 v) {
-    float fr = smoothstep(.45, .7, fbm(p * 1.3 + 8.));
-    vec3 c = mix(vec3(.05, .055, .065) * (.5 + fbm(p * 5.)), vec3(.5, .62, .76), fr * .55);
-    float pool = exp(-pow(distance(p.xz, vec2(75.85, ${CZ.toFixed(2)})) * .5, 2.));
-    vec3 lit = caveLight(p, n) * 1.5 + outside(p, n) + vec3(.01, .02, .035);
-    float spark = step(.985, hash13(floor(p * 26.))) * pow(max(sin(uTime * 2. + hash13(floor(p * 26.) + 3.) * 40.), 0.), 6.);
-    return c * lit * 2. + vec3(.3, .6, .9) * caustic(p.xz * .4, uTime * .3) * pool * .3 + vec3(.7, .9, 1.) * spark * .8 * length(lit);
+    vec4 seen = scanned(p, n, .9, .28);
+    // Stones of every size, each its own grey
+    vec3 g = p * 17.; vec3 id = floor(g); vec3 f = fract(g) - .5;
+    float pebble = smoothstep(.5, .2, length(f.xz - (hash33(id).xz - .5) * .5)) * hash13(id + 9.);
+    vec3 c = vec3(.034, .036, .042) * max(.2, 1. + seen.w * 1.3) * (.7 + .9 * pebble) + vec3(.02, .012, .008) * step(.8, hash13(id + 4.)) * pebble;
+    // Water: round the pool, and in a thread that wanders from it to the way out
+    float thread = abs(p.z - ${CZ.toFixed(2)} - .9 - .28 * sin(p.x * 1.3) - .12 * sin(p.x * 3.1 + 1.)) - .05 - .07 * vnoise(vec3(p.x * 2., 3., 1.));
+    float run = (1. - smoothstep(0., .12, thread)) * step(p.x, ${POOL.x.toFixed(2)});
+    float damp = exp(-pow(distance(p.xz, vec2(${POOL.x.toFixed(2)}, ${CZ.toFixed(2)})) * .42, 2.));
+    float wet = clamp(max(run, smoothstep(.35, .7, damp + (fbm(p * 1.9 + 3.) - .5) * .9 - seen.w * .25)), 0., 1.);
+    vec3 nw = normalize(mix(n + seen.xyz * 1.6, n + vec3(sin(p.x * 31. + uTime * 1.3) * .02 * run, 0., 0.), wet));
+    float frost = smoothstep(.5, .72, fbm(p * 1.3 + 8.) + seen.w * .2) * (1. - wet);
+    float drifted = smoothstep(${(MOUTH + 3.2).toFixed(2)}, ${(MOUTH + 0.2).toFixed(2)}, p.x + (fbm(p * 1.4) - .5) * 2.4) * (1. - wet);
+    vec3 lit = caveLight(p, nw) * 1.5 + outside(p, nw) + vec3(.01, .02, .035);
+    c = mix(c, vec3(.5, .62, .76) * (.85 + .3 * vnoise(p * 45.)), max(frost * .45, drifted * .9));
+    float fr = pow(1. - max(dot(nw, v), 0.), 4.);
+    vec3 shine = gloss(p, nw, v, 120.) * (.25 + .75 * fr) + vec3(.01, .06, .14) * (.3 + .7 * fr);
+    float spark = step(.985, hash13(floor(p * 26.))) * pow(max(sin(uTime * 2. + hash13(floor(p * 26.) + 3.) * 40.), 0.), 6.) * (1. - wet);
+    return c * lit * 2.2 * (1. - .5 * wet) + shine * wet + vec3(.3, .6, .9) * caustic(p.xz * .4, uTime * .3) * damp * .25 + vec3(.7, .9, 1.) * spark * .8 * length(lit);
   }
 
   void main() {
@@ -122,12 +93,22 @@ export const HALL_FRAG = /* glsl */ `
     float h = vP.y - FLOOR;
     float onFloor = smoothstep(.82, .95, n.y) * (1. - smoothstep(.12, .35, h));
     float line = .75 + 1.15 * hash13(vec3(floor(vP.x / 1.08), 7., 3.)) + .25 * fbm(vec3(vUv2.x * .8, vUv2.y * .5, 1.7));
-    float rockK = 1. - smoothstep(line - .12, line + .12, h);
-    vec3 c = mix(ice(vP, n, v), rock(vP, n, v), rockK);
-    c += vec3(.35, .6, .85) * exp(-pow((h - line) * 7., 2.)) * .22 * (1. - onFloor);
-    c = mix(c, ground(vP, n, v), onFloor);
+    // The ice ends on the rock in a ragged, dripping edge
+    float edge = h - line + .16 * vnoise(vec3(vP.x * 7., vP.z * 7., 2.)) * (1. - .5 * vnoise(vec3(vP.x * 23., 4., vP.z * 23.)));
+    float rockK = 1. - smoothstep(-.03, .03, edge);
+    // Each surface is worked out only where it shows
+    acrossP = dFdx(vP); downP = dFdy(vP);
+    vec2 cup = cups();
+    vec3 melted = bump(n, cup.x);
+    vec3 c = vec3(0.);
+    if (onFloor < .999) {
+      if (rockK < .999) c += ice(vP, n, melted, v, cup.y) * (1. - rockK);
+      if (rockK > .001) c += rock(vP, n, v) * rockK;
+      c = (c + vec3(.3, .55, .8) * exp(-pow(edge * 9., 2.)) * .12) * (1. - onFloor);
+    }
     float inPool = (1. - smoothstep(.96, 1., length((vP.xz - vec2(${POOL.x}, ${POOL.z})) / vec2(${POOL.a}, ${POOL.b})))) * onFloor;
-    if (inPool > 0.) c = mix(c, poolColour(vP), inPool);
+    if (onFloor > .001 && inPool < .999) c += ground(vP, n, v) * onFloor * (1. - inPool);
+    if (inPool > 0.) c += poolColour(vP) * inPool;
     c += ripples(vP) * (1. - rockK) * (1. - onFloor);
     float b = blaze();
     c = c * (1. + b * .3) + vec3(.3, .4, .7) * b * .03 * (1. - onFloor);
@@ -138,27 +119,43 @@ export const HALL_FRAG = /* glsl */ `
 `
 
 export const ROCK_VERT = /* glsl */ `
-  varying vec3 vP; varying vec3 vN; varying vec3 vC;
+  attribute vec3 aLook;
+  varying vec3 vP; varying vec3 vN; varying vec3 vC; varying vec3 vLook;
   void main() {
-    vP = (modelMatrix * vec4(position, 1.)).xyz; vN = normalize(mat3(modelMatrix) * normal); vC = color;
+    vP = (modelMatrix * vec4(position, 1.)).xyz; vN = normalize(mat3(modelMatrix) * normal); vC = color; vLook = aLook;
     gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.);
   }
 `
 
+/** The small things: scanned stones (aLook.z says so, xy where on rocks.glb's picture) glazed with ice, snow, the lantern's iron */
 export const ROCK_FRAG = /* glsl */ `
   ${NOISE}
   ${CAVE_LIGHT}
   ${OUTSIDE}
-  varying vec3 vP; varying vec3 vN; varying vec3 vC;
+  ${SCANNED}
+  ${GLOSS}
+  uniform sampler2D uRocks;
+  varying vec3 vP; varying vec3 vN; varying vec3 vC; varying vec3 vLook;
   void main() {
     vec3 n = normalize(vN), v = normalize(cameraPosition - vP);
-    float snowy = smoothstep(.65, .95, n.y) * (.35 + .65 * fbm(vP * 4.));
-    /* rime and grit break up the smooth tube of the arch */
-    float grit = fbm(vP * 14.) * 1.3 + .4;
-    vec3 base = mix(vC, vec3(.8, .88, .97), snowy * .55) * (.62 + .5 * grit);
-    vec3 lit = caveLight(vP, n) * 1.7 + outside(vP, n) * 1.4 + vec3(.012, .02, .035);
+    acrossP = dFdx(vP); downP = dFdy(vP);
+    float white = smoothstep(.34, .6, min(vC.r, min(vC.g, vC.b)));
+    float stone = step(${KIND.rock - 0.5}, vLook.z);
+    vec4 seen = scanned(vP, n, .8, .22) * (1. - white);
+    vec3 own = texture2D(uRocks, vLook.xy).rgb;
+    vec3 base = mix(vC, mix(vec3(dot(own, vec3(.3, .55, .15))), own, .08) * vC * 4.5, stone) * max(.3, 1. + seen.w * 1.1);
+    vec3 nr = normalize(n + seen.xyz * 1.3);
+    // Rime on whatever faces up, and a skin of clear ice on the rest of each stone
+    float snowy = smoothstep(.55, .9, n.y + seen.w * .2) * (.35 + .65 * fbm(vP * 4.));
+    base = mix(base, vec3(.8, .88, .97) * (.9 + .2 * vnoise(vP * 50.)), max(snowy * .7, white * .3));
+    vec3 lit = caveLight(vP, nr) * 1.7 + outside(vP, nr) * 1.4 + vec3(.012, .02, .035);
     vec3 c = base * lit * 2.2;
-    c += vec3(.15, .35, .6) * pow(1. - max(dot(n, v), 0.), 3.) * .15 * length(lit);
+    float fr = pow(1. - max(dot(nr, v), 0.), 3.);
+    c += vec3(.15, .35, .6) * fr * .15 * length(lit);
+    c += gloss(vP, nr, v, 50.) * stone * (1. - snowy) * (.12 + .5 * fr);
+    // The frame of the mouth is lit from within, blue, on whatever of it faces the hall
+    vec3 within = vec3(${(MOUTH + 1.6).toFixed(2)}, FLOOR + 1.8, ${CZ.toFixed(2)}) - vP;
+    c += (base + .01) * vec3(.12, .5, 1.) * max(dot(nr, normalize(within)), 0.) * smoothstep(${(MOUTH + 0.6).toFixed(2)}, ${(MOUTH - 0.2).toFixed(2)}, vP.x) * 5.;
     c *= 1. + blaze() * .7;
     gl_FragColor = vec4(c, 1.);
     #include <tonemapping_fragment>

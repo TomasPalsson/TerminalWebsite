@@ -2,11 +2,12 @@ import type * as THREE from 'three'
 import { tube } from '../../room/geometry'
 import { bellPieces, doorPieces, lanternPieces, postPieces, windowPieces } from './elfRockDoors'
 import { frontAt, rockGeometry } from './elfRockField'
+import { boulderShapes, treadShapes, withStones } from './elfRockStones'
 import { ICE, ball, bake, lit, pebble, put, type Piece, type Vec3 } from './elfRockGeo'
 import { plan, type Placed, type Door, type Plan } from './elfRockLayout'
 import { MUSHROOMS, fernCrown, fernSpots, mushroomCap, mushroomStems, stoneRing } from './elfRockPlants'
-import { KIND, drops, fireflies, glints, halo, pool, shade, smoke, spores, spriteGeometry, type Sprite } from './elfRockSprites'
-import { balcony, chimney, facade, icicles, mill, ropeBridge, stairs, washing } from './elfRockVillage'
+import { KIND, drops, fireflies, glints, halo, pool, shade, smoke, spores, spriteGeometry, trodden, type Sprite } from './elfRockSprites'
+import { balcony, chimney, facade, icicles, mill, ropeBridge, stairRail, treadsOf, washing } from './elfRockVillage'
 import { bulbCaps, lightStrings, trees } from './elfRockTrees'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
@@ -40,10 +41,9 @@ const beside = (d: Placed<Door>, dx: number, dy: number, dz: number): Vec3 => [d
 
 /** Doors, windows, lanterns and the bell, with the things they light */
 function wallThings(p: Plan) {
-  const village: Piece[] = p.doors.flatMap(doorPieces)
+  const village: Piece[] = []
   const glow: Piece[] = []
-  p.windows.forEach((w) => {
-    const built = windowPieces(w)
+  ;[...p.doors.map(doorPieces), ...p.windows.map(windowPieces)].forEach((built) => {
     village.push(...built.village)
     glow.push(...built.glow)
   })
@@ -65,8 +65,9 @@ function onRock(p: Plan) {
   const chimneys = [chimney(field, -0.25, -0.4, 0.24), chimney(field, 1.05, -0.6, 0.2), chimney(field, 1.5, 0.15, 0.18)]
   const wheel = mill(field, 1.6, 0.62)
   const line = washing(out(p, -0.42, 1.97, 0.19), out(p, 0.2, 2.02, 0.1))
+  const treads = treadsOf(field, [0.62, 0], [1.05, 0.98], 8)
   const pieces = [
-    ...stairs(field, [0.62, 0], [1.05, 0.98], 8),
+    ...stairRail(treads),
     ...facade(field, [-1.15, 0.2], [0.02, 0.78], '#6a8a76'),
     ...balcony(field, -0.8, 1.9, 0.7),
     ...line,
@@ -78,8 +79,9 @@ function onRock(p: Plan) {
     ...facade(field, [-1.45, 0.15], [1.93, 2.62], '#72808c'),
     ...icicles(field, -0.45, 1.35, 1.02, 16, 3),
     ...icicles(field, -1.4, 0.45, 1.92, 14, 4),
+    ...icicles(field, -1.1, 0.15, 0, 12, 5),
   ]
-  return { pieces, smokeAt: chimneys.map((c) => c.top), flow: wheel.path }
+  return { pieces, treads, smokeAt: chimneys.map((c) => c.top), flow: wheel.path }
 }
 
 function groundThings() {
@@ -105,6 +107,7 @@ function spriteList(p: Plan, smokeAt: Vec3[], lamps: { at: Vec3; yaw: number }[]
   const ground = pool([0.55, 0.012, 2.3], [1, 0, 0], [0, 0, -1], 0.9, 1)
   return [
     shade([1.1, 0, 0], [0, 0, -0.9], 3.6),
+    ...trodden(),
     ...fireflies(),
     ...glints(),
     ...smokeAt.flatMap((t) => smoke(t)),
@@ -119,15 +122,18 @@ function spriteList(p: Plan, smokeAt: Vec3[], lamps: { at: Vec3; yaw: number }[]
   ]
 }
 
-/** Builds every geometry of the place once; none of it changes afterwards */
-export function buildElfRock(): Rock {
+/**
+ * Builds every geometry of the place once; none of it changes afterwards. `shapes` are the scanned rocks
+ * (woodStones' `unitShapes`); without them the rock is its own smooth skin and the stairs have no treads.
+ */
+export function buildElfRock(shapes: THREE.BufferGeometry[] = []): Rock {
   const p = plan()
   const wall = wallThings(p)
   const rocky = onRock(p)
   const ground = groundThings()
   const ferns = mergeGeometries(fernSpots().flatMap(({ at, size }, i) => fernCrown(at, size, i + 3)))
   return {
-    rock: rockGeometry(p.pockets),
+    rock: withStones(rockGeometry(p.pockets), shapes.length ? [...boulderShapes(shapes), ...treadShapes(shapes, rocky.treads)] : []),
     village: bake([...wall.village, ...rocky.pieces, ...ground.pieces]),
     glow: bake([...wall.glow, ...glowList(ground.bulbs, ground.flames)]),
     ferns,

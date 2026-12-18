@@ -3,11 +3,14 @@
 import React, { useEffect, useMemo } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { useProfile } from '@/hooks/useProfile'
-import { grainTexture, mergeParts } from '../../room/geometry'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { Touchable } from '../../touch/Touchable'
 import { useDecks, useSolids } from '../colliders'
+import { useCreature } from '../creatures/models'
 import { useLamp, type Lamp } from '../lamps'
+import { useScans } from '../scans'
 import { seat, sitDown } from '../seat'
+import { fineLook, mergeFine, snowOnFlats } from './fineLook'
 import { ChartMesh, turnChart } from './starHillChartMesh'
 import { HITS, SEAT, buildStatic } from './starHillLayout'
 import { ScopeMesh } from './starHillScopeMesh'
@@ -17,6 +20,8 @@ import { constellationsOf } from './starHillSkills'
 import { SkyLayer } from './starHillSkyLayer'
 import { seconds, sky } from './starHillState'
 import { Warmth } from './starHillWarm'
+import { rockPictures } from './stoneSurface'
+import { unitShapes } from './woodStones'
 
 const SHOW = { label: 'Telescope · join the stars', fx: 'chime', act: () => void toggle(sky.show, seconds()) } as const
 const SIT = {
@@ -53,9 +58,14 @@ export function StarHill() {
   const { profile } = useProfile()
   const list = useMemo(() => constellationsOf(profile), [profile])
   const layout = useMemo(() => layoutSky(list), [list])
-  const built = useMemo(() => buildStatic(), [])
-  const geometry = useMemo(() => mergeParts(built.parts), [built])
-  const bump = useMemo(() => grainTexture(), [])
+  const scans = useScans()
+  const { scene: rocks } = useCreature('rocks')
+  const built = useMemo(() => buildStatic(unitShapes(rocks)), [rocks])
+  const geometry = useMemo(() => mergeGeometries([snowOnFlats(mergeFine(built.wall), 0.85), mergeFine(built.parts)]), [built])
+  const looks = useMemo(() => {
+    const pictures = rockPictures(rocks)
+    return { still: fineLook({ scans, rocks: pictures, key: 'star' }), scope: fineLook({ scans, rocks: pictures, own: true, key: 'star' }) }
+  }, [scans, rocks])
   const lamps = useMemo<Lamp[]>(
     () => [
       { at: [built.fires.flames[0][0], built.fires.flames[0][1] + 0.05, built.fires.flames[0][2]], color: '#ffad5c', intensity: 3, distance: 8, level: flicker(0.5) },
@@ -74,17 +84,12 @@ export function StarHill() {
     sky.show.on = false
     sky.picked = -1
     sky.lookUp = false
-    return () => {
-      geometry.dispose()
-      bump.dispose()
-    }
-  }, [geometry, bump])
+    return () => geometry.dispose()
+  }, [geometry])
   return (
     <>
-      <mesh geometry={geometry} castShadow receiveShadow>
-        <meshStandardMaterial vertexColors roughness={0.82} bumpMap={bump} bumpScale={0.25} />
-      </mesh>
-      <ScopeMesh layout={layout} />
+      <mesh geometry={geometry} material={looks.still} castShadow receiveShadow />
+      <ScopeMesh layout={layout} look={looks.scope} />
       <ChartMesh />
       <Warmth flames={built.fires.flames} mugs={built.fires.mugs} />
       <SkyLayer list={list} layout={layout} />

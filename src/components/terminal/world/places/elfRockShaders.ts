@@ -44,41 +44,6 @@ function extend(material: THREE.MeshStandardMaterial, name: string, stage: Stage
   return material
 }
 
-const ROCK_FRAG = /* glsl */ `
-  vec3 wn0 = inverseTransformDirection(normal, viewMatrix);
-  float big = fbm(vObj * 1.6);
-  float mid = fbm(vObj * 6.5 + 3.0);
-  float fine = 1.0 - smoothstep(0.003, 0.01, fwidth(vObj.x + vObj.y + vObj.z));
-  float pore = smoothstep(0.4, 0.95, vn2(vObj * 40.0 + 7.0)) * fine;
-  float snowEdge = 0.46 + (fbm(vObj * 4.5 + 11.0) - 0.5) * 0.45;
-  float snow = smoothstep(snowEdge, snowEdge + 0.16, wn0.y);
-  normal = bumpNormal(normal, mid * 0.6 - pore * 0.3, 0.014);
-  normal = normalize(mix(normal, normalize(vNormal), snow * 0.75));
-  vec3 rock = mix(vec3(0.13, 0.125, 0.14), vec3(0.23, 0.21, 0.21), mid);
-  rock = mix(rock, vec3(0.24, 0.14, 0.1), smoothstep(0.55, 0.85, sin(vObj.y * 7.0 + big * 6.0) * 0.5 + 0.5) * 0.4);
-  rock *= 1.0 - pore * 0.3;
-  float mossN = fbm(vObj * 2.4 + 5.0);
-  float moss = smoothstep(0.44, 0.58, mossN + wn0.y * 0.2 - vObj.y * 0.05 + (mid - 0.5) * 0.25) * smoothstep(-0.3, 0.3, wn0.y);
-  rock = mix(rock, mix(vec3(0.05, 0.13, 0.07), vec3(0.14, 0.25, 0.12), mid), moss);
-  rock = mix(rock, vec3(0.3, 0.26, 0.09), smoothstep(0.62, 0.8, vn2(vObj * 30.0 + 2.0)) * 0.4 * (1.0 - snow));
-  diffuseColor.rgb = mix(rock, vec3(0.87, 0.91, 0.96), snow);
-  roughnessFactor = mix(0.94, 0.8, snow);
-  // Sky fill and a cold rim, so the side the lamps never reach still reads as stone and not as a hole
-  float rim = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0);
-  totalEmissiveRadiance += (1.0 - snow) * (vec3(0.014, 0.024, 0.04) * (0.55 + 0.45 * wn0.y) + vec3(0.03, 0.06, 0.07) * rim * (0.4 + 0.6 * mid)) * (0.6 + 0.8 * mid);
-  float glint = step(0.997, h31(floor(vObj * 70.0))) * snow * (0.5 + 0.5 * sin(uTime * 2.3 + h31(floor(vObj * 70.0)) * 40.0));
-  totalEmissiveRadiance += vec3(0.5, 0.65, 0.9) * glint;
-`
-
-export function rockMaterial() {
-  return extend(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.92 }), 'rock', {
-    vertexHead: 'varying vec3 vObj;',
-    vertex: 'vObj = position;',
-    fragmentHead: 'varying vec3 vObj;',
-    fragment: ROCK_FRAG,
-  })
-}
-
 /** Turning parts: mill wheel (1), bell (2), washing (3), hanging lantern (4) */
 const MOVE_HEAD = /* glsl */ `
   attribute vec4 aMove; attribute vec4 aAxis;
@@ -124,6 +89,10 @@ const VILLAGE_FRAG = /* glsl */ `
   roughnessFactor = mix(mix(mix(0.8, 0.28, brass), 0.08, ice), 0.85, snow);
   metalnessFactor = brass * 0.85;
   totalEmissiveRadiance += diffuseColor.rgb * 0.11;
+  // Ice is clear and blue all through, and bright along its edges where the sky shows in it
+  float glance = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.0);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.66, 0.9), ice * (1.0 - snow) * 0.6);
+  totalEmissiveRadiance += ice * (vec3(0.02, 0.05, 0.1) + vec3(0.16, 0.3, 0.46) * glance);
   float glint = step(0.996, h31(floor(vObj * 160.0))) * snow * (0.5 + 0.5 * sin(uTime * 2.0 + vObj.x * 90.0));
   totalEmissiveRadiance += vec3(0.5, 0.65, 0.9) * glint;
 `

@@ -3,7 +3,7 @@ import { seededRandom } from '../../random'
 import type { Vec3 } from './elfRockGeo'
 
 /** Kinds, as the sprite shader reads them */
-export const KIND = { firefly: 0, smoke: 1, pool: 2, drop: 3, glint: 4, spore: 5, halo: 6, shade: 7, blue: 8 } as const
+export const KIND = { firefly: 0, smoke: 1, pool: 2, drop: 3, glint: 4, spore: 5, halo: 6, shade: 7, blue: 8, tread: 9 } as const
 
 export type Sprite = { kind: number; at: Vec3; seed: number; size: number; id?: number; corners?: Vec3[] }
 
@@ -72,3 +72,34 @@ export function pool(centre: Vec3, right: Vec3, up: Vec3, size: number, win: num
 
 /** The dark the rock throws on the snow around its foot, soft-edged; its own shadow would cost three times its triangles */
 export const shade = (right: Vec3, up: Vec3, size: number): Sprite => ({ ...pool([0, 0.018, -0.1], right, up, size, 0), kind: KIND.shade })
+
+/** The ways the little people take through the snow, as [x, z] in rock space: in from the wood to the red door, to the foot of the stairs, to the green door */
+export const WAYS: [number, number][][] = [
+  [[0.15, 4.05], [0.25, 3.3], [0.52, 2.75], [0.38, 2.1], [-0.15, 1.62], [-0.48, 1.08]],
+  [[0.38, 2.1], [0.6, 1.72], [0.66, 1.38]],
+  [[-0.15, 1.62], [-0.95, 1.5], [-1.5, 1.22]],
+]
+
+/** A mark pressed into the snow: lying flat, `long` by `wide` (half sizes), turned to `yaw`; `dark` is how much of the light it takes */
+function pressed([x, z]: [number, number], yaw: number, long: number, wide: number, dark: number, seed: number): Sprite {
+  const [c, s] = [Math.cos(yaw), Math.sin(yaw)]
+  const corners = CORNERS.map(([u, v]): Vec3 => [x - s * v * long + c * u * wide, 0.014, z - c * v * long - s * u * wide])
+  return { kind: KIND.tread, at: [x, 0.014, z], seed, size: long, id: dark, corners }
+}
+
+/** Snow trodden down along the ways: a soft trough, and in it the prints of feet no longer than a fingernail, left and right */
+export function trodden(): Sprite[] {
+  const random = seededRandom(47)
+  return WAYS.flatMap((way) =>
+    way.slice(1).flatMap((to, i) => {
+      const from = way[i]
+      const length = Math.hypot(to[0] - from[0], to[1] - from[1])
+      const yaw = Math.atan2(to[0] - from[0], to[1] - from[1])
+      const along = (k: number, off: number): [number, number] => [from[0] + (to[0] - from[0]) * k + Math.cos(yaw) * off, from[1] + (to[1] - from[1]) * k - Math.sin(yaw) * off]
+      const [hollows, steps] = [Math.ceil(length / 0.1), Math.floor(length / 0.035)]
+      const trough = Array.from({ length: hollows + 1 }, (_, n) => pressed(along(n / hollows, (random() - 0.5) * 0.03), yaw, 0.12, 0.06 + random() * 0.025, 0.34, random()))
+      const prints = Array.from({ length: steps }, (_, n) => pressed(along((n + 0.5) / steps, (n % 2 ? 1 : -1) * 0.016 + (random() - 0.5) * 0.012), yaw + (random() - 0.5) * 0.5, 0.014, 0.009, 0.7, random()))
+      return [...trough, ...prints]
+    })
+  )
+}

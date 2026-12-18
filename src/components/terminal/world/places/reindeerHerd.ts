@@ -76,6 +76,23 @@ export function steer(from: Spot, wish: number, now: number, ground: Ground, shu
   return best
 }
 
+/** How quickly a head settles where it is wanted, a second: most of the way in about 0.8 s going up, twice that going down */
+const HEAD_UP = 5
+const HEAD_DOWN = 2.6
+
+/**
+ * A head on a long neck has weight: it is set moving and brought to rest, not snapped up. This is a spring that
+ * never swings past, worked out exactly so that a long frame cannot throw it.
+ */
+export function raise(deer: Deer, to: number, dt: number) {
+  const rate = to > deer.head ? HEAD_UP : HEAD_DOWN
+  const off = deer.head - to
+  const drift = deer.headPace + rate * off
+  const fade = Math.exp(-rate * dt)
+  deer.head = to + (off + drift * dt) * fade
+  deer.headPace = (drift - rate * (off + drift * dt)) * fade
+}
+
 /** One animal: where it is and how it holds itself */
 export class Deer {
   heading: number
@@ -85,6 +102,8 @@ export class Deer {
   travelled = 0
   /** 0 muzzle in the snow … 1 head high */
   head = 0.05
+  /** How fast the head is on its way up, a second */
+  headPace = 0
   /** Turn of the head from straight ahead, radians */
   gaze = 0
   /** 0..1 how hard it is scraping at the snow, and with which fore hoof: 1 left, -1 right */
@@ -286,7 +305,7 @@ export class Herd {
       head = this.idle(deer, dt)
       gaze = deer.doing === 'look' ? deer.glance : 0
     }
-    deer.head += (head - deer.head) * ease(dt, head > deer.head ? 3.2 : 1.6)
+    raise(deer, head, dt)
     deer.gaze += (gaze - deer.gaze) * ease(dt, 3)
     deer.scrape += ((deer.doing === 'scrape' && !going ? 1 : 0) - deer.scrape) * ease(dt, 5)
     return rel

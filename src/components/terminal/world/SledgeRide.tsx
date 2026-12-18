@@ -3,31 +3,17 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
-import { solid } from '../room/Solid'
-import { box, rod, tube, type Part } from '../room/geometry'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { sceneStore, useSceneStore } from '../sceneStore'
 import { Touchable } from '../touch/Touchable'
 import type { Touch } from '../touch/touches'
+import { fineLook, mergeFine } from './places/fineLook'
+import { useScans } from './scans'
 import { Sledge } from './sledge'
+import { markerParts, sledgeParts } from './sledgeParts'
 import { PLACES, groundAt, slopeAt } from './terrain'
 import { steering } from './wishes'
 import { setLayer } from './worldAudio'
-
-const WOOD = '#8a5a34'
-const RED = '#a5261f'
-
-function sledgeParts(): Part[] {
-  const runner = (x: number): Part => ({ shape: tube([[x, 0.02, 0.62], [x, 0.015, 0], [x, 0.02, -0.52], [x, 0.09, -0.72], [x, 0.24, -0.78], [x, 0.3, -0.7]], 0.014, 10, 60), color: '#2a2c30' })
-  return [
-    runner(-0.21),
-    runner(0.21),
-    ...[-0.21, 0.21].flatMap((x) => [-0.42, 0, 0.42].map((z): Part => ({ shape: rod(0.013, 0.2, 10), color: WOOD, at: [x * 0.96, 0.12, z], turn: [0, 0, x * 0.35] }))),
-    ...[-0.42, 0, 0.42].map((z): Part => ({ shape: rod(0.013, 0.44, 10), color: WOOD, at: [0, 0.205, z], turn: [0, 0, Math.PI / 2] })),
-    ...[-0.17, -0.085, 0, 0.085, 0.17].map((x): Part => ({ shape: box(0.07, 0.016, 1.16, 0.006), color: x === 0 ? RED : WOOD, at: [x, 0.225, -0.02] })),
-    { shape: tube([[-0.2, 0.28, -0.72], [-0.12, 0.2, -1.0], [0, 0.04, -1.15], [0.12, 0.2, -1.0], [0.2, 0.28, -0.72]], 0.007, 8, 40), color: '#c9b48c' },
-  ]
-}
-const Wooden = solid(sledgeParts, { roughness: 0.6 })
 
 /** At the top, pointing down towards the lake */
 const TOP = { x: PLACES.sledhill.x + 6, z: PLACES.sledhill.z + 1, yaw: Math.atan2(-(PLACES.lake.x - PLACES.sledhill.x), -(PLACES.lake.z - PLACES.sledhill.z)) }
@@ -83,6 +69,24 @@ function useRide(sledge: React.RefObject<Sledge | null>, group: React.RefObject<
   })
 }
 
+/** How far either side of the sledge the start's two poles stand */
+const GATE = 1.15
+
+/** The two poles the run starts between, each stood on the snow where it is */
+function gateGeometry(): THREE.BufferGeometry {
+  const posts = [-1, 1].map((side) => {
+    const [x, z] = [TOP.x + Math.cos(TOP.yaw) * GATE * side, TOP.z - Math.sin(TOP.yaw) * GATE * side]
+    return mergeFine(markerParts(side)).translate(x, groundAt(x, z), z)
+  })
+  return mergeGeometries(posts)
+}
+
+/** What the sledge and the start are drawn with: the sledge in its own space, since it moves */
+function useLooks() {
+  const scans = useScans()
+  return useMemo(() => ({ sledge: fineLook({ scans, own: true, key: 'sledge' }), gate: fineLook({ scans, key: 'sledge' }) }), [scans])
+}
+
 /** A sledge at the top of the hill. Where it stops it stays, until it is pulled back up. */
 export function SledgeRide() {
   const group = useRef<THREE.Group>(null)
@@ -91,6 +95,11 @@ export function SledgeRide() {
   const riding = useSceneStore((s) => s.sledging)
   const atTop = rest === TOP
   const get = useThree((s) => s.get)
+  const looks = useLooks()
+  const shapes = useMemo(() => ({ sledge: mergeFine(sledgeParts()), gate: gateGeometry() }), [])
+  // Handed over as props, so nobody else frees them when the sledge is put away in the middle of a visit
+  useEffect(() => () => Object.values(shapes).forEach((shape) => shape.dispose()), [shapes])
+  const wooden = <mesh geometry={shapes.sledge} material={looks.sledge} castShadow receiveShadow />
 
   useRide(sledge, group, (s) => {
     setRest({ x: s.x, z: s.z, yaw: s.yaw })
@@ -122,12 +131,9 @@ export function SledgeRide() {
   }, [atTop, rest, get])
 
   return (
-    <group ref={group}>
-      {riding ? <Wooden /> : (
-        <Touchable touch={touch}>
-          <Wooden />
-        </Touchable>
-      )}
-    </group>
+    <>
+      <group ref={group}>{riding ? wooden : <Touchable touch={touch}>{wooden}</Touchable>}</group>
+      <mesh geometry={shapes.gate} material={looks.gate} castShadow />
+    </>
   )
 }

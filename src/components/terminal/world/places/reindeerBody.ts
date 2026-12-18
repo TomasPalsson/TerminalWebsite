@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { Actor, slices } from '../creatures/actor'
-import { boneNamed, legBeats, swingTo, turnAbout, type Legs } from '../creatures/quadruped'
+import { boneNamed, legBeats, shiftUp, swingTo, turnAbout, type Legs } from '../creatures/quadruped'
+import { groundAt } from '../terrain'
 import { footing, type Footing } from './horsesStance'
 import { dress, undress, type Dressed, type Look } from './reindeerCoat'
 import { GRAZE, HIND_LEG, LEG, SPAN, dropOf, dutyOf, legAt, neckFor, reachOf, scrapeAt, strideOf, trotOf } from './reindeerGait'
@@ -27,12 +28,15 @@ const MUZZLE = new THREE.Vector3(0, 1.3, 0.9)
 /** Grazing: one fore leg set forward and one back by this, radians, and the forehand let down by that */
 const STANCE = 0.3
 const DIP = 0.1
+/** A scraping leg is let down at the shoulder by no more than this to keep its hoof on the snow, or up by that to clear it, and its hoof is carried forward this high, metres at the model's size */
+const [GIVES, TAKES, CLEARS] = [0.1, 0.06, 0.07]
 /** The hooves stand this deep in the snow */
 const SUNK = 0.03
 
 const smooth = THREE.MathUtils.smoothstep
 const UP = new THREE.Vector3(0, 1, 0)
 const ACROSS = new THREE.Vector3()
+const AT = new THREE.Vector3()
 
 /** Where a hoof came down: for the prints, and the click a reindeer's foot makes */
 export type Tread = { x: number; z: number; yaw: number; fore: boolean }
@@ -50,6 +54,8 @@ export class ReindeerBody {
   private readonly legs: Legs<(THREE.Object3D | undefined)[]>
   private readonly neck: (THREE.Object3D | undefined)[]
   private readonly seats: THREE.Vector3[]
+  /** Where the two fore legs are seated in the chest: a scraping leg is let down from there */
+  private readonly shoulders: THREE.Vector3[]
   private readonly tail: THREE.Object3D | undefined
   private readonly muzzle = new THREE.Vector3()
   private readonly dressed: Dressed
@@ -71,6 +77,7 @@ export class ReindeerBody {
     this.legs = LEG_BONES.map((names) => names.map(find)) as Legs<(THREE.Object3D | undefined)[]>
     this.neck = NECK.map(([name]) => find(name))
     this.seats = this.neck.map((bone) => bone?.position.clone() ?? new THREE.Vector3())
+    this.shoulders = [0, 1].map((leg) => this.legs[leg][0]?.position.clone() ?? new THREE.Vector3())
     this.tail = find('tail01')
     // The muzzle rides on the skull: found once as the model stands, kept as a point of the skull's own
     this.root.updateMatrixWorld(true)
@@ -87,8 +94,10 @@ export class ReindeerBody {
   pose(deer: Deer, dt: number, time: number) {
     // The mixer leaves a joint alone when its clip has not moved, so last frame's turns are taken off first
     this.turned.forEach((bone, i) => bone.quaternion.copy(this.posed[i]))
+    this.shoulders.forEach((seat, leg) => this.legs[leg][0]?.position.copy(seat))
     this.actor.update(dt)
     this.turned.forEach((bone, i) => this.posed[i].copy(bone.quaternion))
+    this.shoulders.forEach((seat, leg) => seat.copy(this.legs[leg][0]?.position ?? seat))
     const size = this.look.size
     // Turning on the spot takes steps too
     const pace = Math.max(deer.speed, Math.abs(deer.turn) * 0.45)
@@ -145,6 +154,22 @@ export class ReindeerBody {
       turnAbout(middle, ACROSS, knee)
       turnAbout(lower, ACROSS, pastern)
     })
+    this.setDown(scraper, 1 - scraper, deer.scrape * (1 - going), paw.lift)
+  }
+
+  /**
+   * Moves a scraping leg at the shoulder, by `hold` of what it takes to have its hoof as deep in the snow as the one
+   * beside it, or `lift` of the way up to where it is carried forward.
+   */
+  private setDown(leg: number, beside: number, hold: number, lift: number) {
+    const [top, toe, other] = [this.legs[leg][0], this.legs[leg][3], this.legs[beside][3]]
+    if (!top || !toe || !other || hold <= 0) return
+    other.getWorldPosition(AT)
+    const stands = AT.y - groundAt(AT.x, AT.z)
+    toe.getWorldPosition(AT)
+    const size = this.look.size
+    const over = AT.y - groundAt(AT.x, AT.z) - stands - lift * CLEARS * size
+    shiftUp(top, -hold * THREE.MathUtils.clamp(over, -TAKES * size, GIVES * size))
   }
 
   /** Neck and head as the animal means to hold them, a nod in the walk, and the tail */

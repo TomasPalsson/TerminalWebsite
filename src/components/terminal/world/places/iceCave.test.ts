@@ -2,7 +2,9 @@ import { describe, expect, it, vi } from 'vitest'
 import * as THREE from 'three'
 import { sceneStore } from '../../sceneStore'
 import { groundAt } from '../terrain'
-import { BACK, CRYSTALS, CZ, FLOOR, HALF, MOUTH, POOL, SOLIDS, layoutColumns, vaultHeight } from './iceCaveLayout'
+import { APEX, BACK, CRYSTALS, CZ, FLOOR, HALF, MOUTH, POOL, SOLIDS, layoutColumns, vaultHeight } from './iceCaveLayout'
+import { rockParts } from './iceCaveRock'
+import { mergeKinds } from './stoneSurface'
 import { vaultGeometry } from './iceCaveVault'
 import { iceGeometry } from './iceCaveFall'
 import { advance } from './iceCaveState'
@@ -73,6 +75,37 @@ describe('the hall', () => {
       a.fromBufferAttribute(p, idx.getX(i))
       b.fromBufferAttribute(p, idx.getX(i + 1))
       expect(a.distanceTo(b)).toBeLessThan(1.2)
+    }
+  })
+})
+
+describe('the small things', () => {
+  /** Stand-ins for the scanned rocks */
+  const parts = rockParts([new THREE.IcosahedronGeometry(1, 1), new THREE.BoxGeometry(2, 1.4, 1.6)])
+  const stones = parts.filter((p) => p.shape.userData.kind === 'rock')
+  it('frame the mouth with broken rock that leaves the way through open', () => {
+    const frame = stones.filter((p) => p.at![0] < MOUTH)
+    expect(frame.length).toBeGreaterThan(12)
+    frame.forEach(({ at }) => {
+      const [y, z] = [at![1] - FLOOR, Math.abs(at![2] - CZ)]
+      // Outside the arch: further from its middle than the opening is wide or high
+      expect((z / HALF) ** 2.6 + (Math.max(y, 0) / APEX) ** 2.6).toBeGreaterThan(1)
+    })
+  })
+  it('are one geometry that says which of it is scanned stone, inside the budget', () => {
+    const g = mergeKinds(parts)
+    expect(g.attributes.position.count / 3).toBeLessThan(14000)
+    const look = g.attributes.aLook
+    let scanned = 0
+    for (let i = 0; i < look.count; i++) if (look.getZ(i) > 19.5) scanned++
+    expect(scanned).toBeGreaterThan(look.count * 0.5)
+  })
+  it('hang icicles from the lip of the mouth, none low enough to walk into', () => {
+    const g = iceGeometry()
+    const p = g.attributes.position
+    for (let i = 0; i < p.count; i++) {
+      if (p.getX(i) > MOUTH + 0.1 || p.getX(i) < MOUTH - 0.25 || Math.abs(p.getZ(i) - CZ) > HALF - 0.3) continue
+      expect(p.getY(i) - FLOOR).toBeGreaterThan(1.9)
     }
   })
 })

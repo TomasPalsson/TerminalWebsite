@@ -2,13 +2,18 @@ import * as THREE from 'three'
 import { box, rod, tube, type Part } from '../../room/geometry'
 import { seededRandom } from '../../random'
 import { APEX, CRYSTALS, CZ, FLOOR, HALF, LAMP_AT, MOUTH, POOL } from './iceCaveLayout'
+import { rock } from './stoneSurface'
 
-/** Everything small in the cave: the frozen frame of the mouth, stones round the pool, drifts of snow, the lantern on its chain */
+/**
+ * Everything small in the cave: the broken rock that frames the mouth, stones round the pool, drifts of snow, the
+ * lantern on its chain. The stones are photographed ones (rocks.glb, as woodStones' `unitShapes` gives them), each
+ * pressed into the box a lump made in code used to fill.
+ */
 
 const SNOW = '#dfe9f5'
 const STONES = ['#1c2027', '#242830', '#2b2f37', '#191c22']
 
-/** A rounded pebble: a sphere pushed about, its normals left smooth */
+/** A soft lump of drifted snow: a sphere pushed about, its normals left smooth */
 function stone(w: number, h: number, d: number, seed: number): THREE.BufferGeometry {
   const random = seededRandom(seed)
   const g = new THREE.IcosahedronGeometry(1, 1)
@@ -36,26 +41,37 @@ function lumpy(g: THREE.BufferGeometry, amount: number, seed: number): THREE.Buf
   return g
 }
 
-/** The arch lip: a roll of rime ice following the mouth, thickest on top */
-function mouthRim(): Part[] {
-  const pts: [number, number, number][] = []
-  for (let i = 0; i <= 28; i++) {
-    const th = (Math.PI * i) / 28
-    const [c, s] = [Math.cos(th), Math.sin(th)]
-    pts.push([MOUTH - 0.14, FLOOR - 0.1 + (APEX + 0.3) * s ** 0.77, CZ - (HALF + 0.28) * Math.sign(c) * Math.abs(c) ** 0.77])
-  }
-  const snow = pts.map(([x, y, z]): [number, number, number] => [x - 0.04, y + 0.17, z])
-  return [
-    { shape: lumpy(tube(pts, 0.25, 12, 90), 0.15, 3), color: '#8ea7c0' },
-    { shape: lumpy(tube(snow.slice(3, 26), 0.2, 10, 70), 0.11, 7), color: SNOW },
-  ]
+/** Where the lip of the mouth is, a fraction `k` of the way round its arch from the north foot to the south, `out` metres outside the opening */
+function lip(k: number, out: number): [number, number, number] {
+  const th = Math.PI * k
+  const [c, s] = [Math.cos(th), Math.sin(th)]
+  return [MOUTH - 0.14, FLOOR - 0.1 + (APEX + out) * s ** 0.77, CZ - (HALF + out) * Math.sign(c) * Math.abs(c) ** 0.77]
 }
 
-/** Stones round the pool, each wearing frost, and rubble along the walls */
-function stones(): Part[] {
+/** The frame of the mouth: where the ice meets the mountain the rock has broken into blocks, which the frost holds in an arch; snow lies along the top */
+function mouthRim(shapes: THREE.BufferGeometry[]): Part[] {
+  const random = seededRandom(3)
+  const blocks = Array.from({ length: 19 }, (_, i): Part => {
+    const k = (i + 0.5) / 19
+    const [a, b] = [lip(k - 0.02, 0.3), lip(k + 0.02, 0.3)]
+    const along = Math.atan2(a[1] - b[1], b[2] - a[2])
+    const size = 0.3 + random() * 0.13
+    const at = lip(k, 0.3 + (random() - 0.3) * 0.16)
+    return {
+      shape: rock(shapes, i * 5 + 1, [0.24 + random() * 0.1, size * 0.85, size * 1.25]),
+      color: STONES[i % 4],
+      at: [at[0] - random() * 0.1, at[1], at[2]],
+      turn: [along + (random() - 0.5) * 0.5, (random() - 0.5) * 0.6, (random() - 0.5) * 0.4],
+    }
+  })
+  const snow = Array.from({ length: 21 }, (_, i) => lip(0.14 + (0.72 * i) / 20, 0.62)).map(([x, y, z]): [number, number, number] => [x - 0.04, y, z])
+  return [...blocks, { shape: lumpy(tube(snow, 0.17, 10, 64), 0.1, 7), color: SNOW }]
+}
+
+/** Stones round the pool and rubble along the walls: strewn, not strung, with uneven gaps, some heaped, sizes from grit to loaf */
+function stones(shapes: THREE.BufferGeometry[]): Part[] {
   const random = seededRandom(31)
   const parts: Part[] = []
-  // Strewn, not strung: uneven gaps, some stones missing, some heaped two deep, sizes from grit to loaf
   let a = 0
   for (let i = 0; i < 30; i++) {
     a += 0.1 + random() * 0.3
@@ -65,28 +81,28 @@ function stones(): Part[] {
     const [x, z] = [POOL.x + Math.cos(a) * (POOL.a + off), POOL.z + Math.sin(a) * (POOL.b + off)]
     const w = 0.06 + random() * random() * 0.26
     const h = w * (0.5 + random() * 0.5)
-    parts.push({ shape: stone(w, h, w * (0.7 + random() * 0.3), 50 + i), color: STONES[i % 4], at: [x, FLOOR + 0.03, z], turn: [0, -a + random(), 0] })
-    if (random() > 0.55) parts.push({ shape: stone(w * 0.8, 0.025, w * 0.7, 80 + i), color: SNOW, at: [x, FLOOR + 0.02 + h * 0.85, z], turn: [0, -a, 0] })
+    parts.push({ shape: rock(shapes, 50 + i, [w, h, w * (0.7 + random() * 0.3)]), color: STONES[i % 4], at: [x, FLOOR + 0.03 + h * 0.35, z], turn: [0, -a + random(), 0] })
   }
   for (let i = 0; i < 18; i++) {
     const x = MOUTH + 0.6 + random() * 8
     const side = i % 2 ? 1 : -1
     const w = 0.12 + random() * 0.28
+    const h = 0.1 + random() * 0.18
     const z = CZ + side * (HALF - 0.12 - random() * 0.35)
-    parts.push({ shape: stone(w, 0.1 + random() * 0.18, w * 0.8, 120 + i), color: STONES[i % 4], at: [x, FLOOR + 0.03, z], turn: [0, random() * 3, 0] })
+    parts.push({ shape: rock(shapes, 120 + i, [w, h, w * 0.8]), color: STONES[i % 4], at: [x, FLOOR + 0.03 + h * 0.3, z], turn: [0, random() * 3, 0] })
   }
   return parts
 }
 
 /** Dark stones in the crystals' lap */
-function crystalFoot(): Part[] {
+function crystalFoot(shapes: THREE.BufferGeometry[]): Part[] {
   const random = seededRandom(99)
   return Array.from({ length: 10 }, (_, i): Part => {
     const c = CRYSTALS[i % 7]
     const a = random() * Math.PI * 2
     const near = c.r * (1.9 + random() * 1.3)
     const w = 0.1 + random() * 0.16
-    return { shape: stone(w, w * 0.8, w, 300 + i), color: STONES[i % 4], at: [c.x + Math.cos(a) * near, FLOOR + 0.02, c.z + Math.sin(a) * near] }
+    return { shape: rock(shapes, 300 + i, [w, w * 0.8, w]), color: STONES[i % 4], at: [c.x + Math.cos(a) * near, FLOOR + 0.02 + w * 0.3, c.z + Math.sin(a) * near], turn: [0, random() * 6, 0] }
   })
 }
 
@@ -118,4 +134,5 @@ function lantern(): Part[] {
   ]
 }
 
-export const rockParts = (): Part[] => [...mouthRim(), ...stones(), ...crystalFoot(), ...drifts(), ...lantern()]
+/** `shapes` are the scanned rocks, each with half its longest side 1 */
+export const rockParts = (shapes: THREE.BufferGeometry[]): Part[] => [...mouthRim(shapes), ...stones(shapes), ...crystalFoot(shapes), ...drifts(), ...lantern()]

@@ -64,11 +64,24 @@ export function legAt(phase: number, duty: number): { swing: number; lift: numbe
   return { swing: -1 + 2 * t * t * (3 - 2 * t), lift: Math.sin(Math.PI * t) }
 }
 
-/** A fore hoof scraping at the snow, `t` seconds in: `swing` forward and back from the shoulder, `fold` of the knee */
-export function scrapeAt(t: number): { swing: number; fold: number } {
-  const a = t * 9
-  // Out in front with the knee up, then drawn back along the ground with the leg straight
-  return { swing: -0.3 - 0.26 * Math.sin(a), fold: 0.25 + 0.5 * Math.max(0, Math.cos(a)) }
+/** One scrape: seconds it takes, the share of it the hoof is on the snow, where it is put down and taken up (radians from straight down, forward is less), and how far the knee comes up on the way out */
+const SCRAPE = { takes: 0.64, drawn: 0.42, front: -0.5, rear: -0.06, knee: 0.8 }
+
+/**
+ * A fore hoof scraping at the snow, `t` seconds in. It is put down out in front and drawn back along the ground,
+ * fast at first; then picked up with the knee and carried forward again. `swing` is the turn at the shoulder,
+ * `fold` that of the knee, and `lift` how far off the snow the hoof is meant to be, 0 on it … 1 at its highest.
+ */
+export function scrapeAt(t: number): { swing: number; fold: number; lift: number } {
+  const p = t / SCRAPE.takes - Math.floor(t / SCRAPE.takes)
+  if (p < SCRAPE.drawn) {
+    const pulled = Math.sin(((p / SCRAPE.drawn) * Math.PI) / 2)
+    return { swing: SCRAPE.front + (SCRAPE.rear - SCRAPE.front) * pulled, fold: 0, lift: 0 }
+  }
+  const k = (p - SCRAPE.drawn) / (1 - SCRAPE.drawn)
+  // Up and forward, and set down again: the knee gives only once the hoof is coming away, or it would dig in
+  const lift = Math.sin(Math.PI * k) ** 2
+  return { swing: SCRAPE.rear + (SCRAPE.front - SCRAPE.rear) * smooth(0, 1, k), fold: SCRAPE.knee * lift, lift }
 }
 
 /**

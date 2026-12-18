@@ -30,7 +30,7 @@ let fake = fakeContext()
 let live: object | null = null
 vi.mock('./audio', () => ({ liveContext: () => live }))
 
-import { RECORDING_KEYS, feedBed, hasRecording, loadRecording, loopOf, pickTake, playGrain, playRecording, rateFor, resetRecordingsForTests, startBed, takesOf, urlOf } from './recordings'
+import { RECORDING_KEYS, feedBed, hasRecording, loadRecording, loopOf, pickTake, playGrain, playRecording, rateFor, resetRecordingsForTests, pathOf, startBed, takesOf, urlOf, wantRecording } from './recordings'
 
 const arrives = () => vi.fn(() => Promise.resolve({ ok: true, arrayBuffer: () => Promise.resolve(new ArrayBuffer(8)) }))
 
@@ -68,7 +68,7 @@ describe('the table of recordings', () => {
     const credits = JSON.parse(readFileSync('public/audio/world/credits.json', 'utf8')) as Record<string, string>[]
     let bytes = 0
     for (const key of RECORDING_KEYS) {
-      const path = `public${urlOf(key)}`
+      const path = `public${pathOf(key)}`
       expect(existsSync(path), path).toBe(true)
       const size = statSync(path).size
       expect(size).toBeGreaterThan(5_000)
@@ -111,7 +111,8 @@ describe('playing', () => {
     expect(playRecording('step')).toBe(false)
     expect(playRecording('step')).toBe(false)
     expect(fetch).toHaveBeenCalledTimes(1)
-    expect(fetch).toHaveBeenCalledWith('/audio/world/step.mp3')
+    expect(fetch).toHaveBeenCalledWith(urlOf('step'))
+    expect(urlOf('step')).toMatch(/^\/audio\/world\/step\.mp3\?v=[0-9a-f]+$/)
     await loadRecording('step')
     expect(playRecording('step')).toBe(true)
   })
@@ -204,5 +205,59 @@ describe('beds', () => {
     // And it can be lit again
     expect(feedBed('fire', 0.4)).toBe(true)
     expect(fake.sources).toHaveLength(2)
+  })
+})
+
+describe('wanting a recording without hurry', () => {
+  /** Fetches that finish when told to, in the order they were asked for */
+  function slowFetch() {
+    const asked: string[] = []
+    const finish: (() => void)[] = []
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      asked.push(url)
+      return new Promise((done) => finish.push(() => done({ ok: true, arrayBuffer: () => Promise.resolve(new ArrayBuffer(8)) })))
+    }))
+    return { asked, finish }
+  }
+  const settle = async () => {
+    for (let i = 0; i < 8; i++) await Promise.resolve()
+  }
+
+  it('fetches one at a time, in the order asked, each only once', async () => {
+    const { asked, finish } = slowFetch()
+    wantRecording('baa')
+    wantRecording('fire')
+    wantRecording('baa')
+    await settle()
+    expect(asked).toEqual([urlOf('baa')])
+    finish[0]()
+    await loadRecording('baa')
+    await settle()
+    expect(asked).toEqual([urlOf('baa'), urlOf('fire')])
+    wantRecording('baa')
+    wantRecording('fire')
+    await settle()
+    expect(asked).toHaveLength(2)
+    expect(playRecording('baa')).toBe(true)
+  })
+
+  it('does nothing without sound, and may be asked again once there is', async () => {
+    live = null
+    wantRecording('drip')
+    await settle()
+    expect(fetch).not.toHaveBeenCalled()
+    live = fake.ctx
+    wantRecording('drip')
+    await settle()
+    expect(fetch).toHaveBeenCalledWith(urlOf('drip'))
+  })
+
+  it('does not hold up a recording somebody tries to play meanwhile', async () => {
+    const { asked } = slowFetch()
+    wantRecording('baa')
+    wantRecording('drip')
+    await settle()
+    expect(playRecording('drip')).toBe(false)
+    expect(asked).toEqual([urlOf('baa'), urlOf('drip')])
   })
 })

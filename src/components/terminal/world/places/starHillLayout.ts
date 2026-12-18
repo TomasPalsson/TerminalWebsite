@@ -1,3 +1,4 @@
+import type * as THREE from 'three'
 import type { Part } from '../../room/geometry'
 import type { Deck, Solid } from '../colliders'
 import { PLACES, levelOf } from '../terrain'
@@ -33,12 +34,13 @@ export const HITS = {
 /** Where the two lanterns' flames burn, and where steam rises from the mugs */
 export type Fires = { flames: V3[]; mugs: V3[] }
 
-export type StaticBuild = { parts: Part[]; decks: Deck[]; solids: Solid[]; fires: Fires }
+/** `wall` is the stones, which snow lies on; `parts` is everything else */
+export type StaticBuild = { parts: Part[]; wall: Part[]; decks: Deck[]; solids: Solid[]; fires: Fires }
 
-/** Everything that stands still, as parts in world coordinates */
-export function buildStatic(): StaticBuild {
+/** Everything that stands still, as parts in world coordinates; `shapes` are the scanned rocks the wall is built of */
+export function buildStatic(shapes: THREE.BufferGeometry[]): StaticBuild {
   const deck = deckParts(CENTRE.x, GROUND, CENTRE.z)
-  const wall = wallParts(CENTRE.x, GROUND, CENTRE.z)
+  const wall = wallParts(shapes, CENTRE.x, GROUND, CENTRE.z)
   const top = wall.stones[Math.floor(wall.stones.length * 0.28)]
   const wallLamp: V3 = [top[0], top[1] + 0.17, top[2]]
   const stumpLamp = placeAt(STUMP, 0, [0.1, 0.504, -0.14])
@@ -47,7 +49,6 @@ export function buildStatic(): StaticBuild {
     ...deck.parts,
     ...rimParts(CENTRE.x, GROUND, CENTRE.z),
     ...roseParts(CENTRE.x, GROUND, CENTRE.z),
-    ...wall.parts,
     ...tripodParts(CENTRE.x, TOP, CENTRE.z),
     ...driftParts(CENTRE.x, GROUND, CENTRE.z),
     ...placeParts([...benchParts(), ...blanketParts(), ...storyParts()], BENCH, 0),
@@ -66,5 +67,5 @@ export function buildStatic(): StaticBuild {
     { x: CENTRE.x + 1.95, z: CENTRE.z - 1.25, r: 0.1 },
   ]
   const mugs: V3[] = [placeAt(STUMP, 0, [0.16, 0.6, 0.12]), placeAt(STUMP, 0, [0.07, 0.6, 0.2])]
-  return { parts, decks: deck.decks, solids, fires: { flames: [[wallLamp[0], wallLamp[1] + 0.075, wallLamp[2]], [stumpLamp[0], stumpLamp[1] + 0.06, stumpLamp[2]], hook.flame], mugs } }
+  return { parts, wall: wall.parts, decks: deck.decks, solids, fires: { flames: [[wallLamp[0], wallLamp[1] + 0.075, wallLamp[2]], [stumpLamp[0], stumpLamp[1] + 0.06, stumpLamp[2]], hook.flame], mugs } }
 }

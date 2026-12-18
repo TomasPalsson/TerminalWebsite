@@ -9,10 +9,12 @@ import type { Touch } from '../../touch/touches'
 import { useSolids } from '../colliders'
 import { useCreature } from '../creatures/models'
 import { keep } from '../strike'
+import { groundAt } from '../terrain'
 import { plant, furnish, solidsOf } from './woodBuild'
 import { layoutWood } from './woodLayout'
 import { NEEDLES_URL, dressNeedles } from './woodNeedles'
 import { Owl } from './woodOwl'
+import { crownsOf } from './woodOwlWay'
 import { Powder } from './woodPowder'
 import { Shaker } from './woodShake'
 import { rocksMesh, stumpsMesh } from './woodStones'
@@ -39,7 +41,7 @@ export function Wood() {
     const shaker = new Shaker(planted.targets, planted.crowns, powder)
     const touches = planted.shakeAt.map((_, i): Touch => ({ label: 'Spruce · shake off the snow', fx: 'leaves', act: () => shaker.shake(i) }))
     const props = [furnish(needles, layout), rocksMesh(rocks, layout.rocks.filter((r) => !r.lone)), rocksMesh(rocks, layout.rocks.filter((r) => r.lone)), stumpsMesh(stump, layout.stumps)]
-    return { layout, planted, powder, shaker, touches, props, solids: solidsOf(layout) }
+    return { layout, planted, powder, shaker, touches, props, solids: solidsOf(layout), crowns: crownsOf(layout.trees, groundAt) }
   }, [needles, rocks, stump])
   useSolids(world.solids)
   useFrame((state, dt) => {
@@ -60,7 +62,7 @@ export function Wood() {
       {world.planted.shakeAt.map((at, i) => (
         <Shakeable key={i} {...at} touch={world.touches[i]} />
       ))}
-      <Owl perches={world.layout.perches} start={HOME} />
+      <Owl perches={world.layout.perches} start={HOME} crowns={world.crowns} />
     </>
   )
 }

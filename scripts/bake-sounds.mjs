@@ -161,3 +161,7 @@ async function main() {
 }
 
 await main()
+
+// What was baked is asked for by an address that carries its bytes' version: bring the table up to date
+const { writeAssetVersions } = await import('./asset-versions.mjs')
+writeAssetVersions()

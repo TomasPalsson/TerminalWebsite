@@ -48,5 +48,7 @@ node strip.mjs Wood Wood /tmp/owl.png "3,0.4,-2.4>0,0.1,0" touch@0.5=owl from=1.
   `each=` runs one after every step and writes what it returns to `<out>.json`: a hoof's height above `groundAt`, or
   its place from step to step, which against the body's is how much a planted foot slides.
 - `from=` skips the drawing (not the stepping) of the seconds before, `warm=` steps before time 0, `seed=` the dice.
+- `with=File:Component,...` mounts other places alongside (the pier under the gulls, the farm round the cat);
+  `fov=` narrows the lens to zoom in on a paw.
 - Snippets see `s` (the r3f state), `t`, `groundAt`, `handles`, `perform`, `store`, `named(/re/)` and `at(object)`.
 

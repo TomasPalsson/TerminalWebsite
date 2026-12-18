@@ -26,6 +26,8 @@ export type CatState = {
   pitch: number
   /** 0..1 through the air: legs stretched */
   air: number
+  /** 0..1 gathered on its haunches: before a leap, and as it lands */
+  crouch: number
   /** 0..1 how hard the tip of the tail is flicking */
   flick: number
   /** Where the head would like to look: a turn from the body's heading and a lift, radians */
@@ -37,8 +39,13 @@ export type Step = (from: Pt, to: Pt) => Pt
 
 /** Metres a second at a stroll */
 export const STROLL = 0.75
-/** Seconds a leap onto or off a perch takes, and how far over the straight line it rises, metres */
-export const LEAP = { time: 0.55, over: 0.28 }
+/**
+ * A leap onto or off a perch: how far above the higher end it tops out, metres; seconds gathered on its haunches
+ * before its feet leave the ground; and how gathered it lands, which it comes up out of in that many seconds.
+ */
+export const LEAP = { over: 0.2, gather: 0.32, lands: 0.85, rises: 0.4 }
+/** Things fall this fast, metres a second each second: what makes a leap look thrown and not carried */
+const FALLS = 9.81
 /** Seconds of purring from one stroke */
 export const PURR = 5
 /** It sits this long in one place, seconds: at least the first, at most the sum */
@@ -64,6 +71,7 @@ export class CatMind implements CatState {
   arch = 0
   pitch = 0
   air = 0
+  crouch = 0
   flick = 0
   look = { yaw: 0, pitch: 0 }
   mood: CatMood = 'sit'
@@ -75,8 +83,8 @@ export class CatMind implements CatState {
   private timer: number
   private twitch = 2
   private stuck = 0
-  /** A leap in the middle: from, to, and how far through, 0..1 */
-  private jump: { from: Pt & { lift: number }; to: Pt & { lift: number }; t: number; then: CatMood } | null = null
+  /** A leap in the middle: from, to, seconds since its feet left the ground, seconds up to the top and down from it */
+  private jump: { from: Pt & { lift: number }; to: Pt & { lift: number }; t: number; up: number; down: number; then: CatMood } | null = null
 
   constructor(private readonly spots: readonly Spot[], private readonly random: () => number = Math.random, start = 0) {
     const home = spots[start]
@@ -109,6 +117,7 @@ export class CatMind implements CatState {
     this.timer -= dt
     this.purring = Math.max(0, this.purring - dt)
     this.arch = approach(this.arch, this.purring > 0.6 ? 1 : 0, dt * 2)
+    if (this.mood !== 'leap') this.crouch = approach(this.crouch, 0, dt * (LEAP.lands / LEAP.rises))
     if (this.mood === 'sit') this.sitting(dt)
     else if (this.mood === 'walk') this.walking(dt, step)
     else this.leaping(dt)
@@ -173,8 +182,11 @@ export class CatMind implements CatState {
     this.timer = this.stay()
   }
 
+  /** Thrown, not carried: up to a top a little over the higher end and down again, as fast as things fall */
   private leapTo(to: Pt & { lift: number }, then: CatMood) {
-    this.jump = { from: { x: this.x, z: this.z, lift: this.lift }, to, t: 0, then }
+    const top = Math.max(this.lift, to.lift) + LEAP.over
+    const [up, down] = [Math.sqrt((2 * (top - this.lift)) / FALLS), Math.sqrt((2 * (top - to.lift)) / FALLS)]
+    this.jump = { from: { x: this.x, z: this.z, lift: this.lift }, to, t: 0, up, down, then }
     this.mood = 'leap'
     this.speed = 0
   }
@@ -182,20 +194,24 @@ export class CatMind implements CatState {
   private leaping(dt: number) {
     const jump = this.jump
     if (!jump) return
-    const { from, to } = jump
-    // It turns to face the way it is going before its feet leave the ground
+    const { from, to, up, down } = jump
+    // It turns to face the way it is going and gathers itself before its feet leave the ground
     const bearing = Math.atan2(to.x - from.x, to.z - from.z)
     const off = angleDiff(bearing, this.heading)
     if (jump.t === 0 && Math.abs(off) > 0.15) return void (this.heading += clamp(off, -TURN * dt, TURN * dt))
-    jump.t = Math.min(1, jump.t + dt / LEAP.time)
-    const t = jump.t
-    this.x = from.x + (to.x - from.x) * t
-    this.z = from.z + (to.z - from.z) * t
-    this.lift = from.lift + (to.lift - from.lift) * t + LEAP.over * 4 * t * (1 - t)
-    this.air = Math.sin(Math.PI * t)
-    const rise = to.lift - from.lift + LEAP.over * 4 * (1 - 2 * t)
-    this.pitch = Math.atan2(rise, Math.hypot(to.x - from.x, to.z - from.z)) * this.air
-    if (t < 1) return
+    if (jump.t === 0 && this.crouch < 1) return void (this.crouch = approach(this.crouch, 1, dt / LEAP.gather))
+    jump.t = Math.min(up + down, jump.t + dt)
+    const k = jump.t / (up + down)
+    const since = jump.t - up
+    this.x = from.x + (to.x - from.x) * k
+    this.z = from.z + (to.z - from.z) * k
+    this.lift = Math.max(from.lift, to.lift) + LEAP.over - (FALLS / 2) * since * since
+    this.air = Math.min(1, 6 * k, 5 * (1 - k))
+    // Legs out as it goes off, gathered again as it comes in
+    this.crouch = k < 0.5 ? Math.max(0, 1 - 6 * k) : LEAP.lands * Math.max(0, 1 - 5 * (1 - k))
+    const along = Math.hypot(to.x - from.x, to.z - from.z) / (up + down)
+    this.pitch = clamp(Math.atan2(-FALLS * since, along), -0.8, 0.8) * this.air
+    if (k < 1) return
     this.lift = to.lift
     this.pitch = 0
     this.air = 0

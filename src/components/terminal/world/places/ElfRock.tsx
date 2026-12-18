@@ -4,16 +4,21 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { useSolids, type Solid } from '../colliders'
+import { useCreature } from '../creatures/models'
 import { useLamp, type Lamp } from '../lamps'
+import { useScans } from '../scans'
 import { PLACES, levelOf } from '../terrain'
 import { WINDOWS } from './elfRockBehaviour'
 import { buildElfRock } from './elfRockBuild'
 import { giftGeometries } from './elfRockGifts'
 import { live, resetLife, useLife } from './elfRockLife'
 import { glowMaterial, levels, setFlow, spriteMaterial } from './elfRockMagic'
-import { fernMaterial, frostMaterial, rockMaterial, villageMaterial } from './elfRockShaders'
+import { elfRockLook } from './elfRockLook'
+import { fernMaterial, frostMaterial, villageMaterial } from './elfRockShaders'
 import { TRUNKS } from './elfRockTrees'
 import { ElfRockTouch } from './elfRockTouch'
+import { rockPictures } from './stoneSurface'
+import { unitShapes } from './woodStones'
 
 const { x: X, z: Z } = PLACES.elfrock
 const Y0 = levelOf('elfrock')
@@ -51,9 +56,12 @@ const STONE = new THREE.Vector3(0, 0.08, 2.55)
 
 /** Alfhollt, the rock where the hidden people live: found at the end of the dark wood, small things made to be looked at close */
 export function ElfRock() {
-  const built = useMemo(() => buildElfRock(), [])
+  const scans = useScans()
+  const { scene: rocks } = useCreature('rocks')
+  const built = useMemo(() => buildElfRock(unitShapes(rocks)), [rocks])
   const gifts = useMemo(() => giftGeometries(), [])
-  const materials = useMemo(() => ({ rock: rockMaterial(), village: villageMaterial(), glow: glowMaterial(), fern: fernMaterial(), frost: frostMaterial(), sprites: spriteMaterial() }), [])
+  const look = useMemo(() => elfRockLook(scans, rockPictures(rocks).color), [scans, rocks])
+  const materials = useMemo(() => ({ village: villageMaterial(), glow: glowMaterial(), fern: fernMaterial(), frost: frostMaterial(), sprites: spriteMaterial() }), [])
   const group = useRef<THREE.Group>(null)
   const present = useRef<THREE.Group>(null)
   const [gift, setGift] = useState(-1)
@@ -66,7 +74,7 @@ export function ElfRock() {
   }, [])
   // Everything built here is ours to hand back
   useEffect(() => () => [built.rock, built.village, built.glow, built.ferns, built.sprites, ...gifts].forEach((g) => g.dispose()), [built, gifts])
-  useEffect(() => () => Object.values(materials).forEach((m) => m.dispose()), [materials])
+  useEffect(() => () => [look, ...Object.values(materials)].forEach((m) => m.dispose()), [look, materials])
   useLife(group, STONE, setGift)
   // The gift pops in when it arrives or changes
   useFrame(() => {
@@ -75,7 +83,7 @@ export function ElfRock() {
   })
   return (
     <group ref={group} position={[X, Y0, Z]} rotation={[0, YAW, 0]}>
-      <mesh geometry={built.rock} material={materials.rock} receiveShadow />
+      <mesh geometry={built.rock} material={look} receiveShadow />
       <mesh geometry={built.village} material={materials.village} receiveShadow />
       <mesh geometry={built.glow} material={materials.glow} />
       <mesh geometry={built.ferns} material={materials.fern} receiveShadow />

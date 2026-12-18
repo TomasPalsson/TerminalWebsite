@@ -1,3 +1,4 @@
+import * as THREE from 'three'
 import { rod } from '../../room/geometry'
 import { box, BRASS, BRASS_LIGHT, arch, ball, disc, frame, lit, moving, pebble, put, ring, type Piece } from './elfRockGeo'
 import type { Door, Placed, Window } from './elfRockLayout'
@@ -8,8 +9,17 @@ const STONE = '#2d2b2c'
 /** Everything lit by a window, or a flame: what goes in the glowing mesh */
 export type Built = { village: Piece[]; glow: Piece[] }
 
-/** A little rounded door in a stone frame, with strap hinges, a brass knob and a worn step */
-export function doorPieces(d: Placed<Door>): Piece[] {
+/** What a window's light falls on beside the glass: the colour of lamplit stone */
+const LAMPLIT = '#ffa24d'
+
+/** Which window goes dark with each door (they share a household): by the door's place in the plan */
+const HOUSEHOLD = [1, 3, 5, 7]
+
+/**
+ * A little rounded door in a stone frame, with strap hinges, a brass knob and a worn step. In its top is a pane the
+ * size of a lentil, which goes dark with the household's window.
+ */
+export function doorPieces(d: Placed<Door>, index: number): Built {
   const { w, h, color } = d
   const dark = '#14100e'
   const local: Piece[] = [
@@ -20,23 +30,33 @@ export function doorPieces(d: Placed<Door>): Piece[] {
     put(ball(0.0105, 10, 8), BRASS, [w * 0.3, h * 0.45, 0.047]),
     put(rod(0.016, 0.004, 10), BRASS, [w * 0.3, h * 0.45, 0.039], [Math.PI / 2, 0, 0]),
     put(pebble(w * 0.6, 0.03, 0.1, d.x * 13), '#4a4a4f', [0, 0.004, 0.1]),
+    put(ring(w * 0.1, 0.004, 12), BRASS, [0, h * 0.8, 0.043]),
     // A knocker ring on the larger doors, a boot scraper on the small
     ...(w > 0.24 ? [put(ring(0.012, 0.0022, 12), BRASS, [0, h * 0.62, 0.046])] : []),
   ]
-  return frame(local, d.at, d.yaw)
+  const win = HOUSEHOLD[index % HOUSEHOLD.length]
+  const glow = lit([put(disc(w * 0.1, 12), '#ffffff', [0, h * 0.8, 0.0432])], win)
+  return { village: frame(local, d.at, d.yaw), glow: frame(glow, d.at, d.yaw) }
 }
 
-/** A round window: sill, ring, cross bars, open shutters; the pane itself is in the glow mesh */
+/**
+ * A round window set deep: a surround of dressed stone standing proud of the wall, the reveal inside it lit by the
+ * room, then the ring, the cross bars and the open shutters. The pane and the reveal are in the glow mesh.
+ */
 export function windowPieces(w: Placed<Window>): Built {
   const { r } = w
+  const deep = 0.03
   const village: Piece[] = [
-    put(ring(r + 0.006, 0.0075, 18), '#46301f', [0, 0, 0.006]),
+    put(ring(r + 0.031, 0.009, 18), '#77726b', [0, 0, deep - 0.008]),
+    put(ring(r + 0.004, 0.006, 18), '#46301f', [0, 0, 0.006]),
     put(box(0.0035, r * 1.96, 0.004), '#241810', [0, 0, 0.012]),
     put(box(r * 1.96, 0.0035, 0.004), '#241810', [0, 0, 0.012]),
-    put(box(r * 2.5, 0.014, 0.05, 0.005), '#4f4a46', [0, -r - 0.01, 0.022]),
-    ...[-1, 1].map((s) => put(box(r * 0.7, r * 1.9, 0.007, 0.002), w.shutter, [s * (r + 0.026), 0, 0.012], [0, s * 0.7, 0])),
+    put(box(r * 2.7, 0.014, 0.06, 0.005), '#4f4a46', [0, -r - 0.024, 0.03]),
+    ...[-1, 1].map((s) => put(box(r * 0.7, r * 1.9, 0.007, 0.002), w.shutter, [s * (r + 0.06), 0, deep], [0, s * 0.7, 0])),
   ]
-  const glow = lit([put(disc(r * 0.98, 24), '#ffffff', [0, 0, 0.004])], w.win)
+  // Splayed, as a window in a thick wall is, and turned inside out so that it is its inner side that shows; uv.y runs from the wall's face (0) to the glass (1)
+  const reveal = put(new THREE.CylinderGeometry(r + 0.007, r + 0.025, deep, 18, 1, true), LAMPLIT, [0, 0, deep / 2 + 0.003], [Math.PI / 2, 0, 0], [1, -1, 1])
+  const glow = lit([put(disc(r * 0.98, 24), '#ffffff', [0, 0, 0.004]), reveal], w.win)
   return { village: frame(village, w.at, w.yaw), glow: frame(glow, w.at, w.yaw) }
 }
 

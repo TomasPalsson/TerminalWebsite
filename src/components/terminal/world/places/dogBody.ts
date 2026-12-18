@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { Actor } from '../creatures/actor'
 import { snowLit } from '../creatures/models'
-import { boneNamed, dutyFor, legAt, legBeats, reachFor, swingTo, turnAbout, type Legs } from '../creatures/quadruped'
+import { arcRise, boneNamed, dutyFor, hangOf, legAt, legBeats, reachFor, shiftUp, swingTo, turnAbout, type Hang, type Legs } from '../creatures/quadruped'
 import { PACE, type DogMind, type Trick } from './dogMind'
 
 type Model = { scene: THREE.Object3D; animations: THREE.AnimationClip[] }
@@ -35,6 +35,7 @@ const smoothstep = (lo: number, hi: number, v: number) => {
 
 const UP = new THREE.Vector3(0, 1, 0)
 const RIGHT = new THREE.Vector3()
+const HANG: Hang = { drop: 0, ahead: 0 }
 
 /** The dog as it is seen: one model, the clip that fits its mood, and its legs, head and tail moved on top */
 export class DogBody {
@@ -48,8 +49,11 @@ export class DogBody {
   /** Every joint that is turned on top of its clip, and where the clip alone last left it */
   private readonly turned: THREE.Object3D[]
   private readonly posed: THREE.Quaternion[]
+  /** Where the clip alone last left the top joint of each leg: they are let down by hand so the paws keep the ground */
+  private readonly seats: THREE.Vector3[]
   /** Top joint to paw of each leg, metres: how far a swing of the leg carries the paw */
   private readonly long: Legs<number>
+  private readonly paws: Legs<THREE.Object3D | undefined>
   /** The shortest and the longest of them */
   private readonly short: number
   private readonly tall: number
@@ -70,8 +74,9 @@ export class DogBody {
     const find = (start: string) => boneNamed(this.root, start)
     this.legs = LEG_BONES.map((names) => names.map(find)) as Legs<(THREE.Object3D | undefined)[]>
     this.root.updateMatrixWorld(true)
+    this.paws = PAW_BONES.map(find) as Legs<THREE.Object3D | undefined>
     this.long = this.legs.map(([top], leg) => {
-      const paw = find(PAW_BONES[leg])
+      const paw = this.paws[leg]
       return top && paw ? top.getWorldPosition(new THREE.Vector3()).distanceTo(paw.getWorldPosition(new THREE.Vector3())) : LEG
     }) as Legs<number>
     this.short = Math.min(...this.long)
@@ -81,6 +86,7 @@ export class DogBody {
     this.spine = find('spine_1_jnt')
     this.turned = [...this.legs.flat(), ...this.neck, ...this.tail, this.spine].filter((b): b is THREE.Object3D => !!b)
     this.posed = this.turned.map((bone) => bone.quaternion.clone())
+    this.seats = this.legs.map(([top]) => top?.position.clone() ?? new THREE.Vector3())
     this.actor.play(CLIP.sit, { fade: 0 })
   }
 
@@ -98,9 +104,11 @@ export class DogBody {
     // The mixer leaves a joint alone when its clip has not moved, so last frame's turns are taken off first: before a
     // clip is started, which remembers where it found the joints its tracks do not all cover
     this.turned.forEach((bone, i) => bone.quaternion.copy(this.posed[i]))
+    this.legs.forEach(([top], i) => top?.position.copy(this.seats[i]))
     this.act(mind)
     this.actor.update(dt)
     this.turned.forEach((bone, i) => this.posed[i].copy(bone.quaternion))
+    this.legs.forEach(([top], i) => top && this.seats[i].copy(top.position))
     const [sin, cos] = [Math.sin(mind.heading), Math.cos(mind.heading)]
     const going = smoothstep(0.05, 0.5, mind.speed)
     this.phase += (mind.speed * dt) / strideAt(mind.speed)
@@ -109,26 +117,28 @@ export class DogBody {
     // The paws are down for as much of the step as the legs can cover the ground in, and swing as far as that takes
     const stride = strideAt(mind.speed)
     const duty = dutyFor(stride, this.short, WIDEST)
-    // A paw on a swinging leg goes round an arc, lowest under the body: the body rides half the arc lower, so the
-    // paw is as little under the snow in the middle of its step as over it at either end
+    // A paw on a swinging leg goes round an arc, lowest under the body: the body rides half the arc lower, and each
+    // leg's top joint is let down or up by the rest (see `stride`), so a planted paw is on the snow all the way
     const sink = going * this.tall * (1 - Math.cos(reachFor(stride, duty, this.tall))) * 0.5
     const bounce = going * 0.012 * Math.abs(Math.sin(this.phase * Math.PI * 2))
     this.root.position.set(mind.x, floor(mind.x, mind.z) + bounce - sink, mind.z)
     this.root.rotation.set(slope, mind.heading, 0)
     this.root.updateMatrixWorld(true)
     RIGHT.set(cos, 0, -sin)
-    if (going > 0) this.stride(mind.speed, going, stride, duty)
+    if (going > 0) this.stride(mind.speed, going, stride, duty, sink, sin, cos)
     this.carry(mind, time, going)
   }
 
   /** Swings the four legs for the pace it is going at */
-  private stride(speed: number, going: number, stride: number, duty: number) {
+  private stride(speed: number, going: number, stride: number, duty: number, sink: number, sin: number, cos: number) {
     const gallop = smoothstep(PACE.trot * 1.5, PACE.run, speed)
     const beats = legBeats(smoothstep(PACE.walk, PACE.trot, speed), gallop)
     this.legs.forEach(([upper, middle, lower], leg) => {
       const { swing, lift } = legAt(this.phase + beats[leg], duty)
       const [fold, counter] = FOLD[leg]
-      turnAbout(upper, RIGHT, -going * swingTo(swing, reachFor(stride, duty, this.long[leg])) - lift * going * 0.22)
+      const turn = going * swingTo(swing, reachFor(stride, duty, this.long[leg]))
+      shiftUp(upper, sink - arcRise(hangOf(upper, this.paws[leg], sin, cos, HANG), turn))
+      turnAbout(upper, RIGHT, -turn - lift * going * 0.22)
       turnAbout(middle, RIGHT, lift * going * fold)
       turnAbout(lower, RIGHT, lift * going * counter)
     })

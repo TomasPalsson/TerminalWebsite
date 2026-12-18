@@ -3,6 +3,7 @@ import { box, lathe, type Part } from '../../room/geometry'
 import { seededRandom } from '../../random'
 import type { Deck, Solid } from '../colliders'
 import { SNOW, stone, type V3 } from './starHillGeo'
+import { rock } from './stoneSurface'
 
 export const DECK_R = 2.6
 export const DECK_H = 0.1
@@ -44,14 +45,17 @@ export function rimParts(cx: number, y: number, cz: number): Part[] {
   return parts
 }
 
-const STONES = ['#7a7d86', '#8c8b8f', '#6a6e78', '#9a968f', '#777a82', '#8b8378']
+const STONES = ['#5f646e', '#6c6e75', '#53575f', '#74726d', '#5c6068', '#6b665e']
 /** Bearings of the wall's two ends, as angles in the x-z plane: it runs round the north side */
 const WALL_FROM = -2.65
 const WALL_TO = -0.5
 const COURSES = 3
 
-/** A dry stone wall in a low arc against the wind, snow heaped on its top and drifted up its back */
-export function wallParts(cx: number, y: number, cz: number): { parts: Part[]; solids: Solid[]; stones: V3[] } {
+/**
+ * A dry stone wall in a low arc against the wind, built of scanned rocks (`shapes`: woodStones' `unitShapes` of
+ * rocks.glb), each a little bigger than its place so that none shows daylight; snow heaped on its top.
+ */
+export function wallParts(shapes: THREE.BufferGeometry[], cx: number, y: number, cz: number): { parts: Part[]; solids: Solid[]; stones: V3[] } {
   const random = seededRandom(99)
   const [parts, solids, stones]: [Part[], Solid[], V3[]] = [[], [], []]
   let i = 0
@@ -64,9 +68,9 @@ export function wallParts(cx: number, y: number, cz: number): { parts: Part[]; s
       const mid = a + length / r / 2
       i++
       const p: V3 = [cx + Math.cos(mid) * r, y + 0.03 + course * 0.185 + height / 2, cz + Math.sin(mid) * r]
-      parts.push({ shape: stone(length, height, 0.3 + random() * 0.08, i), color: STONES[Math.floor(random() * STONES.length)], at: p, turn: [(random() - 0.5) * 0.18, -mid + Math.PI / 2 + (random() - 0.5) * 0.3, (random() - 0.5) * 0.14] })
+      parts.push({ shape: rock(shapes, i, [length * 0.58, height * 0.5 + 0.07, (0.3 + random() * 0.08) * 0.62]), color: STONES[Math.floor(random() * STONES.length)], at: p, turn: [(random() - 0.5) * 0.18, -mid + Math.PI / 2 + (random() - 0.5) * 0.3, (random() - 0.5) * 0.14] })
       if (course === COURSES - 1) {
-        parts.push({ shape: stone(length * 0.95, 0.09 + random() * 0.04, 0.33, i + 3), color: SNOW, at: [p[0], p[1] + height / 2 + 0.02, p[2]], turn: [0, -mid + Math.PI / 2, (random() - 0.5) * 0.1] })
+        parts.push({ shape: stone(length * 0.95, 0.07 + random() * 0.04, 0.33, i + 3, true), color: SNOW, at: [p[0], p[1] + height / 2 + 0.02, p[2]], turn: [0, -mid + Math.PI / 2, (random() - 0.5) * 0.1] })
         stones.push(p)
       }
       if (course === 0) solids.push({ x: p[0], z: p[2], r: 0.3 })

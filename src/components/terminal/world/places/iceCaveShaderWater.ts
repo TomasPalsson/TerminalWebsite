@@ -38,12 +38,12 @@ export const ICE_FRAG = /* glsl */ `
       c = thread(v);
     } else {
       float th = clamp(vThick + .15 + .3 * (fbm(vP * 1.7 + vSeed) - .5), 0., 1.);
-      vec3 pale = vec3(.3, .52, .72), deep = vec3(.005, .06, .24);
+      vec3 pale = vec3(.22, .46, .7), deep = vec3(.004, .05, .22);
       c = mix(pale, deep, smoothstep(.05, .8, th));
       vec3 pv = vP - v * (.12 + .32 * th);
       float c1 = 1. - abs(2. * vnoise(pv * vec3(2.4, .9, 2.4) + 3.) - 1.);
       float c2 = 1. - abs(2. * vnoise(pv * vec3(6., 2.4, 6.) + 9.) - 1.);
-      float crack = smoothstep(.92, 1., c1) * .8 + smoothstep(.95, 1., c2) * .5;
+      float crack = smoothstep(.94, 1., c1) * .35 + smoothstep(.96, 1., c2) * .2;
       c = mix(c, vec3(.7, .9, 1.), crack * (.25 + .5 * th));
       float breathe = .5 + .5 * sin(uTime * .35 + vP.y * .5 + vSeed * 6.);
             float sky = .5 + .5 * n.y;

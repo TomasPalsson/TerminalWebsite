@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { seededRandom } from '../../random'
 import type { Ground, Spot } from './reindeerGround'
-import { Herd, KEEP_FAR, KEEP_NEAR, NOTICE, SETTLE, SPREAD, TROT, WALK, paceFor, steer } from './reindeerHerd'
+import { Deer, Herd, KEEP_FAR, KEEP_NEAR, NOTICE, SETTLE, SPREAD, TROT, WALK, paceFor, raise, steer } from './reindeerHerd'
 
 const FLAT: Ground = { height: () => 0, open: () => true }
 const HOME: Spot = { x: 0, z: 0 }
@@ -147,5 +147,32 @@ describe('a herd of reindeer', () => {
       herd.step(1 / 30, walker)
       for (const deer of herd.deer) expect(SHORE.open(deer.x, deer.z)).toBe(true)
     }
+  })
+})
+
+describe('a reindeer\u2019s head coming up', () => {
+  const lift = (dt: number, seconds: number) => {
+    const deer = new Deer(0, 0, 0, 0, seededRandom(3))
+    deer.head = 0
+    const seen: number[] = []
+    for (let t = 0; t < seconds - 1e-9; t += dt) {
+      raise(deer, 1, dt)
+      seen.push(deer.head)
+    }
+    return seen
+  }
+
+  it('is set moving gently and takes about 0.8 s, never snapping up or swinging past', () => {
+    const seen = lift(1 / 60, 2)
+    // A tenth of a second in it has hardly begun; a third of a second in it is not yet half way
+    expect(seen[5]).toBeLessThan(0.1)
+    expect(seen[19]).toBeLessThan(0.5)
+    expect(seen[47]).toBeGreaterThan(0.88)
+    expect(Math.max(...seen)).toBeLessThanOrEqual(1)
+    for (let i = 1; i < seen.length; i++) expect(seen[i]).toBeGreaterThanOrEqual(seen[i - 1])
+  })
+
+  it('ends in the same place whether the frames are short or long', () => {
+    expect(lift(0.1, 0.8).at(-1)).toBeCloseTo(lift(1 / 60, 0.8).at(-1) ?? 0, 2)
   })
 })

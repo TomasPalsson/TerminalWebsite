@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
-import { boneNamed, dutyFor, legAt, legBeats, reachFor, swingTo, turnAbout } from './quadruped'
+import { arcRise, boneNamed, dutyFor, hangOf, legAt, legBeats, reachFor, shiftUp, swingTo, turnAbout } from './quadruped'
 
 describe('a leg through its step', () => {
   it('pushes back on the ground and comes forward through the air', () => {
@@ -76,6 +76,47 @@ describe('feet that keep their ground', () => {
     expect(at[0] - at[1]).toBeCloseTo(at[1] - at[2], 9)
     expect(legAt(0.39, duty).lift).toBe(0)
     expect(legAt(0.7, duty).lift).toBeCloseTo(1, 6)
+  })
+})
+
+describe('a leg let down by what its swing lifts the paw', () => {
+  it('moves a joint straight up in the world however its parents lie', () => {
+    const [root, parent, bone] = [new THREE.Group(), new THREE.Group(), new THREE.Group()]
+    root.rotation.set(0.4, 1.1, -0.3)
+    root.scale.setScalar(0.5)
+    parent.rotation.set(-1, 0.2, 0.7)
+    parent.position.set(1, 2, 3)
+    bone.position.set(0.2, -0.1, 0.4)
+    root.add(parent)
+    parent.add(bone)
+    root.updateMatrixWorld(true)
+    const before = bone.getWorldPosition(new THREE.Vector3())
+    shiftUp(bone, -0.03)
+    const after = bone.getWorldPosition(new THREE.Vector3())
+    expect(after.x).toBeCloseTo(before.x, 6)
+    expect(after.z).toBeCloseTo(before.z, 6)
+    expect(after.y).toBeCloseTo(before.y - 0.03, 6)
+  })
+
+  it('keeps the paw of a swung leg level when the top is let down by the rise of its arc, wherever the paw hangs', () => {
+    for (const ahead of [0, 0.08, -0.05]) {
+      const [top, paw] = [new THREE.Group(), new THREE.Group()]
+      paw.position.set(0, -0.3, ahead)
+      top.add(paw)
+      new THREE.Group().add(top)
+      top.parent?.updateMatrixWorld(true)
+      const hang = hangOf(top, paw, 0, 1, { drop: 0, ahead: 0 })
+      expect(hang.drop).toBeCloseTo(0.3, 9)
+      expect(hang.ahead).toBeCloseTo(ahead, 9)
+      for (const turn of [-0.45, -0.2, 0, 0.3, 0.48]) {
+        top.position.set(0, 0, 0)
+        // Swung back by `turn` about the axis across the body, as the bodies do it
+        top.rotation.x = -turn
+        top.parent?.updateMatrixWorld(true)
+        shiftUp(top, -arcRise(hang, turn))
+        expect(paw.getWorldPosition(new THREE.Vector3()).y).toBeCloseTo(-0.3, 6)
+      }
+    }
   })
 })
 

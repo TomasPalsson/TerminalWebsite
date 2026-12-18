@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
-import { grainTexture, mergeParts } from '../../room/geometry'
+import { mergeFine } from './fineLook'
 import { CENTRE, TOP } from './starHillLayout'
 import { PIVOT_H, scopeParts } from './starHillScope'
 import type { SkyLayout } from './starHillSky'
@@ -16,19 +16,12 @@ const HIGHEST = 1.3
 /** Turns `current` towards `want` the short way round */
 const turnTo = (current: number, want: number, delta: number) => current + THREE.MathUtils.damp(0, ((((want - current) % (Math.PI * 2)) + Math.PI * 3) % (Math.PI * 2)) - Math.PI, 1.6, delta)
 
-/** The brass refractor on its ball: swings to whatever constellation is being looked at while they show */
-export function ScopeMesh({ layout }: { layout: SkyLayout }) {
+/** The refractor on its ball: swings to whatever constellation is being looked at while they show. `look` is fineLook's, in the tube's own space. */
+export function ScopeMesh({ layout, look }: { layout: SkyLayout; look: THREE.Material }) {
   const group = useRef<THREE.Group>(null)
   const aim = useRef({ az: REST.az, alt: REST.alt })
-  const geometry = useMemo(() => mergeParts(scopeParts()), [])
-  const bump = useMemo(() => grainTexture(), [])
-  useEffect(
-    () => () => {
-      geometry.dispose()
-      bump.dispose()
-    },
-    [geometry, bump]
-  )
+  const geometry = useMemo(() => mergeFine(scopeParts()), [])
+  useEffect(() => () => geometry.dispose(), [geometry])
   useFrame((_, delta) => {
     const g = group.current
     if (!g) return
@@ -43,9 +36,7 @@ export function ScopeMesh({ layout }: { layout: SkyLayout }) {
   })
   return (
     <group ref={group} position={[CENTRE.x, TOP + PIVOT_H, CENTRE.z]}>
-      <mesh geometry={geometry}>
-        <meshStandardMaterial vertexColors roughness={0.38} metalness={0.55} emissive="#4a3412" emissiveIntensity={0.5} bumpMap={bump} bumpScale={0.05} />
-      </mesh>
+      <mesh geometry={geometry} material={look} />
     </group>
   )
 }

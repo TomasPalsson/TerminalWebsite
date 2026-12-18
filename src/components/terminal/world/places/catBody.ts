@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { Actor } from '../creatures/actor'
 import { snowLit } from '../creatures/models'
-import { boneNamed, dutyFor, legAt, legBeats, reachFor, swingTo, turnAbout, type Legs } from '../creatures/quadruped'
+import { arcRise, boneNamed, dutyFor, hangOf, legAt, legBeats, reachFor, shiftUp, swingTo, turnAbout, type Hang, type Legs } from '../creatures/quadruped'
 import type { CatState } from './catMind'
 
 type Model = { scene: THREE.Object3D; animations: THREE.AnimationClip[] }
@@ -29,6 +29,8 @@ const [WIDEST, LEG] = [0.48, 0.2]
  * the back rises towards the shoulders, the fore legs stay upright, the hind legs fold under, the head stays level.
  */
 export const SIT = { pelvis: -0.72, back: 0.05, thigh: -1.03, shin: 1.85, hock: -0.95, neck: 0.15, head: 0.3, tail: 0.82, wrap: 0.55 }
+/** Gathered to leap, it is this much of the way to sat down */
+const GATHERS = 0.55
 /** The paw joints sit this far above the soles, and the hip joint this far above the fur under the rump, metres */
 const [SOLE, RUMP] = [0.012, 0.085]
 
@@ -39,6 +41,7 @@ const smoothstep = (lo: number, hi: number, v: number) => {
 
 const UP = new THREE.Vector3(0, 1, 0)
 const [RIGHT, AT] = [new THREE.Vector3(), new THREE.Vector3()]
+const HANG: Hang = { drop: 0, ahead: 0 }
 
 /** The cat as it is seen: one model standing in its clip, and everything else laid over that bone by bone */
 export class CatBody {
@@ -52,6 +55,8 @@ export class CatBody {
   private readonly coats: THREE.Material[] = []
   /** Every bone that is turned here, with how the clip last held it */
   private readonly rest: [THREE.Object3D, THREE.Quaternion][] = []
+  /** Where the clip has the top joint of each leg: they are let down by hand so that a planted paw keeps the ground */
+  private readonly seats: THREE.Vector3[]
   /** Top joint to paw of each leg, metres: how far a swing of the leg carries the paw */
   private readonly long: Legs<number>
   /** The shortest of them */
@@ -83,6 +88,7 @@ export class CatBody {
     this.neck = ['Wolf_Neck_01SHJnt', 'Wolf_Neck_02SHJnt', 'Wolf_Neck_TopSHJnt'].map(find)
     this.tail = ['Wolf_Tail_01_02SHJnt', 'Wolf_Tail_01_03SHJnt', 'Wolf_Tail_01_04SHJnt', 'Wolf_Tail_01_05SHJnt'].map(find)
     for (const bone of [this.pelvis, ...this.spine, ...this.neck, ...this.tail, ...this.legs.flat()]) if (bone) this.rest.push([bone, bone.quaternion.clone()])
+    this.seats = this.legs.map(([top]) => top?.position.clone() ?? new THREE.Vector3())
     this.actor.play(STAND, { fade: 0 })
   }
 
@@ -97,12 +103,14 @@ export class CatBody {
     this.root.rotation.set(-cat.pitch, cat.heading, 0)
     this.root.updateMatrixWorld(true)
     RIGHT.set(cos, 0, -sin)
-    if (going > 0) this.stride(going)
+    if (going > 0) this.stride(going, sin, cos)
     if (cat.air > 0) this.stretch(cat.air)
-    if (cat.sit > 0) this.settle(smoothstep(0, 1, cat.sit))
+    // Gathered for a leap it is half sat down: haunches under it, fore legs straight
+    const sat = Math.max(cat.sit, GATHERS * cat.crouch)
+    if (sat > 0) this.settle(smoothstep(0, 1, sat))
     if (cat.arch > 0) this.pushUp(cat.arch, cat.sit, time)
     this.carry(cat, time)
-    this.stand(ground, cat, sin, cos)
+    this.stand(ground, sat, cat.air, sin, cos)
   }
 
   /**
@@ -112,8 +120,10 @@ export class CatBody {
    */
   private play(dt: number) {
     for (const [bone, held] of this.rest) bone.quaternion.copy(held)
+    this.legs.forEach(([top], i) => top?.position.copy(this.seats[i]))
     this.actor.update(dt)
     for (const [bone, held] of this.rest) if (!bone.quaternion.equals(held)) held.copy(bone.quaternion)
+    this.legs.forEach(([top], i) => top && this.seats[i].copy(top.position))
   }
 
   /**
@@ -121,13 +131,16 @@ export class CatBody {
    * ground in, and each leg swings as far as carries its paw back by the ground the cat covers meanwhile: the legs
    * go round by the distance walked, so a paw that is down stays where it was put.
    */
-  private stride(going: number) {
+  private stride(going: number, sin: number, cos: number) {
     const beats = legBeats(0)
     const duty = dutyFor(STRIDE, this.short, WIDEST)
-    this.legs.forEach(([upper, middle, lower], leg) => {
+    this.legs.forEach(([upper, middle, lower, paw], leg) => {
       const { swing, lift } = legAt(this.phase + beats[leg], duty)
       const [fold, counter] = FOLD[leg]
-      turnAbout(upper, RIGHT, -going * swingTo(swing, reachFor(STRIDE, duty, this.long[leg])) - lift * going * 0.2)
+      const turn = going * swingTo(swing, reachFor(STRIDE, duty, this.long[leg]))
+      // A swung leg carries its paw round an arc: its top is let down by the rise of it, so the paw stays on the ground
+      shiftUp(upper, -arcRise(hangOf(upper, paw, sin, cos, HANG), turn))
+      turnAbout(upper, RIGHT, -turn - lift * going * 0.2)
       turnAbout(middle, RIGHT, lift * going * fold)
       turnAbout(lower, RIGHT, lift * going * counter)
     })
@@ -203,11 +216,11 @@ export class CatBody {
   }
 
   /** Sets the whole cat down: tipped until fore and hind are level with each other, then lowered until they touch the ground */
-  private stand(ground: number, cat: CatState, sin: number, cos: number) {
-    const first = this.lows(cat.sit, sin, cos)
+  private stand(ground: number, sat: number, air: number, sin: number, cos: number) {
+    const first = this.lows(sat, sin, cos)
     if (first.fore === Infinity || first.hind === Infinity) return
-    if (cat.air === 0 && first.apart > 0.05) this.root.rotation.x += Math.atan2(first.fore - first.hind, first.apart)
-    const { fore, hind } = this.lows(cat.sit, sin, cos)
+    if (air === 0 && first.apart > 0.05) this.root.rotation.x += Math.atan2(first.fore - first.hind, first.apart)
+    const { fore, hind } = this.lows(sat, sin, cos)
     this.root.position.y += ground - Math.min(fore, hind)
     this.root.updateMatrixWorld(true)
   }

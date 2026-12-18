@@ -91,6 +91,36 @@ describe('the cat', () => {
     expect(perched).toBeGreaterThan(0)
   })
 
+  it('gathers itself, leaps up over the end of the bale as a thrown thing flies, and lands gathered', () => {
+    const [perch, foot] = [SPOTS[0], SPOTS[0].foot ?? SPOTS[0]]
+    const cat = new CatMind([perch, { ...foot, heading: 0 }], () => 0, 1)
+    const [up, reach] = [perch.up ?? 0, Math.hypot(perch.x - foot.x, perch.z - foot.z)]
+    let [gathered, top, landed, was, fell] = [0, 0, -1, 0, 0]
+    for (let t = 0; t < 40 && !(cat.mood === 'sit' && cat.spot === 0); t += 1 / 60) {
+      const before = cat.lift
+      cat.update(1 / 60, FAR, yardStep)
+      if (cat.mood !== 'leap') continue
+      // On the ground until it is right down on its haunches
+      if (cat.lift === 0) gathered = Math.max(gathered, cat.crouch)
+      else if (before === 0) expect(gathered).toBe(1)
+      // The bale is a metre long and the cat sits on the middle of it: by its end the paws are higher than its top
+      const along = Math.hypot(cat.x - foot.x, cat.z - foot.z)
+      if (along > reach - 0.5) expect(cat.lift).toBeGreaterThan(up)
+      // Nothing carries it: it only ever slows on the way up and quickens on the way down
+      const rose = cat.lift - before
+      if (before > 0 && was !== 0) fell = Math.max(fell, rose - was)
+      was = before > 0 ? rose : 0
+      top = Math.max(top, cat.lift)
+      landed = cat.crouch
+    }
+    expect(fell).toBeLessThan(1e-9)
+    expect(top).toBeCloseTo(up + LEAP.over, 2)
+    expect(landed).toBeCloseTo(LEAP.lands, 1)
+    expect(cat.lift).toBe(up)
+    for (let t = 0; t < 1; t += 1 / 60) cat.update(1 / 60, FAR, yardStep)
+    expect(cat.crouch).toBe(0)
+  })
+
   it('sits down where it is when something bars the way', () => {
     const cat = new CatMind(SPOTS, seededRandom(3), 1)
     const start = { x: cat.x, z: cat.z }

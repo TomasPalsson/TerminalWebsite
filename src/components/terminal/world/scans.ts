@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { useTexture } from '@react-three/drei'
 import * as THREE from 'three'
+import { versioned } from '../../../utils/assetVersions'
 import { keep } from './strike'
 
 /**
@@ -12,7 +13,8 @@ export type Scans = Record<Scan, THREE.Texture>
 
 /** Hay and turf are the farm's, which lays its scans on by itself (places/farmMaterial.ts) */
 const NAMES: Scan[] = ['snow', 'rock', 'wood', 'bark', 'hay', 'turf']
-const URLS = NAMES.map((name) => `/textures/scan-${name}.webp`)
+/** One list, used by the download and by whoever asks for the pictures: the cache is kept by it */
+const URLS = NAMES.map((name) => versioned(`/textures/scan-${name}.webp`))
 
 function prepare(loaded: THREE.Texture | THREE.Texture[]) {
   ;[loaded].flat().forEach((texture) => {

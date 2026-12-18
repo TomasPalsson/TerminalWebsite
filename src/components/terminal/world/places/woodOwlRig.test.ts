@@ -11,10 +11,17 @@ const PERCHES = [
 
 function owl() {
   const flying = { root: new THREE.Group(), progress: 0, play: () => flying, pace: () => flying, update: () => undefined }
-  const bodies: OwlBodies = { still: new THREE.Group(), head: { uYaw: { value: 0 }, uNod: { value: 0 } }, flying: flying as unknown as Actor, beat: 'fly' }
+  const shown: [number, number, number][] = []
+  const still = new THREE.Group()
+  const blend = (sitting: number, onTheWing: number, fold: number) => {
+    still.visible = sitting > 0
+    flying.root.visible = onTheWing > 0
+    shown.push([sitting, onTheWing, fold])
+  }
+  const bodies: OwlBodies = { still, head: { uYaw: { value: 0 }, uNod: { value: 0 } }, flying: flying as unknown as Actor, beat: 'fly', blend }
   const seen = { landed: -1 }
   const rig = new OwlRig(PERCHES, 0, { aloft: () => undefined, landed: (perch) => (seen.landed = perch) }, bodies)
-  return { rig, bodies, seen }
+  return { rig, bodies, seen, shown }
 }
 
 describe('the owl between two trees', () => {
@@ -48,5 +55,28 @@ describe('the owl between two trees', () => {
     expect(seen.landed).toBe(1)
     expect(most).toBeLessThan(0.35)
     expect(far).toBeLessThan(0.4)
+  })
+
+  it('changes from the one bird into the other over several frames, never between two, and tips up to sit as it folds its wings', () => {
+    const { rig, bodies, seen, shown } = owl()
+    const eye = new THREE.Vector3(40, 0, 40)
+    rig.greet()
+    let [pitch, seenBefore, jolt] = [0, false, 0]
+    for (let i = 0; i < 400 && seen.landed < 0; i++) {
+      rig.frame(eye, 1 / 60, i / 60)
+      if (seenBefore && bodies.flying.root.visible) jolt = Math.max(jolt, Math.abs(bodies.flying.root.rotation.x - pitch))
+      ;[pitch, seenBefore] = [bodies.flying.root.rotation.x, bodies.flying.root.visible]
+    }
+    expect(seen.landed).toBe(1)
+    // Frames on which something of both birds is there: a fifth of a second and more at either end
+    const both = shown.filter(([sitting, onTheWing]) => sitting > 0 && onTheWing > 0)
+    expect(both.length).toBeGreaterThan(24)
+    for (let i = 1; i < shown.length; i++) {
+      expect(Math.abs(shown[i][0] - shown[i - 1][0])).toBeLessThan(0.2)
+      expect(Math.abs(shown[i][1] - shown[i - 1][1])).toBeLessThan(0.2)
+      expect(Math.abs(shown[i][2] - shown[i - 1][2])).toBeLessThan(0.2)
+    }
+    expect(shown.at(-1)).toEqual([1, 0, 1])
+    expect(jolt).toBeLessThan(0.12)
   })
 })
