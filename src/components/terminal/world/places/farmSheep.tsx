@@ -3,17 +3,16 @@
 import React, { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import type * as THREE from 'three'
-import { useSceneStore } from '../../sceneStore'
-import type { Quality } from '../../quality'
 import { Touchable } from '../../touch/Touchable'
 import type { Touch } from '../../touch/touches'
+import { useCreature } from '../creatures/models'
+import { worldUniforms } from '../worldUniforms'
 import { FarmBreath } from './farmBreath'
 import { FX, FZ, ground } from './farmLayout'
 import { SheepRig } from './farmSheepRig'
 import { baa } from './farmSound'
 import type { Flock } from './farmWander'
 
-const SHELLS: Record<Quality, number> = { high: 5, medium: 4, low: 3, minimal: 3 }
 const NAMES = ['Embla', 'Snælda', 'Lambið', 'Askja', 'Gráni', 'Mósa', 'Brandur', 'Svarta']
 /** Each one's own voice: the lamb squeaks, the old black ewe is deep */
 const PITCH = [1.0, 1.12, 1.6, 0.9, 1.05, 0.85, 0.78, 0.7]
@@ -52,21 +51,21 @@ function SheepTouch({ flock, i }: { flock: Flock; i: number }) {
 
 /** Eight Icelandic sheep in the fold: they wander, look at you, chew, and answer a pat */
 export function FarmSheep({ flock }: { flock: Flock }) {
-  const quality = useSceneStore((s) => s.quality)
-  const rig = useMemo(() => new SheepRig(SHELLS[quality]), [quality])
+  const model = useCreature('sheep')
+  const rig = useMemo(() => new SheepRig(model.scene), [model])
   useEffect(() => () => rig.dispose(), [rig])
   useFrame(({ camera }, dt) => {
     const away = Math.hypot(camera.position.x - FX, camera.position.z - FZ)
-    if (away > ASLEEP) return
+    // Asleep, but not before every sheep has once been stood in the fold
+    if (away > ASLEEP && rig.posed) return
     VISITOR.x = camera.position.x - FX
     VISITOR.z = camera.position.z - FZ
     flock.update(Math.min(dt, 0.1), away < NEAR_FOLD ? VISITOR : null)
-    rig.update(flock, camera.position)
+    rig.update(flock, worldUniforms.uTime.value, Math.min(dt, 0.1))
   })
   return (
     <>
-      <primitive object={rig.core} />
-      <primitive object={rig.fur} />
+      <primitive object={rig.group} />
       <FarmBreath rig={rig} flock={flock} />
       {flock.sheep.map((_, i) => (
         <SheepTouch key={i} flock={flock} i={i} />

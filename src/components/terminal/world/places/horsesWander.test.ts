@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { seededRandom } from '../../random'
 import { GREET_STOP, HOME_RADIUS, Herd, NOTICE, TOLT_RADIUS, Wanderer, neckFor } from './horsesWander'
-import { neckPose } from './horsesPose'
-import { MUZZLE } from './horsesShape'
 
 const HOME = { x: 15, z: 34 }
 const herd = (seed = 3) => new Herd([[13, 33, 0.4], [17, 35, 2], [15, 30.5, 4]], seededRandom(seed), HOME)
@@ -106,11 +104,10 @@ describe('wandering', () => {
 })
 
 describe('the neck', () => {
-  it('lets the muzzle reach the snow when grazing and rise when looking', () => {
-    const graze = neckPose(MUZZLE, 1, true, neckFor(0, 0))
-    const up = neckPose(MUZZLE, 1, true, neckFor(1, 0))
-    expect(graze[1]).toBeLessThan(0.25)
-    expect(graze[2]).toBeGreaterThan(0.8)
-    expect(up[1]).toBeGreaterThan(1.4)
+  it('bends down to graze, is left alone at ease and lifts to look', () => {
+    expect(neckFor(0, 0).bend).toBeGreaterThan(1.2)
+    expect(neckFor(0.55, 0).bend).toBeCloseTo(0, 5)
+    expect(neckFor(1, 0).bend).toBeLessThan(-0.2)
+    expect(neckFor(1, 0.6).yaw).toBe(0.6)
   })
 })

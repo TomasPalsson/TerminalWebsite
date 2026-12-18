@@ -58,6 +58,21 @@ function keepOnly(doc, keep) {
 }
 
 /**
+ * The box round a skeleton's joints. Some skinned meshes keep their vertices in a space of their own that only the
+ * bones make sense of; their own bounds say nothing, and the joints (feet, ear tips, nose, tail) say nearly everything.
+ */
+function boneBounds(doc) {
+  const b = { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] }
+  for (const joint of doc.getRoot().listSkins().flatMap((skin) => skin.listJoints())) {
+    joint.getWorldTranslation().forEach((v, k) => {
+      b.min[k] = Math.min(b.min[k], v)
+      b.max[k] = Math.max(b.max[k], v)
+    })
+  }
+  return b
+}
+
+/**
  * Puts the animal on the origin in metres. Still animals have the change written into their vertices; a skinned one
  * keeps its skeleton as it was made and is wrapped in a node that carries the change.
  */
@@ -69,7 +84,7 @@ function fit(doc, recipe) {
   for (const child of scene.listChildren()) wrap.addChild(child)
   scene.addChild(wrap)
   const size = (b) => [b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]]
-  const first = getBounds(scene)
+  const first = recipe.measure === 'bones' ? boneBounds(doc) : getBounds(scene)
   const [, tall, long] = size(first)
   const s = recipe.length ? recipe.length / long : recipe.height / tall
   const mid = [(first.min[0] + first.max[0]) / 2, recipe.swims ? (first.min[1] + first.max[1]) / 2 : first.min[1], (first.min[2] + first.max[2]) / 2]
@@ -88,8 +103,14 @@ async function bake(name, recipe) {
   const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder, 'meshopt.encoder': MeshoptEncoder })
   const doc = await io.read(await download(name, recipe.uid))
   if (recipe.keep) keepOnly(doc, recipe.keep)
+  if (recipe.prepare) await recipe.prepare(doc)
   if (recipe.clips) {
     for (const clip of doc.getRoot().listAnimations()) if (!recipe.clips.test(clip.getName())) clip.dispose()
+  }
+  if (recipe.still) {
+    // A model animated by a hundred copies of itself: only the first is wanted
+    for (const clip of doc.getRoot().listAnimations()) clip.dispose()
+    for (const mesh of doc.getRoot().listMeshes()) for (const primitive of mesh.listPrimitives()) for (const target of primitive.listTargets()) primitive.removeTarget(target)
   }
   await doc.transform(dedup(), prune())
   fit(doc, recipe)
@@ -97,15 +118,20 @@ async function bake(name, recipe) {
   if (!skinned) await doc.transform(flatten(), join({ keepNamed: false }))
   await doc.transform(weld())
   if (recipe.keepShare && recipe.keepShare < 1) await doc.transform(simplify({ simplifier: MeshoptSimplifier, ratio: recipe.keepShare, error: recipe.error ?? 0.002 }))
-  if (skinned) await doc.transform(resample())
+  if (skinned) await doc.transform(resample({ tolerance: recipe.tolerance ?? 1e-4 }))
   for (const material of doc.getRoot().listMaterials()) {
     for (const drop of recipe.dropMaps ?? ['occlusion', 'metallicRoughness']) {
       if (drop === 'occlusion') material.setOcclusionTexture(null)
-      if (drop === 'metallicRoughness') material.setMetallicRoughnessTexture(null)
+      if (drop === 'metallicRoughness' && material.getMetallicRoughnessTexture()) {
+        // Without its map a material falls back on its factors, which with a map are usually 1 and 1: all metal
+        material.setMetallicRoughnessTexture(null).setMetallicFactor(0).setRoughnessFactor(recipe.roughness ?? 0.85)
+      }
       if (drop === 'normal') material.setNormalTexture(null)
       if (drop === 'emissive') material.setEmissiveTexture(null)
     }
   }
+  // A normal map can be smaller than the colours it sits under
+  if (recipe.normalTexture) await doc.transform(textureCompress({ encoder: sharp, targetFormat: 'webp', slots: /normal/i, resize: [recipe.normalTexture, recipe.normalTexture], quality: recipe.quality ?? 82 }))
   await doc.transform(
     prune(),
     textureCompress({ encoder: sharp, targetFormat: 'webp', resize: [recipe.texture ?? 1024, recipe.texture ?? 1024], quality: recipe.quality ?? 82 }),

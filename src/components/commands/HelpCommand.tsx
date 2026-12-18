@@ -7,7 +7,7 @@ import { extractText } from '../../utils/textExtraction'
 // Group commands by category
 const commandCategories: Record<string, string[]> = {
   'System': ['clear', 'exit', 'echo', 'color', 'scene', 'play', 'alias', 'export', 'unset'],
-  'Info': ['help', 'ip', 'weather'],
+  'Info': ['help', 'ip', 'weather', 'credits'],
   'Portfolio': ['projects', 'school', 'cv', 'certs'],
   'Tools': ['calc', 'curl', 'shorten'],
   'Filesystem': ['pwd', 'cd', 'ls', 'touch', 'cat', 'mkdir', 'rm', 'cp', 'mv', 'find', 'grep', 'clearfs'],

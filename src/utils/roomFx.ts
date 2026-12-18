@@ -1,4 +1,5 @@
 import { liveContext, tone } from './audio'
+import { playRecording } from './recordings'
 
 /** Short sounds for the things in the room, each built from a few notes and puffs of noise */
 
@@ -44,6 +45,9 @@ const ring = (ctx: AudioContext, base: number, seconds: number, level: number, a
   [1, 2.76, 5.4].forEach((k, i) => note(ctx, { from: base * k, at, seconds: seconds / (i + 1), level: level / (i * 2 + 1) }))
 
 const times = (n: number, each: (i: number) => void) => Array.from({ length: n }, (_, i) => each(i))
+
+/** How loud a recorded step is played, to sit where the made one did */
+const STEP_GAIN = 0.04
 
 const SOUNDS = {
   thud: (ctx: AudioContext) => {
@@ -97,6 +101,8 @@ const SOUNDS = {
   fans: (ctx: AudioContext) => puff(ctx, { seconds: 2.2, level: 0.12, freq: 300, to: 1100, q: 1.4 }),
   curtain: (ctx: AudioContext) => times(12, (i) => puff(ctx, { at: i * 0.06, seconds: 0.09, level: 0.08, freq: 1500 + i * 120, q: 1.2 })),
   crunchSnow: (ctx: AudioContext) => {
+    // A real foot in real snow once it has been fetched; until then, noise
+    if (playRecording('step', { gain: STEP_GAIN, spread: 0.08 })) return
     puff(ctx, { seconds: 0.11, level: 0.075, freq: 900 + Math.random() * 300, to: 420, q: 0.8 })
     times(5, (i) => puff(ctx, { at: 0.015 + i * 0.017, seconds: 0.02, level: 0.05 + Math.random() * 0.04, freq: 2600 + Math.random() * 2600, q: 1.6 }))
   },

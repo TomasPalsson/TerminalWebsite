@@ -24,7 +24,7 @@ const context = {
 
 vi.mock('../../../../utils/audio', () => ({ liveContext: () => context }))
 
-import { baa } from './farmSound'
+import { baa, baaRate } from './farmSound'
 
 describe('baa', () => {
   beforeEach(() => {
@@ -44,5 +44,12 @@ describe('baa', () => {
     sceneStore.setState({ sound: false })
     baa(1)
     expect(created.oscillators).toBe(0)
+  })
+
+  it('moves a recorded bleat far less than the made voice, so a lamb stays a sheep', () => {
+    expect(baaRate(1)).toBe(1)
+    expect(baaRate(1.6)).toBeGreaterThan(1.1)
+    expect(baaRate(1.6)).toBeLessThan(1.3)
+    expect(baaRate(0.7)).toBeGreaterThan(0.8)
   })
 })

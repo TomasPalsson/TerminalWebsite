@@ -1,8 +1,9 @@
 import { liveContext } from '../../../../utils/audio'
+import { playRecording } from '../../../../utils/recordings'
 import { sceneStore } from '../../sceneStore'
 import { CRYSTALS } from './iceCaveLayout'
 
-/** The cave's sounds, made from nothing: a glass harmonica through a long reverb, and drops with an echo */
+/** The cave's sounds: a glass harmonica made from nothing through a long reverb, and drops (recorded, when they have arrived) with an echo */
 
 /** Ratio to the note, loudness, seconds it takes to die away: bowls of glass ring nearly pure, with faint inharmonic overtones */
 export const PARTIALS: [number, number, number][] = [
@@ -89,12 +90,13 @@ export function ringChord() {
   glass(b, CRYSTALS[0].freq * 4, 0.45, 0.2, 1.9)
 }
 
-/** A drop landing in the pool far from the walker: a little plink, then its echoes off the walls */
-export function dropSound() {
-  if (!audible()) return
-  const b = output()
-  if (!b) return
-  const { ctx } = b
+/** How loud the recorded drop and the recorded ice are sent into the hall, to sit where the made plink did */
+const [DROP_GAIN, CREAK_GAIN] = [0.35, 0.1]
+/** One drop in this many is answered by the ice itself, settling somewhere in the dark */
+const CREAK_ODDS = 0.07
+
+/** The made drop: a little plink falling in pitch */
+function plink(ctx: AudioContext, into: AudioNode) {
   const t = ctx.currentTime
   const osc = ctx.createOscillator()
   const gain = ctx.createGain()
@@ -104,6 +106,22 @@ export function dropSound() {
   gain.gain.setValueAtTime(0.0001, t)
   gain.gain.exponentialRampToValueAtTime(0.16, t + 0.004)
   gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.16)
+  osc.connect(gain)
+  gain.connect(into)
+  osc.start(t)
+  osc.stop(t + 0.2)
+}
+
+/** A drop landing in the pool far from the walker: a real drop when it has been fetched, a little plink until then, and its echoes off the walls */
+export function dropSound() {
+  if (!audible()) return
+  const b = output()
+  if (!b) return
+  const { ctx } = b
+  const t = ctx.currentTime
+  const voice = ctx.createGain()
+  if (!playRecording('drip', { gain: DROP_GAIN, spread: 0.15, out: voice })) plink(ctx, voice)
+  else if (Math.random() < CREAK_ODDS) playRecording('iceCrack', { gain: CREAK_GAIN, rate: 0.7, spread: 0.2, delay: 0.5 + Math.random(), out: b.input })
   const echo = ctx.createDelay(1)
   const back = ctx.createGain()
   const dark = ctx.createBiquadFilter()
@@ -111,15 +129,12 @@ export function dropSound() {
   back.gain.value = 0.42
   dark.type = 'lowpass'
   dark.frequency.value = 2200
-  osc.connect(gain)
-  gain.connect(b.input)
-  gain.connect(echo)
+  voice.connect(b.input)
+  voice.connect(echo)
   echo.connect(dark)
   dark.connect(back)
   back.connect(echo)
   dark.connect(b.input)
-  osc.start(t)
-  osc.stop(t + 0.2)
   // The echo loop would run for ever: let go of it once it has faded
   back.gain.setValueAtTime(0.42, t + 1.6)
   back.gain.linearRampToValueAtTime(0, t + 2.2)

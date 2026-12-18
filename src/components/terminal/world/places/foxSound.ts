@@ -1,4 +1,5 @@
 import { liveContext } from '../../../../utils/audio'
+import { playRecording } from '../../../../utils/recordings'
 import { sceneStore } from '../../sceneStore'
 
 /** A soft rising trill with a flutter in it, the sound a fox makes when it is happy to be stroked */
@@ -53,10 +54,13 @@ export function whistle() {
   })
 }
 
-/** A short happy yip, once the fox has come when called */
+/** How loud a recorded bark is played, to sit where the made yip did */
+const BARK_GAIN = 0.07
+
+/** A short happy yip, once the fox has come when called: a real fox's bark when it has been fetched */
 export function yip() {
   const ctx = sceneStore.getState().sound ? liveContext() : null
-  if (!ctx) return
+  if (!ctx || playRecording('foxBark', { gain: BARK_GAIN, rate: 1.12 })) return
   const t = ctx.currentTime
   const o = ctx.createOscillator()
   const g = ctx.createGain()

@@ -1,16 +1,19 @@
 import * as THREE from 'three'
 import { sceneStore } from '../../sceneStore'
 import { liveContext, tone } from '../../../../utils/audio'
+import { playRecording } from '../../../../utils/recordings'
 import { playFx } from '../../../../utils/roomFx'
+import type { Actor } from '../creatures/actor'
+import type { Head } from './birdsLook'
 import type { Perch } from './woodLayout'
 import { lerp } from './woodMesh'
 
 type Phase = 'perch' | 'hoot' | 'fly'
-export type OwlPart = 'root' | 'pivot' | 'head' | 'eyes' | 'wingL' | 'wingR'
 type Events = { aloft: (up: boolean) => void; landed: (perch: number) => void }
+/** The owl as it sits (a scan, whose head the shader turns) and as it flies (a model with bones and one wingbeat) */
+export type OwlBodies = { still: THREE.Object3D; head: Head; flying: Actor; beat: string }
 
 const LEAVE_AFTER = 1.45
-const BLINK = 0.2
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 const ease = (u: number) => u * u * (3 - 2 * u)
 const clamp01 = (u: number) => Math.min(1, Math.max(0, u))
@@ -20,6 +23,7 @@ function hoot() {
   if (!sceneStore.getState().sound) return
   const ctx = liveContext()
   if (!ctx) return
+  if (playRecording('owlHoot', { gain: 0.12 })) return
   const now = ctx.currentTime
   ;[[0, 0.3, 400], [0.42, 0.3, 395], [0.85, 0.75, 385]].forEach(([at, duration, from]) => {
     tone(ctx, { type: 'sine', from, to: from * 0.8, at: now + at, duration, peak: 0.13 })
@@ -27,29 +31,33 @@ function hoot() {
   })
 }
 
-/** The owl's behaviour: it watches, blinks, hoots when touched and flies to another perch. Drawn by the component that binds its parts. */
+/** The owl's behaviour: it watches, hoots when touched and flies to another perch */
 export class OwlRig {
+  readonly root = new THREE.Group()
+  private readonly pivot = new THREE.Group()
   private phase: Phase = 'perch'
   private t = 0
   private dur = 2.6
   private to: number
   private readonly from = new THREE.Vector3()
-  private blinkIn = 2
-  private blinking = 0
   private gaze = 0
-  private tilt = 0
-  private readonly parts: Partial<Record<OwlPart, THREE.Object3D | null>> = {}
+  private gazeGoal = 0
+  private gazeIn = 0
 
   constructor(
     private readonly perches: Perch[],
     private at: number,
-    private readonly events: Events
+    private readonly events: Events,
+    private readonly bodies: OwlBodies
   ) {
     this.to = at
-  }
-
-  bind(name: OwlPart, object: THREE.Object3D | null) {
-    this.parts[name] = object
+    const perch = perches[at]
+    this.root.position.set(perch.x, perch.y, perch.z)
+    this.root.rotation.y = perch.face
+    this.pivot.add(bodies.still, bodies.flying.root)
+    this.root.add(this.pivot)
+    bodies.flying.root.visible = false
+    bodies.flying.play(bodies.beat)
   }
 
   /** Touched: says so, then goes */
@@ -66,89 +74,81 @@ export class OwlRig {
       this.t += dt
       this.hooting()
       if (this.t > LEAVE_AFTER) this.takeOff()
-    } else if (this.phase === 'fly' && this.flight(dt)) this.land()
+    } else if (this.phase === 'fly') {
+      this.bodies.flying.update(dt)
+      if (this.flight(dt)) this.land()
+    }
   }
 
+  /** An owl's eyes are fixed in its skull, so it looks with its whole head: round to the visitor, and from thing to thing when alone */
   private watch(camera: THREE.Vector3, dt: number, time: number) {
-    const { root, head, eyes } = this.parts
-    if (!root || !head || !eyes) return
-    const [dx, dz] = [camera.x - root.position.x, camera.z - root.position.z]
-    const near = Math.hypot(dx, dz) < 22
-    const goal = near ? wrap(Math.atan2(dx, dz) - root.rotation.y) : Math.sin(time * 0.35) * 0.9
-    // An owl turns its head a long way, but not all the way round
-    this.gaze = THREE.MathUtils.damp(this.gaze, THREE.MathUtils.clamp(goal, -2.5, 2.5), 3, dt)
-    this.tilt = THREE.MathUtils.damp(this.tilt, near ? Math.sin(time * 0.7) * 0.12 : 0, 2, dt)
-    head.rotation.set(this.phase === 'hoot' ? head.rotation.x : 0, this.gaze, this.tilt)
-    this.blinkIn -= dt
-    if (this.blinkIn < 0) {
-      this.blinking = BLINK
-      this.blinkIn = 1.8 + Math.random() * 4.5
+    const { head } = this.bodies
+    const [dx, dz] = [camera.x - this.root.position.x, camera.z - this.root.position.z]
+    this.gazeIn -= dt
+    if (this.gazeIn < 0) {
+      this.gazeIn = 1.5 + Math.random() * 3.5
+      this.gazeGoal = (Math.random() - 0.5) * 3
     }
-    this.blinking = Math.max(0, this.blinking - dt)
-    eyes.scale.y = this.blinking > 0 ? 1 - 0.93 * Math.sin((1 - this.blinking / BLINK) * Math.PI) : 1
+    const goal = Math.hypot(dx, dz) < 22 ? wrap(Math.atan2(dx, dz) - this.root.rotation.y) : this.gazeGoal
+    // It turns its head a long way, but not all the way round
+    this.gaze = THREE.MathUtils.damp(this.gaze, THREE.MathUtils.clamp(goal, -2.3, 2.3), 4.5, dt)
+    head.uYaw.value = this.gaze
+    if (this.phase !== 'hoot') head.uNod.value = Math.sin(time * 0.7) * 0.04
   }
 
   private hooting() {
-    const { pivot, head } = this.parts
-    if (!pivot || !head) return
     const pulse = [0, 0.42, 0.85].reduce((m, at) => Math.max(m, Math.sin(clamp01((this.t - at) / 0.4) * Math.PI)), 0)
-    pivot.scale.setScalar(1 + 0.07 * pulse)
-    head.rotation.x = 0.28 * pulse
+    this.pivot.scale.setScalar(1 + 0.05 * pulse)
+    this.bodies.head.uNod.value = 0.26 * pulse
   }
 
-  private setWings(open: boolean) {
-    const { wingL, wingR } = this.parts
-    if (wingL) wingL.visible = open
-    if (wingR) wingR.visible = open
+  /** The sitting bird for the flying one, or back */
+  private spread(open: boolean) {
+    this.bodies.still.visible = !open
+    this.bodies.flying.root.visible = open
   }
 
   private takeOff() {
-    const { root, pivot, head } = this.parts
-    if (!root) return
     const others = this.perches.map((_, i) => i).filter((i) => i !== this.at)
     this.to = others[Math.floor(Math.random() * others.length)]
-    this.from.copy(root.position)
+    this.from.copy(this.root.position)
     const goal = this.perches[this.to]
-    this.dur = 2.2 + Math.hypot(goal.x - root.position.x, goal.z - root.position.z) * 0.07
+    this.dur = 2.2 + Math.hypot(goal.x - this.from.x, goal.z - this.from.z) * 0.07
     this.phase = 'fly'
     this.t = 0
-    pivot?.scale.setScalar(1)
-    if (head) head.rotation.x = 0
-    this.setWings(true)
+    this.pivot.scale.setScalar(1)
+    this.spread(true)
     this.events.aloft(true)
     if (sceneStore.getState().sound) playFx('whoosh')
   }
 
   /** Drops off the branch, climbs, glides, flares to land. True when down. */
   private flight(dt: number): boolean {
-    const { root, pivot, wingL, wingR } = this.parts
     const dest = this.perches[this.to]
-    if (!root || !pivot) return false
+    const { flying } = this.bodies
     this.t += dt
     const u = Math.min(1, this.t / this.dur)
     const e = ease(u)
     const [dx, dz] = [dest.x - this.from.x, dest.z - this.from.z]
     const arch = Math.sin(Math.PI * u) * (1.2 + Math.hypot(dx, dz) * 0.05) - Math.sin(Math.min(1, u * 5) * Math.PI) * 0.45
-    root.position.set(lerp(this.from.x, dest.x, e), lerp(this.from.y, dest.y, e) + arch, lerp(this.from.z, dest.z, e))
+    this.root.position.set(lerp(this.from.x, dest.x, e), lerp(this.from.y, dest.y, e) + arch, lerp(this.from.z, dest.z, e))
     const heading = Math.atan2(dx, dz)
-    root.rotation.y = heading + wrap(dest.face - heading) * ease(clamp01((u - 0.82) / 0.18))
-    const glide = u > 0.4 && u < 0.62
-    const beat = Math.sin(this.t * (glide ? 5 : 15)) * (glide ? 0.25 : 0.95) + (glide ? 0.2 : 0.1)
-    wingL?.rotation.set(0, 0, beat)
-    wingR?.rotation.set(0, 0, beat)
-    pivot.rotation.x = u > 0.8 ? lerp(-0.1, -0.65, (u - 0.8) / 0.2) : -0.12 + Math.sin(u * Math.PI) * 0.1
+    this.root.rotation.y = heading + wrap(dest.face - heading) * ease(clamp01((u - 0.82) / 0.18))
+    // In the middle it glides: the beat is all but stopped while the wings are level
+    const level = Math.abs(flying.progress - 0.36) < 0.06
+    flying.pace(u > 0.4 && u < 0.62 && level ? 0.06 : 1.5)
+    this.pivot.rotation.x = u > 0.8 ? lerp(-0.1, -0.65, (u - 0.8) / 0.2) : -0.12 + Math.sin(u * Math.PI) * 0.1
     return u >= 1
   }
 
   private land() {
-    const { root, pivot } = this.parts
     const perch = this.perches[this.to]
     this.phase = 'perch'
     this.at = this.to
-    root?.position.set(perch.x, perch.y, perch.z)
-    if (root) root.rotation.y = perch.face
-    pivot?.rotation.set(0, 0, 0)
-    this.setWings(false)
+    this.root.position.set(perch.x, perch.y, perch.z)
+    this.root.rotation.y = perch.face
+    this.pivot.rotation.set(0, 0, 0)
+    this.spread(false)
     this.events.landed(this.to)
     this.events.aloft(false)
   }

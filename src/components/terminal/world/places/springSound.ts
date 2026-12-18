@@ -1,4 +1,5 @@
 import { liveContext, tone } from '../../../../utils/audio'
+import { playGrain, playRecording } from '../../../../utils/recordings'
 import { sceneStore } from '../../sceneStore'
 
 let noise: AudioBuffer | null = null
@@ -41,18 +42,21 @@ export function splash(size = 1) {
   for (let i = 0; i < 5; i++) tone(ctx, { type: 'sine', from: 900 + Math.random() * 900, to: 500, at: t + 0.12 + i * 0.09 + Math.random() * 0.05, duration: 0.07, peak: 0.03 })
 }
 
-/** One drop falling into the pool */
+/** How loud the recorded drop and the recorded spring are played, to sit where the made ones did */
+const [DRIP_GAIN, SIMMER_GAIN] = [0.05, 0.085]
+
+/** One drop falling into the pool: a real one when it has been fetched */
 export function drip() {
   const ctx = sceneStore.getState().sound ? liveContext() : null
-  if (!ctx) return
+  if (!ctx || playRecording('drip', { gain: DRIP_GAIN, spread: 0.12 })) return
   const from = 1100 + Math.random() * 700
   tone(ctx, { type: 'sine', from, to: from * 0.55, at: ctx.currentTime, duration: 0.09, peak: 0.035 })
 }
 
-/** A few bubbles breaking at the surface */
+/** A few bubbles breaking at the surface: a moment of a real hot spring when it has been fetched */
 export function bubbles() {
   const ctx = sceneStore.getState().sound ? liveContext() : null
-  if (!ctx) return
+  if (!ctx || playGrain('simmer', 1.6, { gain: SIMMER_GAIN })) return
   const n = 2 + Math.floor(Math.random() * 4)
   for (let i = 0; i < n; i++) {
     const from = 260 + Math.random() * 300

@@ -1,4 +1,4 @@
-import type { NeckPose } from './horsesPose'
+import type { NeckPose } from './horsesRig'
 
 /** Where somebody stands, on the ground plane */
 export type Visitor = { x: number; z: number }

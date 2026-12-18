@@ -3,7 +3,7 @@ import { PLACES, SEA_LEVEL, groundAt, noise2, shoreAt, slopeAt, smoothstep, type
 import { SPRUCE_H } from './woodSpruce'
 import { BIRCH_H } from './woodBirch'
 import { trailCircles, type Trail } from './woodTracks'
-import { SNAG_PERCH } from './woodRocks'
+import { SNAG_PERCH } from './woodDeadwood'
 
 /** The way through the wood, from the farm road to the elf rock */
 export const PATH: [number, number][] = [[40, 26], [46, 35], [58, 50], [66, 60]]
@@ -31,14 +31,18 @@ export type Tree = {
   /** Can be shaken */
   shake: boolean
 }
-export type Boulder = { x: number; z: number; w: number; h: number; d: number; seed: number; lone: boolean }
-export type Stump = { x: number; z: number; radius: number; height: number; seed: number; lone: boolean }
+/** Scanned rocks come as a set of this many shapes (see woodStones.ts) */
+export const ROCK_PARTS = 6
+/** A rock: half its longest side, which of the set it is, how it lies and how much of its height is under the snow */
+export type Rock = { x: number; z: number; r: number; part: number; yaw: number; tilt: number; sink: number; lone: boolean }
+/** A stump: its radius at the cut, and how tall it stands for its width, 1 as scanned */
+export type Stump = { x: number; z: number; radius: number; tall: number; yaw: number; lone: boolean }
 export type Log = { x: number; z: number; yaw: number; length: number; radius: number; seed: number }
 export type Snag = { x: number; z: number; yaw: number; seed: number }
 export type Perch = { x: number; y: number; z: number; face: number }
 export type WoodLayout = {
   trees: Tree[]
-  boulders: Boulder[]
+  rocks: Rock[]
   stumps: Stump[]
   logs: Log[]
   snags: Snag[]
@@ -95,17 +99,31 @@ function woodSpot(x: number, z: number, clear: number): boolean {
 const PLACE_IDS = Object.keys(PLACES).filter((id) => id !== 'forest') as PlaceId[]
 const CABIN_LINES = PLACE_IDS.filter((id) => id !== 'cabin').map((id): [[number, number], [number, number]] => [[PLACES.cabin.x, PLACES.cabin.z], [PLACES[id].x, PLACES[id].z]])
 
-/** Out in the open: clear of every place, every road, the sea, the hill's north and east slopes */
-function loneSpot(x: number, z: number, clear: number): boolean {
-  if (z < -25 || Math.hypot(x, z) > 100 || Math.hypot(x - PLACES.cabin.x, z - PLACES.cabin.z) < 14) return false
+/** Off every place, every way from the cabin to one, the wood and its path, and the hill's north and east slopes where the sledge runs */
+function openSpot(x: number, z: number, clear: number): boolean {
+  if (Math.hypot(x, z) > 100 || Math.hypot(x - PLACES.cabin.x, z - PLACES.cabin.z) < 14) return false
   if (PLACE_IDS.some((id) => Math.hypot(x - PLACES[id].x, z - PLACES[id].z) < PLACES[id].r * 1.3 + 4)) return false
   if (woodNorm(x, z) < 1.25 || distToPath(x, z) < clear) return false
   if (CABIN_LINES.some(([a, b]) => segmentDist(x, z, a, b) < clear)) return false
   const hill = PLACES.sledhill
-  if (Math.hypot(x - hill.x, z - hill.z) < 36 && (z < hill.z + 4 || x > hill.x - 4)) return false
+  return !(Math.hypot(x - hill.x, z - hill.z) < 36 && (z < hill.z + 4 || x > hill.x - 4))
+}
+
+/** Out in the open and inland, on ground no steeper than `steep` */
+function loneSpot(x: number, z: number, clear: number, steep = 0.55): boolean {
+  if (z < -25 || !openSpot(x, z, clear)) return false
   if (groundAt(x, z) < SEA_LEVEL + 3 || z < shoreAt(x) + 8) return false
   const [sx, sz] = slopeAt(x, z)
-  return Math.hypot(sx, sz) < 0.55
+  return Math.hypot(sx, sz) < steep
+}
+
+/** How far up the beach from the waterline rocks lie */
+export const BEACH = 9
+
+/** On the beach: dry, within a few steps of the waterline */
+function shoreSpot(x: number, z: number, clear: number): boolean {
+  const up = z - shoreAt(x)
+  return up > 1.5 && up < BEACH && groundAt(x, z) > SEA_LEVEL + 0.25 && openSpot(x, z, clear)
 }
 
 type Ctx = { random: () => number; field: Field }
@@ -159,7 +177,7 @@ function fixtures(c: Ctx, trees: Tree[], layout: WoodLayout) {
   trails.forEach((t) => trailCircles(t).forEach((q) => c.field.add(q.x, q.z, q.r)))
   layout.logs.push({ x: foxEnd.x + (foxEnd.x - fox.x) * 0.05, z: foxEnd.z + (foxEnd.z - fox.z) * 0.05, yaw: 0.6, length: 3.2, radius: 0.24, seed: 4 })
   layout.logs.push({ x: trails[3].from[0] + 0.8, z: trails[3].from[1] + 0.7, yaw: 2.2, length: 2.6, radius: 0.2, seed: 9 })
-  layout.stumps.push({ x: bird.x, z: bird.z, radius: 0.3, height: 0.5, seed: 1, lone: false })
+  layout.stumps.push({ x: bird.x, z: bird.z, radius: 0.3, tall: 1.6, yaw: 1, lone: false })
 }
 
 const CAPS = { spruce: 112, birch: 36 }
@@ -223,25 +241,56 @@ function fillUnderstory(c: Ctx, trees: Tree[]) {
   }
 }
 
+const makeRock = (c: Ctx, x: number, z: number, r: number, lone: boolean): Rock => ({ x, z, r, part: Math.floor(c.random() * ROCK_PARTS), yaw: c.random() * 6.28, tilt: (c.random() - 0.5) * 0.35, sink: between(c, 0.22, 0.45), lone })
+
+type Scatter = { count: number; lone: boolean; size: () => number; pick: () => [number, number]; ok: (x: number, z: number, s: number) => boolean }
+
+/** Throws things over the land until enough have found a free spot that their rule allows */
+function scatter(c: Ctx, { count, size, pick, ok }: Scatter, make: (x: number, z: number, s: number) => void) {
+  for (let tries = 0, n = 0; tries < 8000 && n < count; tries++) {
+    const [x, z] = pick()
+    const s = size()
+    if (!ok(x, z, s) || !c.field.free(x, z, s + 0.6)) continue
+    make(x, z, s)
+    c.field.add(x, z, s + 0.6)
+    n++
+  }
+}
+
+/** A big rock seldom lies alone: one or two small ones beside it, where the same rule lets them */
+function addRock(c: Ctx, rocks: Rock[], x: number, z: number, r: number, lone: boolean, ok: Scatter['ok']) {
+  rocks.push(makeRock(c, x, z, r, lone))
+  for (let k = 0; r > 0.75 && k < 2; k++) {
+    const [a, small] = [c.random() * 6.28, between(c, 0.22, 0.42)]
+    const [nx, nz] = [x + Math.cos(a) * (r * 0.8 + small + 0.25), z + Math.sin(a) * (r * 0.8 + small + 0.25)]
+    if (c.random() < 0.3 || !ok(nx, nz, small) || !c.field.free(nx, nz, small)) continue
+    rocks.push(makeRock(c, nx, nz, small, lone))
+    c.field.add(nx, nz, small + 0.3)
+  }
+}
+
 function fillProps(c: Ctx, layout: WoodLayout) {
-  const place = (count: number, lone: boolean, size: () => number, make: (x: number, z: number, s: number) => void) => {
-    for (let tries = 0, n = 0; tries < 8000 && n < count; tries++) {
-      const [x, z] = lone ? [between(c, -100, 100), between(c, -25, 100)] : [between(c, 33, 87), between(c, 22, 80)]
-      const s = size()
-      const ok = lone ? loneSpot(x, z, 5) : woodSpot(x, z, 2.6 + s) && c.random() < 1.2 - woodNorm(x, z)
-      if (!ok || !c.field.free(x, z, s + 0.6)) continue
-      make(x, z, s)
-      c.field.add(x, z, s + 0.6)
-      n++
-    }
+  const inWood = (): [number, number] => [between(c, 33, 87), between(c, 22, 80)]
+  const anywhere = (): [number, number] => [between(c, -100, 100), between(c, -25, 100)]
+  const beach = (): [number, number] => {
+    const x = between(c, -95, 95)
+    return [x, shoreAt(x) + between(c, 1.5, BEACH)]
   }
-  for (const lone of [false, true]) {
-    place(lone ? 12 : 22, lone, () => between(c, 0.5, lone ? 1.4 : 1.1), (x, z, s) =>
-      layout.boulders.push({ x, z, w: s * between(c, 0.9, 1.4), h: s * between(c, 0.6, 0.95), d: s * between(c, 0.8, 1.2), seed: layout.boulders.length + 1, lone })
-    )
-    place(lone ? 3 : 14, lone, () => between(c, 0.18, 0.4), (x, z, s) => layout.stumps.push({ x, z, radius: s, height: between(c, 0.3, 0.8), seed: layout.stumps.length + 3, lone }))
-  }
-  place(8, false, () => between(c, 0.12, 0.26), (x, z, s) => layout.logs.push({ x, z, yaw: c.random() * 3.14, length: between(c, 2.2, 4.4), radius: s, seed: layout.logs.length + 7 }))
+  const wooded = (x: number, z: number, s: number) => woodSpot(x, z, 2.6 + s) && c.random() < 1.2 - woodNorm(x, z)
+  const rocks: Scatter[] = [
+    { count: 22, lone: false, size: () => between(c, 0.4, 1.1), pick: inWood, ok: wooded },
+    { count: 16, lone: true, size: () => between(c, 0.45, 1.5), pick: anywhere, ok: (x, z) => loneSpot(x, z, 5, 0.9) },
+    { count: 16, lone: true, size: () => between(c, 0.35, 1.3), pick: beach, ok: (x, z) => shoreSpot(x, z, 5) },
+  ]
+  rocks.forEach((rule) => scatter(c, rule, (x, z, s) => addRock(c, layout.rocks, x, z, s, rule.lone, rule.ok)))
+  const stumps: Scatter[] = [
+    { count: 14, lone: false, size: () => between(c, 0.2, 0.4), pick: inWood, ok: wooded },
+    { count: 6, lone: true, size: () => between(c, 0.22, 0.42), pick: anywhere, ok: (x, z) => loneSpot(x, z, 5) },
+  ]
+  stumps.forEach((rule) => scatter(c, rule, (x, z, s) => layout.stumps.push({ x, z, radius: s, tall: between(c, 1.2, 1.9), yaw: c.random() * 6.28, lone: rule.lone })))
+  scatter(c, { count: 8, lone: false, size: () => between(c, 0.12, 0.26), pick: inWood, ok: wooded }, (x, z, s) =>
+    layout.logs.push({ x, z, yaw: c.random() * 3.14, length: between(c, 2.2, 4.4), radius: s, seed: layout.logs.length + 7 })
+  )
 }
 
 let cached: WoodLayout | null = null
@@ -250,7 +299,7 @@ let cached: WoodLayout | null = null
 export function layoutWood(): WoodLayout {
   if (cached) return cached
   const c: Ctx = { random: seededRandom(20250117), field: new Field() }
-  const layout: WoodLayout = { trees: [], boulders: [], stumps: [], logs: [], snags: [], perches: [], trails: [] }
+  const layout: WoodLayout = { trees: [], rocks: [], stumps: [], logs: [], snags: [], perches: [], trails: [] }
   fixtures(c, layout.trees, layout)
   fillWood(c, layout.trees)
   fillUnderstory(c, layout.trees)

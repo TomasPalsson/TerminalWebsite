@@ -2,7 +2,8 @@ import { useGLTF } from '@react-three/drei'
 import * as THREE from 'three'
 
 /** The animals fetched for the world: see scripts/creatures.mjs for where each comes from and how it is baked */
-export type CreatureName = 'whale'
+export const CREATURES = ['whale', 'fox', 'sheep', 'dog', 'seal', 'horse', 'rocks', 'stump', 'owl', 'owlFlying', 'raven', 'gull', 'gullStanding'] as const
+export type CreatureName = (typeof CREATURES)[number]
 
 const fileOf = (name: CreatureName) => `/models/world/${name}.glb`
 
@@ -12,7 +13,7 @@ export function useCreature(name: CreatureName) {
 }
 
 /** Starts the download before anybody walks out of the door */
-export function preloadCreatures(names: CreatureName[]) {
+export function preloadCreatures(names: readonly CreatureName[] = CREATURES) {
   for (const name of names) useGLTF.preload(fileOf(name), false)
 }
 
@@ -44,4 +45,16 @@ export function plainGeometry(mesh: THREE.Mesh): THREE.BufferGeometry {
   plain.computeBoundingBox()
   plain.computeBoundingSphere()
   return plain
+}
+
+/**
+ * A copy of a model's material that the night cannot swallow: besides what the moon and the lamps give it, it glows
+ * faintly with its own colours, as fur and feathers do against snow that throws the sky's light back up.
+ */
+export function snowLit(material: THREE.Material, strength = 0.2): THREE.MeshStandardMaterial {
+  const lit = (material as THREE.MeshStandardMaterial).clone()
+  lit.emissiveMap = lit.map
+  lit.emissive = new THREE.Color('#9db4cc')
+  lit.emissiveIntensity = strength
+  return lit
 }

@@ -1,4 +1,5 @@
 import { liveContext } from '../../../../utils/audio'
+import { hasRecording, playRecording, takesOf } from '../../../../utils/recordings'
 import { seededRandom } from '../../random'
 import { sceneStore } from '../../sceneStore'
 
@@ -111,11 +112,22 @@ function moan(r: Rig, m: Moan, start: number, level: number) {
   out(r, body, level, 0.5)
 }
 
-/** A song from the deep, quiet and full of echo; `distance` from the whale to the listener */
+/** How loud the recorded song goes into the echo, against `level`, to sit where the made one did */
+const SONG_GAIN = 1.4
+
+/** A humpback recorded under water, through the same dark echo; `seed` picks the phrase. False when it has not been fetched */
+function recordedSong(r: Rig, seed: number, level: number): boolean {
+  if (!hasRecording('whaleSong')) return false
+  const voice = r.ctx.createGain()
+  out(r, voice, level * SONG_GAIN, 0.5)
+  return playRecording('whaleSong', { take: seed % takesOf('whaleSong').length, spread: 0.04, delay: 0.1, out: voice })
+}
+
+/** A song from the deep, quiet and full of echo; `distance` from the whale to the listener. A real whale when it has been fetched, made moans until then */
 export function playSong(seed: number, distance: number) {
   const level = hearing(distance) * 0.05
   const r = level > 0.002 ? ready() : null
-  if (!r) return
+  if (!r || recordedSong(r, seed, level)) return
   const start = r.ctx.currentTime + 0.1
   songPlan(seed).forEach((m) => moan(r, m, start, level))
 }

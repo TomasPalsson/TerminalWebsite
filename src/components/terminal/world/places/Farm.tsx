@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useEffect, useMemo } from 'react'
+import React, { Suspense, useEffect, useMemo } from 'react'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { mergeParts } from '../../room/geometry'
@@ -71,7 +71,9 @@ export function Farm() {
     <>
       <mesh geometry={built.geometry} material={material} castShadow receiveShadow />
       <FarmLights items={built.glowing} light={light} />
-      <FarmSheep flock={flock} />
+      <Suspense fallback={null}>
+        <FarmSheep flock={flock} />
+      </Suspense>
       <FarmHay flock={flock} />
       <Touchable touch={touches.knock} at={KNOCK_AT} size={SIZES.door} />
       <Touchable touch={touches.lantern} at={LANTERN_AT} size={SIZES.lantern} />

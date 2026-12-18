@@ -31,7 +31,9 @@ export type Sheep = {
 /** Half the room a sheep takes up: two never come closer than twice this */
 export const BODY = 0.45
 /** Metres a second */
-const SPEED = 0.55
+export const SPEED = 0.55
+/** Radians of leg phase a second while walking */
+export const GAIT_RATE = 7.5
 const TURN = 1.6
 /** The head can swing this far before the body has to follow */
 const NECK = 1.0
@@ -194,7 +196,7 @@ export class Flock {
     if (!this.blocked(nx, nz) && this.clear(s, nx, nz)) {
       s.x = nx
       s.z = nz
-      s.gait += dt * 7.5
+      s.gait += dt * GAIT_RATE
       s.blocked = 0
       return
     }

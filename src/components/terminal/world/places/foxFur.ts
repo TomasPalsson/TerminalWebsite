@@ -3,7 +3,7 @@ import { worldUniforms } from '../worldUniforms'
 import { RIG_HEAD, type FoxUniforms } from './foxRig'
 
 /** Metres of coat on the body, before the hair length of each part is applied */
-const COAT = 0.026
+const COAT = 0.021
 
 const NOISE = /* glsl */ `
   float hash31(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
@@ -41,24 +41,11 @@ const FRAGMENT_HEAD = /* glsl */ `
   varying vec4 vBody;
   varying float vShell;
   ${NOISE}
-  /** White winter coat with a hint of cream, a grey saddle and grey ears */
-  vec3 coat() {
-    vec3 white = vec3(0.93, 0.95, 0.98), cream = vec3(0.95, 0.89, 0.77), grey = vec3(0.55, 0.58, 0.64);
-    float n = noise3(vRest * 16.0), m = noise3(vRest * 55.0 + 4.0);
-    float legs = 1.0 - smoothstep(0.02, 0.14, vRest.y);
-    float chest = smoothstep(0.1, 0.3, vRest.z) * (1.0 - smoothstep(0.2, 0.3, vRest.y));
-    vec3 c = mix(white, cream, clamp(0.12 + 0.4 * n + 0.3 * legs + 0.25 * chest, 0.0, 0.8));
-    float saddle = smoothstep(0.27, 0.34, vRest.y) * (1.0 - smoothstep(0.02, 0.09, abs(vRest.x))) * smoothstep(-0.26, -0.05, vRest.z) * (1.0 - smoothstep(0.1, 0.2, vRest.z));
-    c = mix(c, grey, saddle * (0.28 + 0.4 * m));
-    c = mix(c, grey * 1.1, smoothstep(0.1, 0.7, abs(vBody.z)) * 0.5);
-    // The brush is the whitest part, a little grey along its top
-    float tail = vBody.y > 0.0 ? 1.0 : 0.0;
-    c = mix(c, mix(white, grey, m * 0.4), tail * 0.12 * smoothstep(0.1, 0.3, vRest.y));
-    return c;
-  }
 `
 
+/** The model's own colours, cut into strands: each shell keeps fewer and thinner hairs than the one below */
 const FRAGMENT_BODY = /* glsl */ `
+  #include <map_fragment>
   // Warped so the strands never line up in rows
   vec3 strand = vRest * 340.0 + sin(vRest.yzx * 210.0 + 2.1 * sin(vRest.zxy * 130.0));
   strand = strand * mat3(0.79, -0.47, 0.39, 0.60, 0.70, -0.38, -0.10, 0.54, 0.84);
@@ -66,10 +53,12 @@ const FRAGMENT_BODY = /* glsl */ `
   float length_ = 0.5 + 0.5 * hash31(cell);
   float clump = noise3(vRest * 110.0);
   float off = length(fract(strand) - 0.5);
-  if (vShell > 0.001 && (vShell > length_ * (0.6 + clump * 0.55) || off > mix(0.95, 0.28, vShell))) discard;
-  float lit = mix(0.74, 1.1, pow(max(vShell, 0.0), 0.7));
-  diffuseColor.rgb = coat() * lit * (0.9 + 0.2 * hash31(cell + 7.0));
-  if (vBody.z != 0.0 && vShell < 0.25) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.46, 0.44), 0.5);
+  if (vShell > 0.001 && (vBody.w < 0.02 || vShell > length_ * (0.6 + clump * 0.55) || off > mix(0.95, 0.28, vShell))) discard;
+  // Deep in the coat it is dim, the tips catch the light; a winter coat is whiter than the model was painted
+  float lit = mix(0.8, 1.14, pow(max(vShell, 0.0), 0.7));
+  float furry = smoothstep(0.0, 0.12, vBody.w);
+  vec3 winter = mix(diffuseColor.rgb, vec3(0.94, 0.96, 1.0) * (0.5 + 0.5 * dot(diffuseColor.rgb, vec3(0.333))), 0.5 * furry);
+  diffuseColor.rgb = winter * mix(1.0, lit * (0.9 + 0.2 * hash31(cell + 7.0)), furry);
 `
 
 /** Light leaking through the tips where the fur turns from the viewer, and the aurora's colour on the white */
@@ -92,8 +81,9 @@ function wear(material: THREE.Material, uniforms: FoxUniforms, edit: (shader: TH
   material.customProgramCacheKey = () => key
 }
 
-export function furMaterial(uniforms: FoxUniforms): THREE.MeshStandardMaterial {
-  const material = new THREE.MeshStandardMaterial({ roughness: 0.96, envMapIntensity: 0.5, side: THREE.DoubleSide })
+/** The coat: the model's own colours under shells of fur */
+export function furMaterial(uniforms: FoxUniforms, map: THREE.Texture | null): THREE.MeshStandardMaterial {
+  const material = new THREE.MeshStandardMaterial({ map, roughness: 0.96, envMapIntensity: 0.5, side: THREE.DoubleSide })
   wear(
     material,
     uniforms,
@@ -112,9 +102,9 @@ export function furMaterial(uniforms: FoxUniforms): THREE.MeshStandardMaterial {
   return material
 }
 
-/** Eyes, nose and mouth: smooth and dark, posed like the fur */
+/** The eyes: smooth, dark and wet, posed like the fur */
 export function detailMaterial(uniforms: FoxUniforms): THREE.MeshStandardMaterial {
-  const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.18, metalness: 0.1 })
+  const material = new THREE.MeshStandardMaterial({ color: '#0a0908', roughness: 0.12, metalness: 0.1 })
   wear(
     material,
     uniforms,

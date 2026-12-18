@@ -1,53 +1,63 @@
 'use client'
 
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { Touchable } from '../../touch/Touchable'
 import type { Touch } from '../../touch/touches'
+import { Actor } from '../creatures/actor'
+import { meshesOf, plainGeometry, useCreature } from '../creatures/models'
+import { birdMaterial, type Neck } from './birdsLook'
 import type { Perch } from './woodLayout'
-import { OwlRig, type OwlPart } from './woodOwlRig'
-import { owlBody, owlEyes, owlHead, owlWing } from './woodOwlShape'
+import { OwlRig } from './woodOwlRig'
 
-const HIT_SIZE: [number, number, number] = [0.5, 0.6, 0.5]
-const EYES = new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(2.4, 1.7, 0.4), toneMapped: false })
+const HIT_SIZE: [number, number, number] = [0.5, 0.7, 0.5]
+/** Where the scanned owl's head sits on its shoulders, in its own metres: toes at 0 */
+const NECK: Neck = { y: 0.27, soft: 0.04, x: 0.01, z: 0.06 }
+/** A snowy owl is the palest thing in the wood: the sky's light shows on it. The drawn bird is whiter than the scanned one, so it is lifted less. */
+const PALE = { rim: 0.3, lift: 0.14 }
+const PALE_FLYING = { rim: 0.25, lift: 0.05 }
 
-/** What the owl is made of: body, head and eyes, folded wings, and open ones for flying */
-function OwlModel({ rig, perch }: { rig: OwlRig; perch: Perch }) {
-  const shapes = useMemo(() => ({ body: owlBody(), head: owlHead(), eyes: owlEyes(), wing: owlWing() }), [])
-  const material = useMemo(() => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide }), [])
-  const bind = (name: OwlPart) => (object: THREE.Object3D | null) => rig.bind(name, object)
-  return (
-    <group ref={bind('root')} position={[perch.x, perch.y, perch.z]} rotation-y={perch.face}>
-      <group ref={bind('pivot')}>
-        <mesh geometry={shapes.body} material={material} />
-        <group ref={bind('head')} position={[0, 0.27, 0.01]}>
-          <mesh geometry={shapes.head} material={material} />
-          <mesh ref={bind('eyes')} geometry={shapes.eyes} material={EYES} position={[0, 0.085, 0]} />
-        </group>
-        <group ref={bind('wingL')} position={[0.09, 0.2, 0]} visible={false}>
-          <mesh geometry={shapes.wing} material={material} />
-        </group>
-        <group ref={bind('wingR')} position={[-0.09, 0.2, 0]} scale={[-1, 1, 1]} visible={false}>
-          <mesh geometry={shapes.wing} material={material} />
-        </group>
-      </group>
-    </group>
-  )
+type Model = { scene: THREE.Object3D; animations: THREE.AnimationClip[] }
+
+/** The two birds the owl is made of: the museum's scan to sit, the one with bones to fly */
+function makeBodies(sitting: Model, onTheWing: Model) {
+  const from = meshesOf(sitting.scene)[0]
+  const { material, head } = birdMaterial(from.material as THREE.Material, { neck: NECK, ...PALE })
+  const still = new THREE.Mesh(plainGeometry(from), material)
+  still.castShadow = true
+  const flying = new Actor(onTheWing)
+  const feathers = meshesOf(flying.root).map((mesh) => {
+    mesh.material = birdMaterial(mesh.material as THREE.Material, PALE_FLYING).material
+    return mesh.material
+  })
+  return { bodies: { still, head, flying, beat: onTheWing.animations[0].name }, materials: [material, ...feathers] }
 }
 
-/** The owl on a dead tree's limb: watches you, blinks, hoots when touched, and goes to another tree */
+/** The snowy owl on a dead tree's limb: watches you, hoots when touched, and goes to another tree */
 export function Owl({ perches, start }: { perches: Perch[]; start: number }) {
+  const [sitting, onTheWing] = [useCreature('owl'), useCreature('owlFlying')]
   const [at, setAt] = useState(start)
   const [aloft, setAloft] = useState(false)
-  const rig = useMemo(() => new OwlRig(perches, start, { aloft: setAloft, landed: setAt }), [perches, start])
-  const touch = useMemo<Touch>(() => ({ label: 'Owl · say hello', act: () => rig.greet() }), [rig])
-  useFrame((state, dt) => rig.frame(state.camera.position, Math.min(dt, 0.05), state.clock.elapsedTime))
+  const owl = useMemo(() => {
+    const made = makeBodies(sitting, onTheWing)
+    return { ...made, rig: new OwlRig(perches, start, { aloft: setAloft, landed: setAt }, made.bodies) }
+  }, [sitting, onTheWing, perches, start])
+  const touch = useMemo<Touch>(() => ({ label: 'Owl · say hello', act: () => owl.rig.greet() }), [owl])
+  useEffect(
+    () => () => {
+      owl.bodies.flying.dispose()
+      owl.bodies.still.geometry.dispose()
+      for (const material of owl.materials) material.dispose()
+    },
+    [owl]
+  )
+  useFrame((state, dt) => owl.rig.frame(state.camera.position, Math.min(dt, 0.05), state.clock.elapsedTime))
   const perch = perches[at]
   return (
     <>
-      <OwlModel rig={rig} perch={perch} />
-      {!aloft && <Touchable touch={touch} at={[perch.x, perch.y + 0.22, perch.z]} size={HIT_SIZE} />}
+      <primitive object={owl.rig.root} />
+      {!aloft && <Touchable touch={touch} at={[perch.x, perch.y + 0.25, perch.z]} size={HIT_SIZE} />}
     </>
   )
 }

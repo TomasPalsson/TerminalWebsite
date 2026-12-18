@@ -79,7 +79,7 @@ class Puffs {
         const s = flock.sheep[k]
         // Let go at the nostrils, then drift on its own
         if (age < this.age[i]) {
-          rig.nose(flock, k, this.tmp)
+          rig.nose(k, this.tmp)
           this.tmp.toArray(this.from, i * 3)
           this.face[i * 2] = Math.sin(s.yaw + s.look)
           this.face[i * 2 + 1] = Math.cos(s.yaw + s.look)

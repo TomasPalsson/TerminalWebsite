@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { SOLID_UV } from './woodFrond'
+import { SOLID_UV } from './woodNeedles'
 
 export type V3 = [number, number, number]
 

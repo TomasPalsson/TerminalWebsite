@@ -5,6 +5,9 @@ Baked by `scripts/bake-models.mjs`, which lists the source asset behind each fil
 
 Textures (`/textures`): herringbone_parquet (floor), smoked_walnut_veneer (walnut), concrete_wall_006 (concrete).
 `/textures/scan-*.webp`: snow_02, dark_rock_02, rough_wood and pine_bark, packed by `scripts/bake-scans.mjs`.
+`/textures/scan-needles.webp`: the twigs of fir_tree_01, laid out as boughs by `scripts/bake-foliage.mjs`.
+`/models/world/rocks.glb` (rock_moss_set_01) and `/models/world/stump.glb` (tree_stump_01): baked by
+`scripts/bake-nature.mjs`.
 `/textures/mountains.webp` is our own: see `scripts/bake-mountains.html`.
 
 Everything else in the room (computer, keyboard, hi-fi, server rack, curtains, rug, hanging plants and so on) is built
@@ -15,3 +18,13 @@ in code under `src/components/terminal/room`.
 Baked by `scripts/bake-creatures.mjs` from Sketchfab; simplified, resized and recompressed, some posed or coloured anew.
 
 - `world/whale.glb`: "Game-ready Humpback Whale" by Allie2k, CC BY 4.0, https://sketchfab.com/3d-models/da07e3ff73914ff28d2b8cf9da794036
+- `world/seal.glb`: "Aniamted Seal" by igor-lir, CC BY 4.0, https://sketchfab.com/3d-models/28d9c15e455b4bbca3843ca1a3629b76
+- `world/horse.glb`: "Draft Horse Walk" by Bazsi1986, CC BY 4.0, https://sketchfab.com/3d-models/0541f4f11cb44383bf32b906aac5288e
+- `world/sheep.glb`: "Sheep" by kenchoo, CC BY 4.0, https://sketchfab.com/3d-models/08b05ae799d947f1a68c49b2d661eb53 (built on "Nz Inbred Sheep" by MightyGangsta13, CC BY 4.0)
+- `world/dog.glb`: "Animated Dog, Shiba Inu" by quander, CC BY 4.0, https://sketchfab.com/3d-models/9abfce885a834399b2c3ccaed51cd474
+- `world/fox.glb`: "Arctic Fox" by raven-woods, CC BY 4.0, https://sketchfab.com/3d-models/cce2ce1d572f465f8307e1f0de5aefea (AI-generated with Meshy, as its page says; given a skeleton, a straight tail, eyes and a coat of fur here)
+- `world/owl.glb`: "Snowy Owl" by cmp_innovation_studio (Carnegie Museum of Natural History), CC BY 4.0, https://sketchfab.com/3d-models/e63aacf6b63a41f6bf9b302aad460835
+- `world/owlFlying.glb`: "Day 20 - Snowy Owl" by LillyanneTr, CC BY 4.0, https://sketchfab.com/3d-models/745c105544784b9a80bbec49cccd1580
+- `world/raven.glb`: "Crow" by alexanders823, CC BY 4.0, https://sketchfab.com/3d-models/d5a9b0df4da3493688b63ce42c8a83e2
+- `world/gull.glb`: "Seagull" by Dayvable, CC BY 4.0, https://sketchfab.com/3d-models/dc42ffc81c86480e9e7f7752fa134174
+- `world/gullStanding.glb`: "Herring Gull" by cmp_innovation_studio (Carnegie Museum of Natural History), CC BY 4.0, https://sketchfab.com/3d-models/cb1b6006dbb64f5ba321abf27e0f97f9

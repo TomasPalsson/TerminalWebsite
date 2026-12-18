@@ -1,90 +1,83 @@
-import { FACE_AXIS, HEAD, POLL, onHead, type V3 } from './horsesSdf'
+import * as THREE from 'three'
+import { worldUniforms } from '../worldUniforms'
 
-const v3 = (v: V3) => `vec3(${v.map((n) => n.toFixed(4)).join(',')})`
+/** A square of the model's atlas: column and row */
+type Tile = [number, number]
 
-/** Bisection for the surface of the head, going out from inside along `at(k)` */
-function surface(at: (k: number) => V3, lo: number, hi: number): number {
-  let [inside, outside] = [lo, hi]
-  for (let i = 0; i < 24; i++) {
-    const mid = (inside + outside) / 2
-    const [x, y, z] = at(mid)
-    if (HEAD(x, y, z) < 0) inside = mid
-    else outside = mid
-  }
-  return inside
+/** The atlas holds eight coats, four across and two down, and eight manes laid out the same way */
+const ACROSS = 4
+const DOWN = 2
+/** The squares the baked horse is painted from: the grey coat and the flaxen hair */
+const PAINTED: { coat: Tile; hair: Tile } = { coat: [0, 0], hair: [2, 0] }
+
+/** One horse's colours, and how much of the night's snow lies on its back */
+export type Coat = { name: string; coat: Tile; hair: Tile; snow: number }
+
+/** Dun with a dark mane, legs and a stripe down the back; black; chestnut pinto with a flaxen mane */
+export const COATS: Coat[] = [
+  { name: 'Dun horse', coat: [3, 1], hair: [1, 1], snow: 0.45 },
+  { name: 'Black horse', coat: [1, 1], hair: [1, 1], snow: 0.8 },
+  { name: 'Pinto', coat: [1, 0], hair: [2, 0], snow: 0.5 },
+]
+
+/** How far to slide the texture so that what was painted from one square is painted from another */
+export function tileOffset(to: Tile, from: Tile): [number, number] {
+  return [(to[0] - from[0]) / ACROSS, (to[1] - from[1]) / DOWN]
 }
 
-/** Where the eye and the nostril sit on the skin of the head (right side; the shader mirrors them) */
-export const EYE: V3 = (() => {
-  const [, y, z] = onHead(0.165, 0.025)
-  return [surface((k) => [k, y, z], 0, 0.2), y, z]
-})()
-export const NOSTRIL: V3 = (() => {
-  const a = surface((k) => onHead(k, 0.002, 0.028), 0.3, 0.7)
-  return onHead(a, 0.002, 0.028)
-})()
-
-export const NOISE = /* glsl */ `
-  float hash31(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
-  float noise3(vec3 p) {
-    vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-    vec2 e = vec2(0.0, 1.0);
-    return mix(mix(mix(hash31(i), hash31(i + e.yxx), f.x), mix(hash31(i + e.xyx), hash31(i + e.yyx), f.x), f.y),
-               mix(mix(hash31(i + e.xxy), hash31(i + e.yxy), f.x), mix(hash31(i + e.xyy), hash31(i + e.yyy), f.x), f.y), f.z);
-  }
-  vec3 lin(vec3 c) { return pow(c, vec3(2.2)); }
+/** A thick winter coat at night: snow on the back, the sky caught in the long hair at the edges, never quite black */
+const WINTER = /* glsl */ `
+  #include <emissivemap_fragment>
+  vec3 toEye = normalize(vViewPosition);
+  float facing = clamp(dot(normal, toEye), 0.0, 1.0);
+  vec3 up = inverseTransformDirection(normal, viewMatrix);
+  float fleck = fract(sin(dot(floor(vMapUv * 1400.0), vec2(12.9898, 78.233))) * 43758.5453);
+  float dust = smoothstep(0.5, 0.95, up.y) * uSnow * (0.25 + 0.75 * fleck * fleck);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.8, 0.86, 0.94), dust);
+  float rim = pow(1.0 - facing, 2.5) * (0.35 + 0.65 * smoothstep(-0.4, 0.6, up.y));
+  totalEmissiveRadiance += (diffuseColor.rgb * 0.7 + 0.05) * (vec3(0.2, 0.28, 0.4) + uAuroraTint * 0.55) * rim;
+  totalEmissiveRadiance += (diffuseColor.rgb * 0.9 + 0.05) * (vec3(0.13, 0.16, 0.2) + uAuroraTint * 0.1) * (0.5 + 0.5 * up.y);
 `
 
-/** Colour of the hide at a rest position: dun, black, or a chestnut pinto; also what is eye, nostril and hoof */
-export const COAT = /* glsl */ `
-  const vec3 EYE_AT = ${v3(EYE)};
-  const vec3 NOSTRIL_AT = ${v3(NOSTRIL)};
-  const vec3 POLL_AT = ${v3(POLL)};
-  const vec3 FACE_DIR = ${v3(FACE_AXIS)};
-
-  struct Hide { vec3 color; float eye; float gloss; };
-
-  Hide coat(int h, vec3 q, vec4 rig, float wobble, vec2 marks) {
-    float along = dot(q - POLL_AT, FACE_DIR);
-    bool head = rig.y > 0.5 && rig.z < 0.0 && along > -0.05;
-    float lowLeg = (1.0 - smoothstep(0.3, 0.5, q.y)) * step(0.0, rig.z);
-    float belly = smoothstep(0.88, 0.68, q.y) * step(rig.z, -0.5 + 0.0) ;
-    vec3 c;
-    if (h == 0) {
-      // Dun: sandy tan, a dark stripe down the back, dark points and barred legs
-      c = lin(vec3(0.66, 0.52, 0.33));
-      c = mix(c, lin(vec3(0.74, 0.62, 0.45)), smoothstep(0.9, 0.7, q.y) * 0.8);
-      float stripe = (1.0 - smoothstep(0.012, 0.03, abs(q.x))) * smoothstep(1.1, 1.22, q.y) * smoothstep(-0.85, -0.6, q.z);
-      c = mix(c, lin(vec3(0.17, 0.12, 0.08)), stripe * 0.9);
-      float bars = 0.6 + 0.4 * sin(q.y * 62.0 + wobble * 1.4);
-      c = mix(c, lin(vec3(0.15, 0.11, 0.08)), lowLeg * (0.55 + 0.4 * bars));
-      if (head) c = mix(c, lin(vec3(0.24, 0.17, 0.11)), smoothstep(0.1, 0.34, along) * 0.8);
-    } else if (h == 1) {
-      // Black, bleached a little brown where the sun has been
-      c = lin(vec3(0.1, 0.095, 0.105));
-      c = mix(c, lin(vec3(0.17, 0.12, 0.09)), smoothstep(0.1, 0.9, marks.y) * smoothstep(0.9, 1.3, q.y) * 0.8);
-      if (head) c = mix(c, lin(vec3(0.2, 0.15, 0.12)), smoothstep(0.34, 0.5, along) * 0.6);
-    } else {
-      // Chestnut pinto: big white patches, white socks, a blaze, white belly
-      c = lin(vec3(0.5, 0.26, 0.12));
-      float n = marks.x + belly * 0.35;
-      float white = smoothstep(0.7, 0.75, n);
-      float sock = lowLeg * step(rig.z, 0.5) + lowLeg * step(2.5, rig.z);
-      white = max(white, clamp(sock, 0.0, 1.0));
-      if (head) white = max(white, (1.0 - smoothstep(0.02, 0.05, abs(q.x))) * smoothstep(0.0, 0.1, along));
-      c = mix(c, lin(vec3(0.84, 0.81, 0.76)), white);
-    }
-    // Hooves: dark horn
-    float hoof = (1.0 - smoothstep(0.06, 0.09, q.y)) * step(0.5, rig.w);
-    c = mix(c, lin(vec3(0.07, 0.065, 0.065)), hoof);
-    // Eyes: dark and wet, with a lighter brow around them
-    float de = length(q - EYE_AT * vec3(sign(q.x), 1.0, 1.0));
-    float eye = head ? 1.0 - smoothstep(0.011, 0.016, de) : 0.0;
-    c = mix(c, c * 0.62, head ? (1.0 - smoothstep(0.016, 0.03, de)) * 0.8 : 0.0);
-    c = mix(c, lin(vec3(0.015, 0.011, 0.01)), eye);
-    vec3 nq = (q - NOSTRIL_AT * vec3(sign(q.x), 1.0, 1.0));
-    float dn = length(vec3(nq.x * 1.8, dot(nq.yz, vec2(0.76, 0.65)) * 1.0, dot(nq.yz, vec2(-0.65, 0.76)) * 0.55));
-    c = mix(c, lin(vec3(0.02, 0.012, 0.012)), head ? 1.0 - smoothstep(0.011, 0.019, dn) : 0.0);
-    return Hide(c, eye, hoof * 0.5);
+/** One part of one horse: the model's own material with the atlas slid to this horse's square, and winter on it */
+function winterCoat(from: THREE.MeshStandardMaterial, tile: Tile, painted: Tile, snow: number): THREE.MeshStandardMaterial {
+  const material = from.clone()
+  if (from.map) {
+    material.map = from.map.clone()
+    material.map.offset.set(...tileOffset(tile, painted))
+    material.map.wrapS = material.map.wrapT = THREE.RepeatWrapping
   }
-`
+  material.roughness = 0.92
+  material.metalness = 0
+  const uSnow = { value: snow }
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, { uSnow, uAuroraTint: worldUniforms.uAuroraTint })
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uSnow;\nuniform vec3 uAuroraTint;')
+      .replace('#include <emissivemap_fragment>', WINTER)
+  }
+  return material
+}
+
+/** Gives a horse its colours. The two parts of the model are told apart by their material's name; returns what to dispose of. */
+export function dress(root: THREE.Object3D, coat: Coat): THREE.MeshStandardMaterial[] {
+  const made: THREE.MeshStandardMaterial[] = []
+  root.traverse((o) => {
+    const mesh = o as THREE.Mesh
+    if (!mesh.isMesh) return
+    const from = mesh.material as THREE.MeshStandardMaterial
+    const part = from.name === 'hair' ? 'hair' : 'coat'
+    mesh.material = winterCoat(from, coat[part], PAINTED[part], coat.snow)
+    mesh.castShadow = true
+    mesh.receiveShadow = true
+    made.push(mesh.material as THREE.MeshStandardMaterial)
+  })
+  return made
+}
+
+export function undress(materials: THREE.MeshStandardMaterial[]) {
+  for (const material of materials) {
+    material.map?.dispose()
+    material.dispose()
+  }
+}

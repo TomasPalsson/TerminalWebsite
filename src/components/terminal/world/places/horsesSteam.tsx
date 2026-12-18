@@ -2,9 +2,6 @@
 
 import React from 'react'
 import * as THREE from 'three'
-import { NOSTRIL } from './horsesCoat'
-import { neckPose, toWorld, type NeckPose } from './horsesPose'
-import type { V3 } from './horsesSdf'
 
 /** Puffs a nostril: a few at each end of the breath */
 const PER_NOSTRIL = 7
@@ -31,7 +28,15 @@ const FRAG = /* glsl */ `
   }
 `
 
-export type Breather = { x: number; y: number; z: number; heading: number; neck: NeckPose; speed: number }
+/** Half the distance between the nostrils, and how far back from the tip of the nose they open */
+const APART = 0.042
+const BACK = 0.03
+
+/** A nose in the world: its tip, the way the face points, and how fast its horse is going */
+export type Breather = { nose: THREE.Vector3; ahead: THREE.Vector3; speed: number }
+
+const UP = new THREE.Vector3(0, 1, 0)
+const [side, nostril] = [new THREE.Vector3(), new THREE.Vector3()]
 
 /** Breath that smokes in the cold, rising and thinning on the wind */
 export class SteamSim {
@@ -58,11 +63,11 @@ export class SteamSim {
     horses.forEach((h, i) => {
       const run = h.speed > 2
       const out = ((t + i * 1.1) % (run ? 0.55 : 3.4)) / (run ? 0.55 : 3.4) < (run ? 0.5 : 0.2)
-      const ahead = toWorld(rotAhead(h.neck), 0, 0, 0, h.heading)
-      for (const side of [-1, 1]) {
-        const slot = i * 2 + (side + 1) / 2
-        const nose = toWorld(neckPose([side * NOSTRIL[0], NOSTRIL[1], NOSTRIL[2]], 1, true, h.neck), h.x, h.y, h.z, h.heading)
-        for (let k = 0; k < PER_NOSTRIL; k++) this.advance(slot * PER_NOSTRIL + k, slot, t, dt, out, nose, ahead, pos, puff)
+      side.crossVectors(UP, h.ahead).normalize()
+      for (const hand of [-1, 1]) {
+        const slot = i * 2 + (hand + 1) / 2
+        nostril.copy(h.nose).addScaledVector(side, hand * APART).addScaledVector(h.ahead, -BACK)
+        for (let k = 0; k < PER_NOSTRIL; k++) this.advance(slot * PER_NOSTRIL + k, slot, t, dt, out, nostril, h.ahead, pos, puff)
       }
     })
     pos.needsUpdate = true
@@ -70,14 +75,16 @@ export class SteamSim {
   }
 
   /** One puff: ages, is born again at the nostril if it is time, drifts */
-  private advance(p: number, slot: number, t: number, dt: number, out: boolean, nose: V3, ahead: V3, pos: THREE.BufferAttribute, puff: THREE.BufferAttribute) {
+  private advance(p: number, slot: number, t: number, dt: number, out: boolean, nose: THREE.Vector3, ahead: THREE.Vector3, pos: THREE.BufferAttribute, puff: THREE.BufferAttribute) {
     const { age, vel, last } = this
     age[p] += dt
     if (age[p] >= LIFE && out && t - last[slot] > 0.12) {
       age[p] = 0
       last[slot] = t
-      pos.setXYZ(p, nose[0], nose[1], nose[2])
-      vel.set([ahead[0] * 0.55, ahead[1] * 0.4 + 0.12, ahead[2] * 0.55], p * 3)
+      pos.setXYZ(p, nose.x, nose.y, nose.z)
+      vel[p * 3] = ahead.x * 0.55
+      vel[p * 3 + 1] = ahead.y * 0.4 + 0.12
+      vel[p * 3 + 2] = ahead.z * 0.55
     }
     if (age[p] < LIFE) {
       vel[p * 3 + 1] += 0.1 * dt
@@ -88,15 +95,6 @@ export class SteamSim {
     }
     puff.setXY(p, Math.min(1, age[p] / LIFE), 0)
   }
-}
-
-/** Which way the muzzle points with the neck in this pose, in horse space */
-function rotAhead(neck: NeckPose): V3 {
-  const a = neckPose([0, 0, 0.5], 1, true, neck)
-  const b = neckPose([0, 0, 0], 1, true, neck)
-  const d: V3 = [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-  const len = Math.hypot(...d) || 1
-  return [d[0] / len, d[1] / len, d[2] / len]
 }
 
 export function Steam({ sim }: { sim: SteamSim }) {

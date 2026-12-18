@@ -1,7 +1,9 @@
 import type { ComponentType } from 'react'
+import { Birds } from './Birds'
 import { Cabin } from './Cabin'
 import { Cairns } from './Cairns'
 import { Campfire } from './Campfire'
+import { Dog } from './Dog'
 import { ElfRock } from './ElfRock'
 import { Farm } from './Farm'
 import { Fox } from './Fox'
@@ -10,15 +12,18 @@ import { HotSpring } from './HotSpring'
 import { IceCave } from './IceCave'
 import { Lighthouse } from './Lighthouse'
 import { Pier } from './Pier'
+import { Seals } from './Seals'
 import { StarHill } from './StarHill'
 import { Whale } from './Whale'
 import { Wood } from './Wood'
 
 /** Everything that stands in the world, one file each. See ../README.md. */
 export const PLACES_ON_STAGE: [string, ComponentType][] = [
+  ['birds', Birds],
   ['cabin', Cabin],
   ['cairns', Cairns],
   ['campfire', Campfire],
+  ['dog', Dog],
   ['elfRock', ElfRock],
   ['farm', Farm],
   ['fox', Fox],
@@ -27,6 +32,7 @@ export const PLACES_ON_STAGE: [string, ComponentType][] = [
   ['iceCave', IceCave],
   ['lighthouse', Lighthouse],
   ['pier', Pier],
+  ['seals', Seals],
   ['starHill', StarHill],
   ['whale', Whale],
   ['wood', Wood],

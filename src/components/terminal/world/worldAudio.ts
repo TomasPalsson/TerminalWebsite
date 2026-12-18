@@ -1,6 +1,7 @@
 import { liveContext } from '../../../utils/audio'
+import { loadRecording, preloadRecordings, startBed, type Bed, type RecordingKey } from '../../../utils/recordings'
 
-/** Sounds outdoors that never stop, only swell and fade: each layer's level is set many times a second */
+/** Sounds outdoors that never stop, only swell and fade: each layer's level is set many times a second. Made from noise at first; wind and sea are real recordings once those have been fetched */
 type Noise = 'wind' | 'gusts' | 'sea' | 'runners'
 type Layer = Noise | 'music'
 
@@ -41,6 +42,24 @@ const FILTERS: Record<Noise, [BiquadFilterType, number, number]> = {
   runners: ['highpass', 1400, 0.5],
 }
 
+/** The recording that takes a layer over once it has been fetched, and how loud it plays to sit where the noise did */
+const RECORDED: Partial<Record<Noise, [RecordingKey, number]>> = { wind: ['wind', 0.7], gusts: ['gust', 0.58], sea: ['sea', 0.8] }
+
+/** Swaps a layer's noise for its recording when that arrives: one fades up as the other fades away. The layer's own level goes on being set as before */
+function record(name: Noise, layer: GainNode, noise: GainNode, beds: Bed[], live: () => boolean) {
+  const recorded = RECORDED[name]
+  if (!recorded) return
+  const [key, level] = recorded
+  void loadRecording(key).then(() => {
+    const bed = live() ? startBed(key, layer) : null
+    if (!bed) return
+    const now = layer.context.currentTime
+    bed.level.gain.setTargetAtTime(level, now, 0.8)
+    noise.gain.setTargetAtTime(0, now, 0.8)
+    beds.push(bed)
+  })
+}
+
 function playMusic(ctx: AudioContext, out: AudioNode): { gain: GainNode; hush: () => void } {
   const element = new Audio(MUSIC)
   element.loop = true
@@ -68,11 +87,13 @@ export function startWorldAudio(): () => void {
   out.connect(ctx.destination)
   const buffer = noiseLoop(ctx)
   const sources: AudioBufferSourceNode[] = []
+  const beds: Bed[] = []
   const layers = Object.fromEntries(
     (Object.keys(FILTERS) as Noise[]).map((name, i) => {
       const source = ctx.createBufferSource()
       const tone = ctx.createBiquadFilter()
       const gain = ctx.createGain()
+      const noise = ctx.createGain()
       const [type, frequency, q] = FILTERS[name]
       source.buffer = buffer
       source.loop = true
@@ -81,10 +102,12 @@ export function startWorldAudio(): () => void {
       tone.Q.value = q
       gain.gain.value = 0
       source.connect(tone)
-      tone.connect(gain)
+      tone.connect(noise)
+      noise.connect(gain)
       gain.connect(out)
       source.start(0, i * 2.3)
       sources.push(source)
+      record(name, gain, noise, beds, () => running?.out === out)
       return [name, gain]
     })
   ) as Record<Noise, GainNode>
@@ -95,10 +118,13 @@ export function startWorldAudio(): () => void {
     setTimeout(() => {
       hush()
       sources.forEach((s) => s.stop())
+      beds.forEach((b) => b.stop())
       out.disconnect()
     }, 700)
   }
   running = { layers: { ...layers, music }, out, stop }
+  // Everything else out here that has a recording: fetched now, quietly, so it is there when its moment comes
+  void preloadRecordings()
   return stop
 }
 

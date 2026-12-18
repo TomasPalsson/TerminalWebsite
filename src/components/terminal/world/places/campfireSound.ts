@@ -1,4 +1,5 @@
 import { liveContext } from '../../../../utils/audio'
+import { feedBed } from '../../../../utils/recordings'
 
 let noise: AudioBuffer | null = null
 
@@ -10,11 +11,20 @@ function noiseOf(ctx: AudioContext): AudioBuffer {
   return noise
 }
 
-/** One snap of the fire: a few dry pops, short bursts of filtered noise, from the left or right as `pan` says */
+/** How loud the recorded fire is at the fireside */
+const FIRE_GAIN = 0.45
+/** The longest hush between two calls is six seconds: the recorded fire burns on through it, and dies down after */
+const HOLD = 7
+
+/**
+ * The fire, heard at `level` from the left or right as `pan` says. Called every time it snaps while somebody is near:
+ * a real fire burns for as long as the calls keep coming once it has been fetched; until then each call is one snap,
+ * a few dry pops of filtered noise.
+ */
 export function crackle(level: number, pan: number): void {
   if (level < 0.002) return
   const ctx = liveContext()
-  if (!ctx) return
+  if (!ctx || feedBed('fire', level * FIRE_GAIN, pan, HOLD)) return
   const out = ctx.createStereoPanner()
   out.pan.value = pan
   out.connect(ctx.destination)

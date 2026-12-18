@@ -24,7 +24,7 @@ const SIT: Spec = {
   hipHL: -1.25, hipHR: -1.25, kneeHL: 1.85, kneeHR: 1.85, ankleHL: -0.9, ankleHR: -0.9, headPitch: 0.5, tailRaise: 0.2, tailWrap: -4.2, tailRipple: 0.03,
 }
 const CURL: Spec = {
-  curl: 4.1, lift: -0.17, hipFL: -0.9, hipFR: -0.9, kneeFL: 2.1, kneeFR: 2.1, ankleFL: 0.4, ankleFR: 0.4, hipHL: -1.3, hipHR: -1.3, kneeHL: 2.2, kneeHR: 2.2,
+  curl: 5.4, lift: -0.15, hipFL: -0.9, hipFR: -0.9, kneeFL: 2.1, kneeFR: 2.1, ankleFL: 0.4, ankleFR: 0.4, hipHL: -1.3, hipHR: -1.3, kneeHL: 2.2, kneeHR: 2.2,
   ankleHL: -1.0, ankleHR: -1.0, headPitch: 0.35, eyes: 0.1, earLP: -0.45, earRP: -0.45, tailRaise: 0.5, tailRipple: 0.02,
 }
 const LISTEN: Spec = { pitch: 0.1, hipFL: -0.7, kneeFL: 1.6, ankleFL: 0.5, headPitch: 0.3, earLP: 0.4, earRP: 0.4, earLY: 0.25, earRY: -0.25, tailRaise: 0.1 }

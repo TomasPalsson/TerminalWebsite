@@ -6,14 +6,15 @@ import * as THREE from 'three'
 import { useSceneStore } from '../../sceneStore'
 import { Touchable } from '../../touch/Touchable'
 import type { Touch } from '../../touch/touches'
+import { meshesOf, plainGeometry, useCreature } from '../creatures/models'
 import { seat } from '../seat'
 import { groundAt } from '../terrain'
 import { PawPrints, SnowBurst } from './foxEffects'
 import { detailMaterial, furMaterial, shadowMaterial } from './foxFur'
+import { dressFox, type FoxParts } from './foxDress'
 import { foxGoal } from './foxGoal'
 import { FoxLife } from './foxLife'
 import { foxUniforms, type FoxUniforms } from './foxRig'
-import { buildDetails, buildFox } from './foxShape'
 import { chirr, whistle, yip } from './foxSound'
 import type { Quality } from '../../quality'
 
@@ -31,11 +32,9 @@ function shellsFor(distance: number, shells: number) {
   return Math.max(2, Math.round(shells * share))
 }
 
-type Parts = { fur: THREE.BufferGeometry; details: THREE.BufferGeometry }
-
-/** The fox's coat in shells, the bare skin that throws its shadow, and the dark details of its face */
-function FoxBody({ uniforms, parts, shells }: { uniforms: FoxUniforms; parts: Parts; shells: number }) {
-  const coat = useMemo(() => furMaterial(uniforms), [uniforms])
+/** The fox's coat in shells, the bare skin that throws its shadow, and its eyes */
+export function FoxBody({ uniforms, parts, map, shells }: { uniforms: FoxUniforms; parts: FoxParts; map: THREE.Texture | null; shells: number }) {
+  const coat = useMemo(() => furMaterial(uniforms, map), [uniforms, map])
   const details = useMemo(() => detailMaterial(uniforms), [uniforms])
   const shadow = useMemo(() => shadowMaterial(uniforms), [uniforms])
   const fur = useRef<THREE.InstancedMesh>(null)
@@ -101,7 +100,11 @@ export function Fox() {
   const quality = useSceneStore((s) => s.quality)
   const shells = SHELLS[quality]
   const uniforms = useMemo(() => foxUniforms(shells), [shells])
-  const parts = useMemo<Parts>(() => ({ fur: buildFox(), details: buildDetails() }), [])
+  const model = useCreature('fox')
+  const skin = meshesOf(model.scene)[0]
+  const parts = useMemo(() => dressFox(plainGeometry(skin)), [skin])
+  const map = (skin.material as THREE.MeshStandardMaterial).map
+  useEffect(() => () => void [parts.fur, parts.details].forEach((g) => g.dispose()), [parts])
   const group = useRef<THREE.Group>(null)
   const call = useRef<THREE.Group>(null)
   const yipping = useRef(0)
@@ -121,7 +124,7 @@ export function Fox() {
     <>
       <group ref={group}>
         <Touchable touch={pet}>
-          <FoxBody uniforms={uniforms} parts={parts} shells={shells} />
+          <FoxBody uniforms={uniforms} parts={parts} map={map} shells={shells} />
         </Touchable>
       </group>
       <group ref={call} position={[0, FAR_AWAY, 0]}>

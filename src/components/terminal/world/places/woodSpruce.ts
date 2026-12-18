@@ -1,7 +1,7 @@
 import type * as THREE from 'three'
 import { seededRandom } from '../../random'
 import { MeshBuilder, lerp, mixRgb, revolve, rgb, softenFoliage, sweep, type V3 } from './woodMesh'
-import { FRONDS, frondRect } from './woodFrond'
+import { HALVES, halfRect } from './woodNeedles'
 import { addSpray, mound } from './woodSpray'
 
 /** Spruces are modelled this tall; the instances stretch them to 4..11 m */
@@ -25,9 +25,9 @@ export type SpruceShape = {
 }
 
 export const SPRUCE_SHAPES: SpruceShape[] = [
-  { whorls: 12, skirt: 0.8, reach: 2.5, per: [6, 3], droop: 0.6, snow: 1, lean: 0.1, leanDir: 0.4, asym: 0.05 },
-  { whorls: 13, skirt: 1.3, reach: 1.85, per: [5, 3], droop: 0.75, snow: 0.85, lean: 0.25, leanDir: 2.2, asym: 0.1 },
-  { whorls: 11, skirt: 1.6, reach: 2.4, per: [6, 3], droop: 0.5, snow: 0.95, lean: 0.9, leanDir: 4.0, asym: 0.4 },
+  { whorls: 12, skirt: 0.8, reach: 2.5, per: [7, 3], droop: 0.6, snow: 1, lean: 0.1, leanDir: 0.4, asym: 0.05 },
+  { whorls: 13, skirt: 1.3, reach: 1.85, per: [7, 3], droop: 0.75, snow: 0.85, lean: 0.25, leanDir: 2.2, asym: 0.1 },
+  { whorls: 11, skirt: 1.6, reach: 2.4, per: [7, 3], droop: 0.5, snow: 0.95, lean: 0.9, leanDir: 4.0, asym: 0.4 },
 ]
 
 const axisAt = (shape: SpruceShape, y: number): [number, number] => {
@@ -46,18 +46,21 @@ function skirt(b: MeshBuilder, shape: SpruceShape, i: number, random: () => numb
   const y = lerp(shape.skirt, SPRUCE_H - 0.5, u ** 0.9)
   const reach = (shape.reach * (1 - u) ** 0.8 + 0.2) * 0.95
   const phase = random() * 6.28
-  const sectors = 9
+  const sectors = 8
   const [ax, az] = axisAt(shape, y)
-  const [u0, v0, u1, v1] = frondRect(Math.floor(random() * FRONDS))
+  const { u0, u1, stem, edge } = halfRect(Math.floor(random() * HALVES))
   const at = (k: number, r: number, dy: number) => {
     const a = phase + (k / sectors) * Math.PI * 2
     return [ax + Math.cos(a) * r, y + dy, az + Math.sin(a) * r] as V3
   }
-  const dark: V3 = [0.62, 0.66, 0.62]
-  const lit: V3 = [1.1, 1.1, 1.1]
+  // Greyer than the boughs, which is how the shader knows to lay no snow here (see woodShader)
+  const dark: V3 = [0.45, 0.47, 0.45]
+  const lit: V3 = [0.85, 0.88, 0.85]
   for (let k = 0; k < sectors; k++) {
     const wob = lerp(0.8, 1.15, random())
     const drop = 0.7 * lerp(1, 0.45, u) * lerp(0.8, 1.2, random())
+    // Neighbours meet stem to stem and tips to tips, so no stem ends in a straight cut
+    const [v0, v1] = k % 2 ? [edge, stem] : [stem, edge]
     const q = [
       b.vert(at(k, reach * wob, -drop), lit, undefined, [u1, v0]),
       b.vert(at(k + 1, reach * wob, -drop), lit, undefined, [u1, v1]),
@@ -92,17 +95,19 @@ function whorl(b: MeshBuilder, shape: SpruceShape, i: number, random: () => numb
   const turn = random() * Math.PI * 2
   for (let j = 0; j < count; j++) {
     const azimuth = turn + ((j + (random() - 0.5) * 0.6) / count) * Math.PI * 2
-    const length = reach * (1 + shape.asym * Math.cos(azimuth - shape.leanDir)) * lerp(0.8, 1.15, random())
-    const rise = lerp(0.08, 1.5, u ** 3) + (random() - 0.5) * 0.22
+    const length = reach * (1 + shape.asym * Math.cos(azimuth - shape.leanDir)) * lerp(0.66, 1.15, random())
+    // Loaded with snow the lower boughs leave the trunk already sloping down; only the young ones at the top still reach up
+    // Every other bough of a whorl is held a little higher, so the tiers show as layers and not as one cone
+    const rise = lerp(-0.12, 1.3, u ** 2.4) + (random() - 0.5) * 0.24 + (j % 2) * 0.2 * (1 - u)
     const yy = y + (random() - 0.5) * 0.3
-    // The lowest boughs rest on the snow rather than going under it
-    const droop = Math.min(lerp(shape.droop, 0.1, u), rise + (yy - 0.12) / length) * lerp(0.85, 1.1, random())
+    // The lowest boughs hang to just above the snow rather than going under it
+    const droop = Math.min(lerp(shape.droop, 0.12, u ** 1.5), rise + (yy - 0.3) / length) * lerp(0.85, 1.1, random())
     const [ax, az] = axisAt(shape, yy)
-    const bough = { at: [ax, yy, az] as V3, azimuth, length, width: 0.5 * length, rise, droop, roll: (random() - 0.5) * 0.7, snow: shape.snow * lerp(1, 0.55, u), shade: lerp(0.85, 1.15, random()) }
+    const bough = { at: [ax, yy, az] as V3, azimuth, length, width: 0.36 * length, rise, droop, roll: (random() - 0.5) * 0.7, snow: random() < lerp(0.7, 0.3, u) ? shape.snow * lerp(1, 0.55, u) : 0, shade: lerp(0.85, 1.15, random()) }
     addSpray(b, bough, random)
     // A second, bare bough under it, so green shows below the snow
     for (let k = 0; k < 2; k++)
-      if (random() < 0.3 - 0.15 * k) addSpray(b, { ...bough, at: [ax, yy - 0.2 - 0.18 * k, az], azimuth: azimuth + (random() - 0.5) * 0.9, length: length * (0.9 - 0.12 * k), width: bough.width * 0.85, snow: 0, droop: droop * 1.2 }, random)
+      if (random() < 0.2 - 0.1 * k) addSpray(b, { ...bough, at: [ax, yy - 0.2 - 0.18 * k, az], azimuth: azimuth + (random() - 0.5) * 0.9, length: length * (0.9 - 0.12 * k), width: bough.width * 0.85, snow: 0, droop: droop * 1.2 }, random)
   }
 }
 

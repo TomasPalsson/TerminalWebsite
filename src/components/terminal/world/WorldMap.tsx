@@ -81,8 +81,11 @@ export function WorldMap({ here }: { here: PlaceId | null }) {
     return () => clearInterval(timer)
   }, [here, lights])
   return (
-    <div className="absolute inset-0 flex items-center justify-center p-4">
-      <canvas ref={canvas} width={SIZE} height={SIZE} className="max-w-full max-h-full aspect-square border border-terminal/50 rounded-lg shadow-lg" />
+    <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-4">
+      <canvas ref={canvas} width={SIZE} height={SIZE} className="max-w-full min-h-0 aspect-square border border-terminal/50 rounded-lg shadow-lg" />
+      <p className="font-mono text-xs text-gray-500">
+        Animals and recordings by other people: type <span className="text-terminal">credits</span> in the terminal
+      </p>
     </div>
   )
 }

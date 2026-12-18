@@ -11,23 +11,35 @@ below is merged to `main`, which deploys by itself (`.github/workflows/deploy.ym
 - **Music** `scripts/score`: two orchestral pieces rendered from code to `public/audio`.
 - **Scanned surfaces** `world/scans.ts`, packed by `scripts/bake-scans.mjs` (CC0, Poly Haven).
 
-## Was in the middle of: better-looking models
-Tómas said any model may be fetched. Animals are the weakest part of the world.
-1. **Whale**: "Game-ready Humpback Whale" by Allie2k, CC-BY, Sketchfab `da07e3ff73914ff28d2b8cf9da794036`, 5k triangles,
-   no rig, head towards +z. Fits `places/whaleMaterial.ts`, which bends by position: scale to 13 m, add the `aFlip`
-   attribute for the flippers and a colour attribute, use its texture. Looked good in its own preview.
-2. **Horse**: "Rigged Mid Poly Horse" by antemeossa, CC-BY, `fea999c1d8d64eb4a9c2bb1fac1e7d83`, clips Stand, Walk,
-   WalkToStop. Not yet judged up close against ours (`places/Horses.tsx`).
-   Both download without a login from the Objaverse dataset on Hugging Face (`allenai/objaverse`, path in
-   `object-paths.json.gz`). CC-BY needs a credit in `public/models/CREDITS.md` and on the page.
-3. **Do not use** "Fox-rigged" (`b8a7c0e7…`): its material is named like a commercial game's asset, so the licence is
-   doubtful. Check that on every Sketchfab model.
-4. **Trees**: Poly Haven's firs are millions of triangles, but the twig textures of `fir_sapling` could replace the drawn
-   needles in `places/woodSpray.ts`. `boulder_01`, `tree_stump_01/02` and `rock_07/09` are usable after simplifying.
-5. No good free sheep found. Real recordings of steps, fire, wind and animals would help as much as models.
+## Done 18 Dec: real models and real recordings
+Every animal outside is now a downloaded model, baked small, and most sounds are recordings. `credits` in the terminal
+lists the makers (also `public/models/CREDITS.md`, `public/audio/world/CREDITS.md`, and a line on the map).
+- **Pipeline**: `scripts/creatures.mjs` holds one recipe per model (Sketchfab uid, licence, size); `node
+  scripts/bake-creatures.mjs <cache> public/models/world <name>` fetches (needs `SKETCHFAB_API_KEY`), fits, thins,
+  compresses and rewrites the credits. `creatures/models.ts` loads them, `creatures/actor.ts` plays clips,
+  `creatures/quadruped.ts` walks models that came without a walk. All are preloaded when the walker gets up.
+- **Whale** (Allie2k), **horses** (Bazsi1986: one draft horse, three coats from its atlas, walk and tolt), **sheep**
+  (kenchoo: 8 with horns and a lamb, own four-beat gait), **arctic fox** (raven-woods, *made with Meshy AI*, credited
+  so), **owl, ravens, gulls** (`places/Birds.tsx`, new), **seals** on a skerry west of the pier (`places/Seals.tsx`,
+  new: they flee into the water), **Samur the farm dog** (`places/Dog.tsx`, new: follows, sits, three tricks).
+- **Wood**: scanned needles, rocks and stumps from Poly Haven (`scripts/bake-foliage.mjs`, `bake-nature.mjs`).
+- **Sound**: 19 recordings, all CC0 or public domain, in `public/audio/world` (`scripts/sounds.mjs`,
+  `bake-sounds.mjs`, played by `src/utils/recordings.ts`, synthesis stays as the fallback until a file has loaded).
+- **Tools**: `recheck/model.mjs` (six views of a glb), `bones.mjs`, `profile.mjs`, `loudness.mjs`; `piece.mjs` takes
+  `QUICK=1 SIZE=w,h` for machines without a graphics card.
+- **Provenance to glance at**: the horse has leftover object names `horse-shire-tail-print` (a 3D-print file of
+  unknown origin may be inside it); the crow's material is named `M_Crow`. Both judged fine, neither proven.
+  Still do not use "Fox-rigged" (`b8a7c0e7...`) or the "Henry" horse (looks like a re-uploaded shop asset).
+- **Known rough edges**: hooves slide about a quarter at full tolt; the flying owl is a different, whiter model than
+  the sitting scan; the standing gull is a brown young bird with no feet; the stump's snow skirt looks like a fringe;
+  the black sheep is nearly a silhouette in shadow; dog.glb is 830 kB (five clips), everything else under 420 kB.
+  Models are 3.1 MB and recordings 1.1 MB in all.
 
 ## Never checked
-- Nobody has listened to any sound or music; balance was only measured.
+- Nobody has listened to any sound or music, the new recordings included: they were picked by spectrum and their
+  loudness matched to the old synthesis by measurement. Loop seams could click.
+- The new animals were judged from still frames on a machine with no graphics card: motion, frame time and draw
+  calls on a real GPU or a phone are unmeasured.
 - Real phones, Safari and Firefox. Only Chrome on Linux, and an emulated Pixel 7.
 - Game difficulty was tuned with bots. Trails, Rocks and Hopper may be too short.
 
@@ -36,7 +48,7 @@ Tómas said any model may be fetched. Animals are the weakest part of the world.
 - The door takes about 3 s to open, nearly all of it building shapes. Building them while walking indoors would hide it.
 
 ## Commands
-- `npx tsc --noEmit && npm run lint && npx vitest run && npm run build` (1229 tests; lint has 65 old warnings, 0 errors)
+- `npx tsc --noEmit && npm run lint && npx vitest run && npm run build` (1349 tests; lint has 74 warnings, 0 errors)
 - `scripts/recheck/README.md`: scripts that walk through it all in a real browser and photograph it
 - `node scripts/score/render.mjs [night]` renders the music (needs ffmpeg)
 

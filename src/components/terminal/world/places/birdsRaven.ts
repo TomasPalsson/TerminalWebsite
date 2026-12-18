@@ -1,0 +1,235 @@
+import * as THREE from 'three'
+import { Actor, slices } from '../creatures/actor'
+import { groundAt } from '../terrain'
+import { Route, eased, easedSpeed, newPose, perchToPerch } from './birdsFlight'
+import { chooseRoost, type Roost } from './birdsPerches'
+import { croak } from './birdsSound'
+
+/** The model's one long take, cut up: seconds from and to */
+const TAKES: Record<string, [number, number]> = {
+  stand: [0, 0.4],
+  caw: [0.7, 1.5],
+  peck: [1.4, 3.5],
+  look: [3.5, 4.4],
+  takeoff: [6.85, 7.55],
+  flap: [7.55, 8.35],
+  glide: [8.9, 9.6],
+  land: [9.7, 10.4],
+}
+export const ravenClips = (take: THREE.AnimationClip) => slices(take, TAKES)
+
+/** Nearer than this and it is off; still within arm's reach of somebody who comes up slowly and stops */
+const FLEE = 2.3
+const CRUISE = 8.5
+const HOP = 0.3
+type Events = { aloft: (up: boolean) => void; landed: (roost: number) => void }
+type Doing = 'stand' | 'peck' | 'look' | 'caw' | 'hop'
+
+const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
+const UP = new THREE.Vector3(0, 1, 0)
+const [PARENT, TURN, LOCAL] = [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()]
+
+/** One raven: stands about on a roost pecking, hopping and looking round, croaks, and flies to another when crowded */
+export class Raven {
+  readonly actor: Actor
+  readonly root: THREE.Object3D
+  private readonly head: THREE.Object3D | undefined
+  private readonly pose = newPose()
+  private aloft = false
+  private to: number
+  private route: Route | null = null
+  private t = 0
+  private dur = 1
+  private doing: Doing = 'stand'
+  private until = 2
+  private yaw: number
+  private readonly hop = { t: 1, x0: 0, z0: 0, yaw0: 0, x1: 0, z1: 0, yaw1: 0 }
+  private gaze = 0
+  private gazeGoal = 0
+  private gazeIn = 0
+  private croakIn: number
+  private leaveIn: number
+  private startled = -1
+
+  constructor(
+    model: { scene: THREE.Object3D; animations: THREE.AnimationClip[] },
+    clips: THREE.AnimationClip[],
+    private readonly roosts: Roost[],
+    public at: number,
+    private readonly random: () => number,
+    private readonly events: Events,
+    private readonly pitch = 1
+  ) {
+    this.actor = new Actor(model, clips)
+    this.root = this.actor.root
+    this.root.rotation.order = 'YXZ'
+    this.head = this.root.getObjectByName('CROW__Head_05')
+    this.to = at
+    this.yaw = roosts[at].face
+    this.croakIn = 6 + random() * 20
+    this.leaveIn = 35 + random() * 50
+    this.settle()
+  }
+
+  /** Touched: it bows and croaks back */
+  greet(camera: THREE.Vector3) {
+    if (this.aloft) return
+    this.act('caw', 0.9)
+    croak(camera.distanceTo(this.root.position), this.pitch, 3)
+  }
+
+  /** Its mate has gone up: it follows after a moment */
+  startle(after: number) {
+    if (!this.aloft && this.startled < 0) this.startled = after
+  }
+
+  /** The roost it is on, or on its way to */
+  get bound(): number {
+    return this.aloft ? this.to : this.at
+  }
+
+  /** `mate` is the roost the other raven is on or bound for. True on the frame it takes off. */
+  frame(dt: number, time: number, camera: THREE.Vector3, mate: number): boolean {
+    let left = false
+    if (this.aloft) this.fly(dt)
+    else left = this.perch(dt, camera, mate)
+    this.actor.update(dt)
+    this.look(dt, time, camera)
+    return left
+  }
+
+  private settle() {
+    const roost = this.roosts[this.at]
+    this.root.position.set(roost.x, roost.y, roost.z)
+    this.root.rotation.set(0, this.yaw, 0)
+    this.actor.play('stand')
+  }
+
+  private act(doing: Doing, seconds: number) {
+    this.doing = doing
+    this.until = seconds
+    if (doing === 'hop') this.startHop()
+    else this.actor.play(doing, { once: doing !== 'stand', fade: 0.25 })
+  }
+
+  /** A hop is a turn on the spot, and where there is room a short jump to one side as well */
+  private startHop() {
+    const roost = this.roosts[this.at]
+    const [h, p] = [this.hop, this.root.position]
+    const reach = roost.room * this.random()
+    const way = this.random() * Math.PI * 2
+    Object.assign(h, { t: 0, x0: p.x, z0: p.z, yaw0: this.yaw, x1: roost.x + Math.sin(way) * reach, z1: roost.z + Math.cos(way) * reach })
+    // It turns to face the way it jumps; on a gable it only swings a little either side of where it looks out
+    h.yaw1 = roost.room > 0 && reach > 0.15 ? Math.atan2(h.x1 - h.x0, h.z1 - h.z0) : roost.face + (this.random() - 0.5) * 1.6
+    this.actor.play('stand')
+  }
+
+  private hopping(dt: number) {
+    const h = this.hop
+    if (h.t >= 1) return
+    h.t = Math.min(1, h.t + dt / HOP)
+    const roost = this.roosts[this.at]
+    const [x, z] = [h.x0 + (h.x1 - h.x0) * h.t, h.z0 + (h.z1 - h.z0) * h.t]
+    const floor = roost.room > 0 ? groundAt(x, z) : roost.y
+    this.yaw = h.yaw0 + wrap(h.yaw1 - h.yaw0) * h.t
+    this.root.position.set(x, floor + Math.sin(h.t * Math.PI) * 0.09, z)
+    this.root.rotation.set(0, this.yaw, 0)
+  }
+
+  private perch(dt: number, camera: THREE.Vector3, mate: number): boolean {
+    const p = this.root.position
+    const near = Math.hypot(camera.x - p.x, camera.z - p.z)
+    this.hopping(dt)
+    this.until -= dt
+    this.leaveIn -= dt
+    this.croakIn -= dt
+    let follows = false
+    if (this.startled >= 0) {
+      this.startled -= dt
+      follows = this.startled < 0
+    }
+    const crowded = near < FLEE && Math.abs(camera.y - p.y) < 3.5
+    if (crowded || this.leaveIn < 0 || follows) {
+      this.takeOff(camera, mate)
+      return true
+    }
+    if (this.croakIn < 0 && this.hop.t >= 1) {
+      this.croakIn = 14 + this.random() * 26
+      this.act('caw', 0.9)
+      croak(camera.distanceTo(p), this.pitch, this.random() < 0.4 ? 3 : 2)
+    } else if (this.until < 0) this.next()
+    return false
+  }
+
+  private next() {
+    const roll = this.random()
+    if (roll < 0.3) this.act('hop', HOP + 0.5 + this.random())
+    else if (roll < 0.5) this.act('peck', 2.1)
+    else if (roll < 0.68) this.act('look', 0.9)
+    else this.act('stand', 1.2 + this.random() * 2.5)
+  }
+
+  private takeOff(camera: THREE.Vector3, mate: number) {
+    const p = this.root.position
+    this.to = chooseRoost(this.roosts, this.at, mate, camera, this.random())
+    const from = { x: p.x, y: p.y, z: p.z, face: this.yaw }
+    this.route = new Route(perchToPerch(from, this.roosts[this.to], groundAt, this.random() < 0.5 ? 1 : -1, 5 + this.random() * 3))
+    this.dur = this.route.length / CRUISE + 1.4
+    this.t = 0
+    this.hop.t = 1
+    this.aloft = true
+    this.startled = -1
+    this.actor.play('takeoff', { once: true, fade: 0.12 })
+    this.events.aloft(true)
+  }
+
+  private fly(dt: number) {
+    const route = this.route
+    if (!route) return
+    this.t += dt
+    const u = Math.min(1, this.t / this.dur)
+    const pose = route.at(route.length * eased(u), (route.length / this.dur) * easedSpeed(u), this.pose)
+    // Upright on the roost at both ends, lying along its way in between
+    const lying = THREE.MathUtils.smoothstep(Math.min(this.t, this.dur - this.t), 0.1, 1)
+    this.root.position.set(pose.x, pose.y, pose.z)
+    this.root.rotation.set(-pose.pitch * 0.7 * lying, pose.heading, pose.bank * lying)
+    if (this.dur - this.t < 0.78) this.actor.play('land', { once: true, fade: 0.2 })
+    else if (this.t > 0.6) this.actor.play(pose.pitch < -0.12 ? 'glide' : 'flap', { fade: 0.35 })
+    if (u >= 1) this.land()
+  }
+
+  private land() {
+    this.aloft = false
+    this.at = this.to
+    this.yaw = this.roosts[this.at].face
+    this.leaveIn = 40 + this.random() * 60
+    this.doing = 'stand'
+    this.until = 1.2
+    const roost = this.roosts[this.at]
+    this.root.position.set(roost.x, roost.y, roost.z)
+    this.root.rotation.set(0, this.yaw, 0)
+    this.events.landed(this.at)
+    this.events.aloft(false)
+  }
+
+  /** The head goes round in quick looks, at the visitor when one is near; laid over whatever the clip is doing */
+  private look(dt: number, time: number, camera: THREE.Vector3) {
+    const p = this.root.position
+    this.gazeIn -= dt
+    if (this.gazeIn < 0) {
+      this.gazeIn = 0.5 + this.random() * 1.6
+      const near = Math.hypot(camera.x - p.x, camera.z - p.z) < 14
+      const idle = Math.sin(time * 0.7 + this.pitch * 40) * 0.8
+      this.gazeGoal = this.aloft || this.doing === 'peck' ? 0 : THREE.MathUtils.clamp(near && this.random() < 0.75 ? wrap(Math.atan2(camera.x - p.x, camera.z - p.z) - this.yaw) : idle, -1.25, 1.25)
+    }
+    this.gaze = THREE.MathUtils.damp(this.gaze, this.gazeGoal, 11, dt)
+    if (!this.head?.parent || Math.abs(this.gaze) < 1e-3) return
+    this.head.parent.getWorldQuaternion(PARENT)
+    TURN.setFromAxisAngle(UP, this.gaze)
+    this.head.quaternion.premultiply(LOCAL.copy(PARENT).invert().multiply(TURN).multiply(PARENT))
+  }
+
+  dispose() {
+    this.actor.dispose()
+  }
+}

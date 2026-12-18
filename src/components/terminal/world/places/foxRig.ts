@@ -3,25 +3,26 @@ import * as THREE from 'three'
 export type Vec3 = [number, number, number]
 
 /**
- * The fox in its rest pose stands on the origin facing +z, x to its left, y up. Everything that moves is moved by the
- * vertex shader from two attributes and a handful of uniforms, so one skin serves the fur, the shadow and the eyes.
+ * The fox in its rest pose stands on the origin facing +z, x to its left, y up, as the model is baked (see
+ * scripts/creatures.mjs). Everything that moves is moved by the vertex shader from two attributes and a handful of
+ * uniforms, so one skin serves the fur, the shadow and the eyes. The joints below were read off the model.
  */
 type Limb = { hip: Vec3; knee: Vec3; ankle: Vec3; paw: Vec3; radius: number }
 
 const mirror = ([x, y, z]: Vec3): Vec3 => [-x, y, z]
-const FRONT: Limb = { hip: [0.064, 0.235, 0.115], knee: [0.066, 0.125, 0.108], ankle: [0.064, 0.055, 0.124], paw: [0.064, 0.014, 0.154], radius: 0.034 }
-const HIND: Limb = { hip: [0.07, 0.235, -0.118], knee: [0.076, 0.13, -0.088], ankle: [0.07, 0.078, -0.15], paw: [0.07, 0.014, -0.123], radius: 0.046 }
+const FRONT: Limb = { hip: [0.052, 0.2, 0.178], knee: [0.052, 0.128, 0.182], ankle: [0.052, 0.05, 0.186], paw: [0.052, 0.012, 0.205], radius: 0.03 }
+const HIND: Limb = { hip: [0.062, 0.215, -0.095], knee: [0.066, 0.135, -0.045], ankle: [0.066, 0.085, -0.085], paw: [0.066, 0.012, -0.06], radius: 0.04 }
 const flip = (l: Limb): Limb => ({ ...l, hip: mirror(l.hip), knee: mirror(l.knee), ankle: mirror(l.ankle), paw: mirror(l.paw) })
 
 /** Front left, front right, hind left, hind right */
 export const LEGS: Limb[] = [FRONT, flip(FRONT), HIND, flip(HIND)]
 
-export const NECK: Vec3 = [0, 0.3, 0.185]
-export const SPINE: Vec3 = [0, 0.235, -0.14]
-export const TAIL = { root: [0, 0.27, -0.225] as Vec3, dir: new THREE.Vector3(0, -0.34, -1).normalize(), length: 0.56 }
-export const EAR_BASE = (side: number): Vec3 => [side * 0.034, 0.392, 0.305]
-export const EYE_AT = (side: number): Vec3 => [side * 0.031, 0.371, 0.368]
-export const EYE_Y = 0.371
+export const NECK: Vec3 = [0, 0.27, 0.17]
+export const SPINE: Vec3 = [0, 0.2, -0.1]
+/** The model carries its brush in a curl; foxDress lays it out straight along `dir` so the shader can swing it */
+export const TAIL = { root: [0, 0.218, -0.14] as Vec3, dir: new THREE.Vector3(0, -0.25, -1).normalize(), length: 0.37 }
+export const EAR_BASE = (side: number): Vec3 => [side * 0.045, 0.36, 0.25]
+export const EYE_Y = 0.313
 
 /** One 4-vector per kind of motion, set every frame (see foxPose.ts for what the numbers mean) */
 export type FoxUniforms = {
@@ -69,6 +70,7 @@ export const RIG_HEAD = /* glsl */ `
   const vec3 ANKLE[4] = ${arr((l) => l.ankle)};
   const vec3 NECK = ${v3(NECK)};
   const vec3 SPINE = ${v3(SPINE)};
+  const vec3 EAR = ${v3(EAR_BASE(1))};
   const vec3 TAIL_ROOT = ${v3(TAIL.root)};
   const vec3 TAIL_DIR = ${v3(TAIL.dir.toArray())};
   const float TAIL_LEN = ${TAIL.length.toFixed(3)};
@@ -129,21 +131,21 @@ export const RIG_HEAD = /* glsl */ `
       turnX(HIP[leg], uHip[leg] * aRig.y);
     }
     if (aBody.z != 0.0) {
-      vec3 base = vec3(aBody.z * 0.034, 0.392, 0.305);
       bool left = aBody.z > 0.0;
-      turnX(base, left ? uEars.y : uEars.w);
-      turnY(base, left ? uEars.x : uEars.z);
+      vec3 base = vec3(left ? EAR.x : -EAR.x, EAR.yz);
+      turnX(base, (left ? uEars.y : uEars.w) * abs(aBody.z));
+      turnY(base, (left ? uEars.x : uEars.z) * abs(aBody.z));
     }
     if (aBody.y > 0.0) moveTail();
     if (aBody.w > 3.0) gP.y = ${EYE_Y.toFixed(4)} + (gP.y - ${EYE_Y.toFixed(4)}) * max(uHead.w, 0.08);
     turnZ(NECK, uHead.z * aBody.x);
     turnX(NECK, uHead.y * aBody.x);
     turnY(NECK, uHead.x * aBody.x);
-    float along = smoothstep(-0.17, 0.18, rest.z);
+    float along = smoothstep(-0.13, 0.17, rest.z);
     turnX(SPINE, uBody.y * along);
     turnY(SPINE, uBody.z * along);
     // Sitting, the rump tucks in under the back, so the torso is not a ferret's
-    if (uBody.w > 0.0 && (aRig.x < 0.5 || aRig.x > 2.5)) gP.z = mix(gP.z, 0.12 + (gP.z - 0.12) * 0.66, uBody.w * smoothstep(0.1, -0.06, gP.z));
+    if (uBody.w > 0.0 && (aRig.x < 0.5 || aRig.x > 2.5)) gP.z = mix(gP.z, 0.1 + (gP.z - 0.1) * 0.66, uBody.w * smoothstep(0.08, -0.05, gP.z));
     if (uCurl > 0.0001) bend(uCurl);
     gP.y += uBody.x;
   }

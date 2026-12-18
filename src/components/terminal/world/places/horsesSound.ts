@@ -1,4 +1,5 @@
 import { liveContext } from '../../../../utils/audio'
+import { playRecording, type RecordingKey } from '../../../../utils/recordings'
 import type { HorseSound } from './horsesWander'
 
 let noise: AudioBuffer | null = null
@@ -86,9 +87,14 @@ function neigh(ctx: AudioContext, out: AudioNode) {
 const VOICES: Record<HorseSound, (ctx: AudioContext, out: AudioNode) => void> = { snort, neigh, crunch }
 const LOUDNESS: Record<HorseSound, number> = { snort: 0.5, neigh: 0.28, crunch: 0.55 }
 
-/** Plays one horse sound; `near` is 0 (far) to 1 (at your shoulder) */
+/** The real horse for each sound, and how loud to play it so it sits where the made one did */
+const RECORDED: Record<HorseSound, [RecordingKey, number]> = { snort: ['snort', 0.14], neigh: ['neigh', 0.3], crunch: ['chew', 0.13] }
+
+/** Plays one horse sound; `near` is 0 (far) to 1 (at your shoulder). A recording when it has arrived, made from noise until then */
 export function playHorse(sound: HorseSound, near = 1) {
   try {
+    const [key, gain] = RECORDED[sound]
+    if (playRecording(key, { gain: gain * near })) return
     const ctx = liveContext()
     if (!ctx) return
     const out = ctx.createGain()

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { PLACES } from '../terrain'
-import { distToPath, layoutWood } from './woodLayout'
+import { PLACES, SEA_LEVEL, groundAt, shoreAt } from '../terrain'
+import { BEACH, ROCK_PARTS, distToPath, layoutWood } from './woodLayout'
 
 const layout = layoutWood()
 const wood = layout.trees.filter((t) => t.group < 2 && t.kind !== 'bush')
@@ -59,5 +59,64 @@ describe('the lone trees', () => {
         .filter(([id]) => id !== 'forest')
         .forEach(([, p]) => expect(Math.hypot(t.x - p.x, t.z - p.z)).toBeGreaterThan(p.r))
     })
+  })
+})
+
+describe('rocks and stumps', () => {
+  const things = [...layout.rocks.map((r) => ({ ...r, reach: r.r * 0.72 })), ...layout.stumps.map((s) => ({ ...s, reach: s.radius }))]
+  const places = Object.entries(PLACES).filter(([id]) => id !== 'forest')
+  const onBeach = layout.rocks.filter((r) => r.z < shoreAt(r.x) + BEACH)
+
+  it('lie in the wood, over the land and along the shore', () => {
+    expect(layout.rocks.filter((r) => !r.lone).length).toBeGreaterThanOrEqual(20)
+    expect(layout.rocks.filter((r) => r.lone).length).toBeGreaterThanOrEqual(30)
+    expect(layout.rocks.length).toBeLessThan(90)
+    expect(onBeach.length).toBeGreaterThanOrEqual(12)
+    expect(layout.stumps.filter((s) => !s.lone).length).toBeGreaterThanOrEqual(12)
+    expect(layout.stumps.filter((s) => s.lone).length).toBeGreaterThanOrEqual(4)
+  })
+
+  it('keep off the path through the wood and out of every place', () => {
+    things.forEach((t) => {
+      expect(distToPath(t.x, t.z) - t.reach).toBeGreaterThanOrEqual(2)
+      places.forEach(([, p]) => expect(Math.hypot(t.x - p.x, t.z - p.z) - t.reach).toBeGreaterThan(p.r))
+    })
+  })
+
+  it('leave the ways from the cabin to each place open', () => {
+    const between = (x: number, z: number, p: { x: number; z: number }) => {
+      const [dx, dz] = [p.x - PLACES.cabin.x, p.z - PLACES.cabin.z]
+      const t = Math.min(1, Math.max(0, ((x - PLACES.cabin.x) * dx + (z - PLACES.cabin.z) * dz) / (dx * dx + dz * dz)))
+      return Math.hypot(x - PLACES.cabin.x - dx * t, z - PLACES.cabin.z - dz * t)
+    }
+    things.filter((t) => t.lone).forEach((t) => {
+      expect(Math.hypot(t.x - PLACES.cabin.x, t.z - PLACES.cabin.z)).toBeGreaterThanOrEqual(14)
+      places.forEach(([id, p]) => {
+        if (id !== 'cabin') expect(between(t.x, t.z, p) - t.reach).toBeGreaterThanOrEqual(3.5)
+      })
+    })
+  })
+
+  it('on the beach lie dry, a step or more from the water', () => {
+    onBeach.forEach((r) => {
+      expect(r.z - shoreAt(r.x)).toBeGreaterThan(1.5)
+      expect(groundAt(r.x, r.z)).toBeGreaterThan(SEA_LEVEL + 0.25)
+    })
+  })
+
+  it('stand clear of every trunk', () => {
+    const trunks = layout.trees.filter((t) => t.kind !== 'bush')
+    things.forEach((t) => trunks.forEach((tree) => expect(Math.hypot(t.x - tree.x, t.z - tree.z)).toBeGreaterThan(t.reach + tree.r)))
+  })
+
+  it('are part sunk in the snow, and of every shape in the set', () => {
+    layout.rocks.forEach((r) => {
+      expect(r.sink).toBeGreaterThan(0.2)
+      expect(r.sink).toBeLessThan(0.5)
+      expect(r.r).toBeGreaterThan(0.2)
+      expect(r.r).toBeLessThanOrEqual(1.5)
+    })
+    expect(new Set(layout.rocks.map((r) => r.part)).size).toBe(ROCK_PARTS)
+    layout.stumps.forEach((s) => expect(s.radius).toBeLessThanOrEqual(0.42))
   })
 })

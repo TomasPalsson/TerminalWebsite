@@ -1,16 +1,20 @@
 'use client'
 
 import React, { useMemo } from 'react'
+import { useTexture } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { Touchable } from '../../touch/Touchable'
 import type { Touch } from '../../touch/touches'
 import { useSolids } from '../colliders'
+import { useCreature } from '../creatures/models'
 import { plant, furnish, solidsOf } from './woodBuild'
 import { layoutWood } from './woodLayout'
+import { NEEDLES_URL, dressNeedles } from './woodNeedles'
 import { Owl } from './woodOwl'
 import { Powder } from './woodPowder'
 import { Shaker } from './woodShake'
+import { rocksMesh, stumpsMesh } from './woodStones'
 
 const TRUNK: [number, number, number] = [1.5, 3.2, 1.5]
 /** The owl who lives nearest the middle of the path */
@@ -22,16 +26,20 @@ function Shakeable({ x, y, z, touch }: { x: number; y: number; z: number; touch:
   return <Touchable touch={touch} at={[x, y + 1.6, z]} size={TRUNK} />
 }
 
-/** The wood by the farm road and the elf rock, and the lone trees, rocks and bushes over the land */
+/** The wood by the farm road and the elf rock, and the lone trees, rocks, stumps and bushes over the land */
 export function Wood() {
+  const needles = useTexture(NEEDLES_URL, dressNeedles)
+  const { scene: rocks } = useCreature('rocks')
+  const { scene: stump } = useCreature('stump')
   const world = useMemo(() => {
     const layout = layoutWood()
-    const planted = plant(layout)
+    const planted = plant(needles, layout)
     const powder = new Powder()
     const shaker = new Shaker(planted.targets, planted.crowns, powder)
     const touches = planted.shakeAt.map((_, i): Touch => ({ label: 'Spruce · shake off the snow', fx: 'leaves', act: () => shaker.shake(i) }))
-    return { layout, planted, powder, shaker, touches, props: [furnish(layout, false), furnish(layout, true)], solids: solidsOf(layout) }
-  }, [])
+    const props = [furnish(needles, layout), rocksMesh(rocks, layout.rocks.filter((r) => !r.lone)), rocksMesh(rocks, layout.rocks.filter((r) => r.lone)), stumpsMesh(stump, layout.stumps)]
+    return { layout, planted, powder, shaker, touches, props, solids: solidsOf(layout) }
+  }, [needles, rocks, stump])
   useSolids(world.solids)
   useFrame((state, dt) => {
     const step = Math.min(dt, 0.05)

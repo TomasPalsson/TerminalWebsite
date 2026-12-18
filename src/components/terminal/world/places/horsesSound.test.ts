@@ -46,4 +46,22 @@ describe('horse sounds', () => {
     again.playHorse('crunch')
     expect(crunch.made.filter((k) => k === 'source').length).toBeGreaterThanOrEqual(4)
   })
+
+  it('plays the real horse instead once its recording has arrived, quieter from further off', async () => {
+    vi.resetModules()
+    const { ctx, made } = fakeContext()
+    const playRecording = vi.fn(() => true)
+    vi.doMock('../../../../utils/audio', () => ({ liveContext: () => ctx }))
+    vi.doMock('../../../../utils/recordings', () => ({ playRecording }))
+    const { playHorse } = await import('./horsesSound')
+    playHorse('neigh', 1)
+    playHorse('neigh', 0.5)
+    playHorse('crunch', 1)
+    expect(made).toHaveLength(0)
+    const [near, far, bite] = playRecording.mock.calls as unknown as [string, { gain: number }][]
+    expect(near[0]).toBe('neigh')
+    expect(far[1].gain).toBeCloseTo(near[1].gain / 2)
+    expect(bite[0]).toBe('chew')
+    vi.doUnmock('../../../../utils/recordings')
+  })
 })

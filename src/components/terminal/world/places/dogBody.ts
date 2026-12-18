@@ -1,0 +1,128 @@
+import * as THREE from 'three'
+import { Actor } from '../creatures/actor'
+import { snowLit } from '../creatures/models'
+import { boneNamed, legAt, legBeats, turnAbout, type Legs } from '../creatures/quadruped'
+import { PACE, type DogMind, type Trick } from './dogMind'
+
+type Model = { scene: THREE.Object3D; animations: THREE.AnimationClip[] }
+
+/** The model's clips, by what the dog is doing */
+const CLIP = { stand: '0|standing_0', sit: '0|sitting_0' }
+const TRICK_CLIP: Record<Trick, string> = { paw: '0|shake_0', rollover: '0|rollover_0', playDead: '0|play_dead_0' }
+
+/** Joints of one leg from the body down, by the start of their names in the model */
+const LEG_BONES: Legs<string[]> = [
+  ['L_shoulder_jnt', 'L_elbow_jnt', 'L_wrist_jnt'],
+  ['R_shoulder_jnt', 'R_elbow_jnt', 'R_wrist_jnt'],
+  ['L_hip_jnt', 'L_knee_jnt', 'L_ankle_jnt'],
+  ['R_hip_jnt', 'R_knee_jnt', 'R_ankle_jnt'],
+]
+/** How far each joint folds at the top of a step, radians: fore legs fold back at the elbow, hind legs at the hock */
+const FOLD: Legs<[number, number]> = [[0.75, 0.45], [0.75, 0.45], [0.38, -0.6], [0.38, -0.6]]
+/** Shoulder or hip to the paw, metres: how much lower the body rides when the legs are spread */
+const LEG = 0.3
+
+/** Metres covered in one round of the legs, by pace */
+const strideAt = (speed: number) => 0.34 + 0.2 * Math.min(speed, PACE.run)
+const smoothstep = (lo: number, hi: number, v: number) => {
+  const t = Math.min(1, Math.max(0, (v - lo) / (hi - lo)))
+  return t * t * (3 - 2 * t)
+}
+
+const UP = new THREE.Vector3(0, 1, 0)
+const RIGHT = new THREE.Vector3()
+
+/** The dog as it is seen: one model, the clip that fits its mood, and its legs, head and tail moved on top */
+export class DogBody {
+  readonly actor: Actor
+  readonly root: THREE.Object3D
+  private readonly legs: Legs<(THREE.Object3D | undefined)[]>
+  private readonly neck: (THREE.Object3D | undefined)[]
+  private readonly tail: (THREE.Object3D | undefined)[]
+  private readonly spine: THREE.Object3D | undefined
+  private coat: THREE.MeshStandardMaterial | undefined
+  /** Where the legs are in their round, in turns; only ever counted up here */
+  phase = 0
+  private doing = ''
+
+  constructor(model: Model) {
+    this.actor = new Actor(model)
+    this.root = this.actor.root
+    this.root.rotation.order = 'YXZ'
+    this.root.traverse((o) => {
+      const mesh = o as THREE.Mesh
+      if (!mesh.isMesh) return
+      mesh.castShadow = true
+      mesh.material = this.coat ??= snowLit(mesh.material as THREE.Material, 0.22)
+    })
+    const find = (start: string) => boneNamed(this.root, start)
+    this.legs = LEG_BONES.map((names) => names.map(find)) as Legs<(THREE.Object3D | undefined)[]>
+    this.neck = ['neck_base_jnt', 'neck_mid_jnt', 'head_jnt'].map(find)
+    this.tail = ['tail_1_jnt', 'tail_2_jnt', 'tail_3_jnt', 'tail_4_jnt'].map(find)
+    this.spine = find('spine_1_jnt')
+    this.actor.play(CLIP.sit, { fade: 0 })
+  }
+
+  /** The clip for what the mind is up to; a trick starts from its beginning every time */
+  private act(mind: DogMind) {
+    const want = mind.trick ? `trick:${mind.trick}` : mind.sitting ? 'sit' : 'stand'
+    if (want === this.doing) return
+    this.doing = want
+    if (mind.trick) this.actor.play(TRICK_CLIP[mind.trick], { fade: 0.4, once: true })
+    else this.actor.play(mind.sitting ? CLIP.sit : CLIP.stand, { fade: 0.45 })
+  }
+
+  /** One frame: `floor` is the height of the ground at a point, `time` any running clock in seconds */
+  pose(mind: DogMind, dt: number, time: number, floor: (x: number, z: number) => number) {
+    this.act(mind)
+    this.actor.update(dt)
+    const [sin, cos] = [Math.sin(mind.heading), Math.cos(mind.heading)]
+    const going = smoothstep(0.05, 0.5, mind.speed)
+    this.phase += (mind.speed * dt) / strideAt(mind.speed)
+    // Nose up on the way uphill, and a little bounce in the trot
+    const slope = Math.atan2(floor(mind.x - sin * 0.22, mind.z - cos * 0.22) - floor(mind.x + sin * 0.22, mind.z + cos * 0.22), 0.44)
+    const reach = going * Math.min(0.52, 0.3 + 0.06 * mind.speed)
+    // Legs spread wide reach less far down: the body sinks by as much, and bounces a little in the trot
+    const sink = LEG * (1 - Math.cos(reach)) * 0.8
+    const bounce = going * 0.012 * Math.abs(Math.sin(this.phase * Math.PI * 2))
+    this.root.position.set(mind.x, floor(mind.x, mind.z) + bounce - sink, mind.z)
+    this.root.rotation.set(slope, mind.heading, 0)
+    this.root.updateMatrixWorld(true)
+    RIGHT.set(cos, 0, -sin)
+    if (going > 0) this.stride(mind.speed, going, reach)
+    this.carry(mind, time, going)
+  }
+
+  /** Swings the four legs for the pace it is going at */
+  private stride(speed: number, going: number, reach: number) {
+    const gallop = smoothstep(PACE.trot * 1.5, PACE.run, speed)
+    const beats = legBeats(smoothstep(PACE.walk, PACE.trot, speed), gallop)
+    this.legs.forEach(([upper, middle, lower], leg) => {
+      const { swing, lift } = legAt(this.phase + beats[leg])
+      const [fold, counter] = FOLD[leg]
+      turnAbout(upper, RIGHT, -reach * swing - lift * going * 0.22)
+      turnAbout(middle, RIGHT, lift * going * fold)
+      turnAbout(lower, RIGHT, lift * going * counter)
+    })
+    const round = this.phase * Math.PI * 2
+    // The back swings from side to side with the hind legs, and at a gallop bends and stretches with every bound
+    turnAbout(this.spine, UP, going * 0.06 * Math.sin(round))
+    turnAbout(this.spine, RIGHT, gallop * 0.06 * Math.sin(round + 1.2))
+  }
+
+  /** Head towards whoever it is watching, tail going */
+  private carry(mind: DogMind, time: number, going: number) {
+    const lift = mind.look.pitch * (mind.sitting ? 0.35 : 1)
+    for (const bone of this.neck) {
+      turnAbout(bone, UP, mind.look.yaw / this.neck.length)
+      turnAbout(bone, RIGHT, -lift / this.neck.length)
+    }
+    const beat = Math.sin(time * (9 + 5 * mind.wag)) * (0.1 + 0.3 * mind.wag) * (1 - 0.4 * going)
+    this.tail.forEach((bone, i) => turnAbout(bone, UP, beat * (0.5 + i * 0.25)))
+  }
+
+  dispose() {
+    this.coat?.dispose()
+    this.actor.dispose()
+  }
+}

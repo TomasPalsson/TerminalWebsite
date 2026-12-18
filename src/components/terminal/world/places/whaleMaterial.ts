@@ -60,19 +60,25 @@ const WET = /* glsl */ `
   totalEmissiveRadiance += (diffuseColor.rgb * 0.5 + 0.006) * (vec3(0.05, 0.075, 0.1) + uAuroraTint * 0.07) * (0.5 + 0.5 * up.y);
 `
 
+/** Gives a standard material's shader the wet look: call from `onBeforeCompile`. The seals wear it too. */
+export function wetSkin(shader: { uniforms: Record<string, THREE.IUniform>; fragmentShader: string }) {
+  shader.uniforms.uAuroraTint = worldUniforms.uAuroraTint
+  const moon = `const vec3 MOON_DIR = vec3(${MOON.toArray().map((v) => v.toFixed(5)).join(',')});`
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <common>', `#include <common>\nuniform vec3 uAuroraTint;\n${moon}`)
+    .replace('#include <emissivemap_fragment>', WET)
+}
+
 /** Dark, wet and smooth; bends in the vertex shader. One material for the whole animal, painted by the model's own maps. */
 export function whaleMaterial(skin: Pick<THREE.MeshStandardMaterial, 'map' | 'normalMap'>): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({ map: skin.map, normalMap: skin.normalMap, roughness: 0.42, metalness: 0.02 })
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { ...swim, uAuroraTint: worldUniforms.uAuroraTint })
+    Object.assign(shader.uniforms, swim)
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aFlip;\nuniform float uPhase, uBend, uFlip, uArch;')
       .replace('#include <beginnormal_vertex>', BEND_NORMAL)
       .replace('#include <begin_vertex>', BEND_POSITION)
-    const moon = `const vec3 MOON_DIR = vec3(${MOON.toArray().map((v) => v.toFixed(5)).join(',')});`
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform vec3 uAuroraTint;\n${moon}`)
-      .replace('#include <emissivemap_fragment>', WET)
+    wetSkin(shader)
   }
   return material
 }

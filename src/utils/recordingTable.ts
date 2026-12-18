@@ -1,0 +1,22 @@
+/** Written by scripts/bake-sounds.mjs: where each take, or the loop, lies in its file (seconds). Do not edit by hand. */
+export const RECORDING_TABLE = {
+  step: { file: 'step.mp3', takes: [[0.048, 0.557], [0.708, 0.657], [1.468, 0.607], [2.178, 0.637], [2.918, 0.607], [3.628, 0.617]], seconds: 4.36 },
+  wind: { file: 'wind.mp3', loop: [0.25, 14], seconds: 14.5 },
+  gust: { file: 'gust.mp3', loop: [0.25, 10], seconds: 10.5 },
+  sea: { file: 'sea.mp3', loop: [0.25, 16], seconds: 16.5 },
+  fire: { file: 'fire.mp3', loop: [0.25, 12], seconds: 12.5 },
+  snort: { file: 'snort.mp3', takes: [[0.048, 0.507], [0.658, 0.477], [1.238, 0.517]], seconds: 1.87 },
+  neigh: { file: 'neigh.mp3', takes: [[0.048, 1.557], [1.708, 1.957], [3.768, 1.657]], seconds: 5.54 },
+  chew: { file: 'chew.mp3', takes: [[0.048, 0.807], [0.958, 1.007], [2.068, 1.007]], seconds: 3.19 },
+  baa: { file: 'baa.mp3', takes: [[0.048, 0.857], [1.008, 0.857], [1.968, 0.857], [2.928, 0.857], [3.888, 0.857], [4.848, 0.857]], seconds: 5.82 },
+  foxBark: { file: 'foxBark.mp3', takes: [[0.048, 1.257], [1.408, 1.157], [2.668, 1.057]], seconds: 3.84 },
+  whaleSong: { file: 'whaleSong.mp3', takes: [[0.048, 10.257], [10.408, 9.957], [20.468, 4.557]], seconds: 25.14 },
+  sealRoar: { file: 'sealRoar.mp3', takes: [[0.048, 0.857], [1.008, 1.057]], seconds: 2.18 },
+  gullCry: { file: 'gullCry.mp3', takes: [[0.048, 4.457], [4.608, 1.477]], seconds: 6.2 },
+  ravenCroak: { file: 'ravenCroak.mp3', takes: [[0.048, 0.417], [0.568, 0.417], [1.088, 0.417], [1.608, 0.417]], seconds: 2.14 },
+  owlHoot: { file: 'owlHoot.mp3', takes: [[0.048, 1.157], [1.308, 0.907], [2.318, 1.657]], seconds: 4.09 },
+  simmer: { file: 'simmer.mp3', loop: [0.25, 9], seconds: 9.5 },
+  drip: { file: 'drip.mp3', takes: [[0.048, 0.457], [0.608, 0.457], [1.168, 0.457], [1.728, 0.457], [2.288, 0.457], [2.848, 0.457]], seconds: 3.42 },
+  iceCrack: { file: 'iceCrack.mp3', takes: [[0.048, 0.457], [0.608, 1.107], [1.818, 0.807], [2.728, 0.907]], seconds: 3.75 },
+  dogBark: { file: 'dogBark.mp3', takes: [[0.048, 0.397], [0.548, 0.437], [1.088, 0.437], [1.628, 0.457]], seconds: 2.2 },
+} as const

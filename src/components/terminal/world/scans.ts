@@ -120,7 +120,7 @@ function coverTrees(wood: THREE.Object3D | undefined, scans: Scans) {
 
 /** Places built of still things in plain vertex colours, and what their greys are made of */
 const COVERED: Record<string, 'rock' | 'wood'> = {
-  cabin: 'wood', cairns: 'rock', campfire: 'rock', farm: 'wood', hotSpring: 'rock', iceCave: 'rock', lighthouse: 'rock', pier: 'wood', starHill: 'rock', signpost: 'wood',
+  cabin: 'wood', cairns: 'rock', campfire: 'rock', farm: 'wood', hotSpring: 'rock', iceCave: 'rock', lighthouse: 'rock', pier: 'wood', seals: 'rock', starHill: 'rock', signpost: 'wood',
 }
 const PLAIN = new Set(['position', 'normal', 'color', 'uv'])
 

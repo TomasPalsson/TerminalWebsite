@@ -1,12 +1,10 @@
 import * as THREE from 'three'
-import { seededRandom } from '../../random'
 import type { Solid } from '../colliders'
 import { groundAt } from '../terrain'
 import { BIRCH_SHAPES, birchGeometry } from './woodBirch'
 import { layoutWood, type Tree, type WoodLayout } from './woodLayout'
-import { frondTexture } from './woodFrond'
 import { MeshBuilder, placed } from './woodMesh'
-import { boulderGeometry, logGeometry, snagGeometry, stumpGeometry } from './woodRocks'
+import { logGeometry, snagGeometry } from './woodDeadwood'
 import { swayMaterial } from './woodShader'
 import type { Crown, ShakeTarget } from './woodShake'
 import { SPRUCE_H, SPRUCE_SHAPES, bushGeometry, spruceGeometry } from './woodSpruce'
@@ -25,10 +23,9 @@ type Bucket = { kind: Tree['kind']; variant: number; group: number; trees: Tree[
 type Skins = Record<'spruce' | 'birch' | 'bush' | 'prop', THREE.MeshStandardMaterial>
 let skins: Skins | null = null
 
-/** Made on first use: painting the needles wants a browser */
-function materials(): Skins {
+/** Made on first use, when the picture of the needles has come */
+function materials(needles: THREE.Texture): Skins {
   if (skins) return skins
-  const needles = frondTexture()
   skins = {
     spruce: swayMaterial({ height: SPRUCE_H, amp: 0.13, flutter: 0.012, shake: true, key: 'spruce', needles }),
     birch: swayMaterial({ height: 5, amp: 0.11, flutter: 0.022, shake: false, key: 'birch' }),
@@ -68,11 +65,11 @@ function setTree(mesh: THREE.InstancedMesh, i: number, t: Tree) {
 }
 
 /** Every tree as instances, a mesh for each kind of tree in each part of the world, so what is behind you is not drawn */
-export function plant(layout: WoodLayout = layoutWood()): Planted {
+export function plant(needles: THREE.Texture, layout: WoodLayout = layoutWood()): Planted {
   const planted: Planted = { meshes: [], targets: [], crowns: [], shakeAt: [] }
   bucketsOf(layout.trees).forEach(({ kind, variant, trees }) => {
     const geometry = modelOf(kind, variant).clone()
-    const mesh = new THREE.InstancedMesh(geometry, materials()[kind], trees.length)
+    const mesh = new THREE.InstancedMesh(geometry, materials(needles)[kind], trees.length)
     const load = new THREE.InstancedBufferAttribute(new Float32Array(trees.length * 2), 2).setUsage(THREE.DynamicDrawUsage)
     if (kind === 'spruce') geometry.setAttribute('aLoad', load)
     trees.forEach((t, i) => {
@@ -92,26 +89,19 @@ export function plant(layout: WoodLayout = layoutWood()): Planted {
   return planted
 }
 
-/** Boulders, stumps, logs, dead trees and tracks of one part of the land, as a single mesh */
-export function furnish(layout: WoodLayout, lone: boolean): THREE.Mesh {
+/** Logs, dead trees and tracks of the wood, as a single mesh */
+export function furnish(needles: THREE.Texture, layout: WoodLayout): THREE.Mesh {
   const b = new MeshBuilder()
-  const random = seededRandom(lone ? 77 : 78)
-  layout.boulders.filter((r) => r.lone === lone).forEach((r) => {
-    b.append(placed(boulderGeometry(r.seed, r.w, r.h, r.d), [r.x, groundAt(r.x, r.z) + r.h * 0.12, r.z], random() * 6.28))
+  layout.logs.forEach((l) => {
+    const [cx, cz] = [Math.cos(l.yaw) * l.length * 0.5, -Math.sin(l.yaw) * l.length * 0.5]
+    const [y0, y1] = [groundAt(l.x - cx, l.z - cz), groundAt(l.x + cx, l.z + cz)]
+    b.append(placed(logGeometry(l.seed, l.length, l.radius), [l.x, Math.min(y0, y1) + Math.abs(y1 - y0) / 2 - l.radius * 0.35, l.z], l.yaw, Math.atan2(y1 - y0, l.length)))
   })
-  layout.stumps.filter((s) => s.lone === lone).forEach((s) => b.append(placed(stumpGeometry(s.seed, s.radius, s.height), [s.x, groundAt(s.x, s.z), s.z], random() * 6.28)))
-  if (!lone) {
-    layout.logs.forEach((l) => {
-      const [cx, cz] = [Math.cos(l.yaw) * l.length * 0.5, -Math.sin(l.yaw) * l.length * 0.5]
-      const [y0, y1] = [groundAt(l.x - cx, l.z - cz), groundAt(l.x + cx, l.z + cz)]
-      b.append(placed(logGeometry(l.seed, l.length, l.radius), [l.x, Math.min(y0, y1) + Math.abs(y1 - y0) / 2 - l.radius * 0.35, l.z], l.yaw, Math.atan2(y1 - y0, l.length)))
-    })
-    layout.snags.forEach((s) => b.append(placed(snagGeometry(s.seed), [s.x, groundAt(s.x, s.z) - 0.05, s.z], s.yaw)))
-    layout.trails.forEach((t) => addTrail(b, t))
-  }
-  const mesh = new THREE.Mesh(b.build(), materials().prop)
+  layout.snags.forEach((s) => b.append(placed(snagGeometry(s.seed), [s.x, groundAt(s.x, s.z) - 0.05, s.z], s.yaw)))
+  layout.trails.forEach((t) => addTrail(b, t))
+  const mesh = new THREE.Mesh(b.build(), materials(needles).prop)
   mesh.receiveShadow = true
-  mesh.castShadow = !lone
+  mesh.castShadow = true
   return mesh
 }
 
@@ -119,7 +109,7 @@ export function furnish(layout: WoodLayout, lone: boolean): THREE.Mesh {
 export function solidsOf(layout: WoodLayout): Solid[] {
   return [
     ...layout.trees.filter((t) => t.kind !== 'bush').map((t) => ({ x: t.x, z: t.z, r: t.r })),
-    ...layout.boulders.map((r) => ({ x: r.x, z: r.z, r: Math.max(r.w, r.d) * 0.78 })),
+    ...layout.rocks.map((r) => ({ x: r.x, z: r.z, r: r.r * 0.72 })),
     ...layout.stumps.map((s) => ({ x: s.x, z: s.z, r: s.radius * 1.15 })),
     ...layout.logs.map((l) => ({ x: l.x, z: l.z, w: l.length, d: l.radius * 2 + 0.1, turn: l.yaw })),
     ...layout.snags.map((s) => ({ x: s.x, z: s.z, r: 0.32 })),

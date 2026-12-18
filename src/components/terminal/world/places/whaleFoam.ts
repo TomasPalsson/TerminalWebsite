@@ -54,8 +54,8 @@ export type Foam = {
   ring: (x: number, z: number, reach: number, strength: number, delay?: number, fill?: number) => void
 }
 
-/** Foam and ripples on the sea, all in one draw call */
-export function createFoam(): Foam {
+/** Foam and ripples on the sea, all in one draw call. `clock` is the seconds the rings are timed by: the whale's, unless another place brings its own. */
+export function createFoam(clock: { value: number } = fxClock): Foam {
   const geometry = new THREE.InstancedBufferGeometry()
   const quad = new THREE.PlaneGeometry(2, 2)
   geometry.index = quad.index
@@ -70,7 +70,7 @@ export function createFoam(): Foam {
   const material = new THREE.ShaderMaterial({
     vertexShader: FOAM_VERT,
     fragmentShader: FOAM_FRAG,
-    uniforms: { uNow: fxClock, uTint: worldUniforms.uAuroraTint },
+    uniforms: { uNow: clock, uTint: worldUniforms.uAuroraTint },
     transparent: true,
     depthWrite: false,
     polygonOffset: true,
@@ -84,7 +84,7 @@ export function createFoam(): Foam {
   const ring: Foam['ring'] = (x, z, reach, strength, delay = 0, fill = 0) => {
     const k = next * 4
     next = (next + 1) % RINGS
-    rings.set([x, z, fxClock.value + delay, reach], k)
+    rings.set([x, z, clock.value + delay, reach], k)
     // Bigger rings last longer and slow down
     par.set([strength, 4 + reach * 0.35, fill, 3.2 / (1 + reach * 0.12)], k)
     ringAttr.needsUpdate = true

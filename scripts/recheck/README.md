@@ -20,4 +20,5 @@ Pictures land in `shots/`. Set `CHROME=/path/to/chrome` if Chrome is not install
 | `piece.mjs File Component out.png "x,y,z>tx,ty,tz"` | One place from `world/places` by itself, with its cost |
 | `game.mjs id out.png` | One game outside the room |
 | `door.mjs`, `worldcost.mjs`, `ms.mjs`, `bytes.mjs` | Time through the door, milliseconds per frame, download size |
+| `loudness.mjs [name ...]` | Each sound outdoors made from noise against its recording, in dB as an ear weighs them (needs no server) |
 | `grid.mjs out.png cols width a.png b.png` | Contact sheet |
