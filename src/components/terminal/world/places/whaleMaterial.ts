@@ -10,7 +10,9 @@ export const swim = {
   uArch: { value: 0 },
 }
 
-const SHOULDER = 'vec3(aFlip * 1.15, -0.95, 1.5)'
+import { SHOULDER as JOINT } from './whaleShape'
+
+const SHOULDER = `vec3(sign(aFlip) * ${JOINT.x.toFixed(3)}, ${JOINT.y.toFixed(3)}, ${JOINT.z.toFixed(3)})`
 
 /** The tail beats up and down, flippers swing out about the shoulder, the back arches before a dive */
 const BEND_NORMAL = /* glsl */ `
@@ -34,7 +36,7 @@ const BEND_POSITION = /* glsl */ `
     float c = cos(swing), s = sin(swing);
     q.xy = vec2(c * q.x - s * q.y, s * q.x + c * q.y);
     // Spread forward a little too
-    q.z += abs(q.x) * uFlip * 0.18;
+    q.z += abs(q.x) * uFlip * 0.18 * abs(aFlip);
     transformed = q + ${SHOULDER};
   }
 `
@@ -50,7 +52,7 @@ const WET = /* glsl */ `
   vec3 up = inverseTransformDirection(normal, viewMatrix);
   // The sky glazes the upper side, a little green from the aurora and never more than a wash
   totalEmissiveRadiance += uAuroraTint * (sheen * 0.2 + edge * 0.28) * smoothstep(-0.25, 0.6, mirror.y);
-  totalEmissiveRadiance += vec3(0.62, 0.74, 1.0) * pow(max(dot(mirror, MOON_DIR), 0.0), 38.0) * 1.4;
+  totalEmissiveRadiance += vec3(0.62, 0.74, 1.0) * pow(max(dot(mirror, MOON_DIR), 0.0), 38.0) * 0.8;
   // The belly is lit from below by the sea, which is green when the aurora is
   totalEmissiveRadiance += uAuroraTint * diffuseColor.rgb * 0.35 * smoothstep(0.1, -0.9, up.y);
   totalEmissiveRadiance += vec3(0.5, 0.64, 0.82) * edge * 0.12;
@@ -58,9 +60,9 @@ const WET = /* glsl */ `
   totalEmissiveRadiance += (diffuseColor.rgb * 0.5 + 0.006) * (vec3(0.05, 0.075, 0.1) + uAuroraTint * 0.07) * (0.5 + 0.5 * up.y);
 `
 
-/** Dark, wet and smooth; bends in the vertex shader. One material for the whole animal. */
-export function whaleMaterial(): THREE.MeshStandardMaterial {
-  const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.02 })
+/** Dark, wet and smooth; bends in the vertex shader. One material for the whole animal, painted by the model's own maps. */
+export function whaleMaterial(skin: Pick<THREE.MeshStandardMaterial, 'map' | 'normalMap'>): THREE.MeshStandardMaterial {
+  const material = new THREE.MeshStandardMaterial({ map: skin.map, normalMap: skin.normalMap, roughness: 0.42, metalness: 0.02 })
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, { ...swim, uAuroraTint: worldUniforms.uAuroraTint })
     shader.vertexShader = shader.vertexShader

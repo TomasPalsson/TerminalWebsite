@@ -1,5 +1,6 @@
 // node piece.mjs <File> <Component> <out.png> view view ...  : one place from world/places alone in the wilderness
 // view = x,y,z>tx,ty,tz[@seconds]  (camera at, looking at, after so many seconds). y may be "g1.6" = 1.6 above the ground
+// QUICK=1 skips the timing (for a machine without a graphics card), SIZE=w,h sets the picture
 // prints draw calls, triangles, frame time of the piece itself, what can be touched in it, and any errors
 import { chromium } from 'playwright-core';
 import { BROWSER } from './browser.mjs'
@@ -13,10 +14,11 @@ function App() { const [on, set] = React.useState(false); window.setPiece = set;
 createRoot(document.getElementById('root')).render(<App />)`
 const r = await build({ stdin: { contents, resolveDir: world, loader: 'tsx' }, bundle: true, write: false, format: 'iife', jsx: 'automatic', define: { 'process.env.NODE_ENV': '"production"' }, logLevel: 'error' }).catch(e => { console.log('BUILD FAILED\n' + e.message); process.exit(1) })
 const b = await chromium.launch(BROWSER)
-const p = await b.newPage({ viewport: { width: 1280, height: 720 } }); const errs = new Set(); p.on('pageerror', e => errs.add(e.message.slice(0, 500))); p.on('console', m => m.type() === 'error' && errs.add(m.text().slice(0, 900)))
+const quick = !!process.env.QUICK, [vw, vh] = (process.env.SIZE || '1280,720').split(',').map(Number)
+const p = await b.newPage({ viewport: { width: vw, height: vh } }); const errs = new Set(); p.on('pageerror', e => errs.add(e.message.slice(0, 500))); p.on('console', m => m.type() === 'error' && errs.add(m.text().slice(0, 900)))
 await p.route('http://piece.local/**', t => { const u = new URL(t.request().url()).pathname; if (u === '/') return t.fulfill({ contentType: 'text/html', body: '<body style="margin:0;background:#000"><div id=root style="width:100vw;height:100vh"></div><script src=/a.js></script>' }); if (u === '/a.js') return t.fulfill({ contentType: 'text/javascript', body: r.outputFiles[0].text }); const f = repo + '/public' + u; return existsSync(f) ? t.fulfill({ body: readFileSync(f) }) : t.abort() })
 await p.goto('http://piece.local/'); await p.waitForTimeout(5000)
-const cost = () => p.evaluate(async () => { const gl = s.gl.getContext(), px = new Uint8Array(4); s.gl.info.autoReset = false; s.setFrameloop('never'); await new Promise(r => setTimeout(r, 120)); let t = performance.now() / 1000; s.gl.info.reset(); s.advance(t += .016); const i = { calls: s.gl.info.render.calls, tris: s.gl.info.render.triangles }; const run = n => { gl.readPixels(0, 0, 1, 1, 6408, 5121, px); const a = performance.now(); for (let k = 0; k < n; k++) s.advance(t += .016); gl.readPixels(0, 0, 1, 1, 6408, 5121, px); return (performance.now() - a) / n }; run(10); i.ms = Math.min(run(40), run(40), run(40)); s.setFrameloop('always'); s.gl.info.autoReset = true; return i })
+const cost = () => quick ? { calls: 0, tris: 0, ms: 0 } : p.evaluate(async () => { const gl = s.gl.getContext(), px = new Uint8Array(4); s.gl.info.autoReset = false; s.setFrameloop('never'); await new Promise(r => setTimeout(r, 120)); let t = performance.now() / 1000; s.gl.info.reset(); s.advance(t += .016); const i = { calls: s.gl.info.render.calls, tris: s.gl.info.render.triangles }; const run = n => { gl.readPixels(0, 0, 1, 1, 6408, 5121, px); const a = performance.now(); for (let k = 0; k < n; k++) s.advance(t += .016); gl.readPixels(0, 0, 1, 1, 6408, 5121, px); return (performance.now() - a) / n }; run(10); i.ms = Math.min(run(40), run(40), run(40)); s.setFrameloop('always'); s.gl.info.autoReset = true; return i })
 const look = v => p.evaluate(v => { const [a, l] = v.split('@')[0].split('>').map(q => q.split(',')); const num = q => [+q[0], q[1][0] === 'g' ? groundAt(+q[0], +q[2]) + +q[1].slice(1) : +q[1], +q[2]]; s.camera.position.set(...num(a)); s.camera.lookAt(...num(l)) }, v)
 await look(views[0]); const bare = await cost(); await p.evaluate(() => setPiece(true)); await p.waitForTimeout(2500); await look(views[0]); const full = await cost()
 const shots = []; let at = 0

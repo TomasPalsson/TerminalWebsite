@@ -9,3 +9,9 @@ Textures (`/textures`): herringbone_parquet (floor), smoked_walnut_veneer (walnu
 
 Everything else in the room (computer, keyboard, hi-fi, server rack, curtains, rug, hanging plants and so on) is built
 in code under `src/components/terminal/room`.
+
+## The world outside
+
+Baked by `scripts/bake-creatures.mjs` from Sketchfab; simplified, resized and recompressed, some posed or coloured anew.
+
+- `world/whale.glb`: "Game-ready Humpback Whale" by Allie2k, CC BY 4.0, https://sketchfab.com/3d-models/da07e3ff73914ff28d2b8cf9da794036

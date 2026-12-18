@@ -4,12 +4,13 @@ import React, { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { seededRandom } from '../../random'
+import { meshesOf, plainGeometry, useCreature } from '../creatures/models'
 import { SEA_LEVEL } from '../terrain'
 import { callWhale, drain, paddle, seesWater, session, startSession } from './whaleDirector'
 import { eiderGeometry } from './whaleDucks'
 import { createFoam } from './whaleFoam'
 import { swim, whaleMaterial } from './whaleMaterial'
-import { buildWhale } from './whaleShape'
+import { dressWhale } from './whaleShape'
 import { createSpray, fxClock, fxScale } from './whaleSpray'
 
 export { callWhale }
@@ -33,8 +34,9 @@ function seat(mesh: THREE.InstancedMesh, time: number) {
 
 /** The humpback in the fjord, the moment people will tell others about, and the eiders by the beach */
 export function Whale() {
-  const geometry = useMemo(() => buildWhale(), [])
-  const material = useMemo(() => whaleMaterial(), [])
+  const model = useCreature('whale')
+  const geometry = useMemo(() => dressWhale(plainGeometry(meshesOf(model.scene)[0])), [model])
+  const material = useMemo(() => whaleMaterial(meshesOf(model.scene)[0].material as THREE.MeshStandardMaterial), [model])
   const ducks = useMemo(() => eiderGeometry(), [])
   const duckSkin = useMemo(() => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), [])
   const spray = useMemo(() => createSpray(seededRandom(77)), [])
