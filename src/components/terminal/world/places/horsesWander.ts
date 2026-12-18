@@ -13,6 +13,8 @@ export const GREET_STOP = 2.1
 const GREET_WALK = 5.5
 export const TOLT_RADIUS = 9
 export const TOLT_SPEED = 3.4
+/** Radians a second it turns at most as it sets off: a quarter turn on the spot takes a horse a second and a half */
+const PIVOT = 1.1
 export const WALK_SPEED = 1
 const TOLT_SECONDS = 26
 /** The herd stays within this of home */
@@ -64,7 +66,8 @@ export class Wanderer {
   private started = { x: 0, z: 0 }
   private cool = 0
   private bites = 0
-  private run = { cx: 0, cz: 0, angle: 0, from: 0, dir: 1 as 1 | -1, dist: 0 }
+  /** The ring it tolts round; `off` is how far it still has to turn to face the way it is going */
+  private run = { cx: 0, cz: 0, angle: 0, from: 0, dir: 1 as 1 | -1, dist: 0, off: 0 }
 
   constructor(x: number, z: number, heading: number, private random: () => number, private home: Visitor) {
     this.x = x
@@ -123,7 +126,9 @@ export class Wanderer {
   tolt(v: Visitor) {
     if (this.mode === 'tolt') return
     const angle = Math.atan2(this.z - v.z, this.x - v.x)
-    this.run = { cx: v.x, cz: v.z, angle, from: Math.hypot(this.x - v.x, this.z - v.z), dir: this.random() < 0.5 ? 1 : -1, dist: 0 }
+    const dir = this.random() < 0.5 ? 1 : -1
+    const off = wrap(Math.atan2(-Math.sin(angle) * dir, Math.cos(angle) * dir) - this.heading)
+    this.run = { cx: v.x, cz: v.z, angle, from: Math.hypot(this.x - v.x, this.z - v.z), dir, dist: 0, off }
     this.apple = 0
     this.enter('tolt', TOLT_SECONDS)
     this.sounds.push('neigh')
@@ -279,8 +284,11 @@ export class Wanderer {
   private stepTolt(dt: number) {
     const t = this.age
     const r = this.run
-    const v = TOLT_SPEED * smooth(t / 3) * smooth((TOLT_SECONDS - t) / 4)
-    const radius = r.from + (TOLT_RADIUS - r.from) * smooth(t / 5)
+    // It turns to face its way before it goes: on the spot, stepping round, and no faster than a horse can
+    const v = TOLT_SPEED * smooth(t / 3) * smooth((TOLT_SECONDS - t) / 4) * (1 - 0.9 * smooth(Math.abs(r.off) / 1.2))
+    // Out to the ring over the first metres it covers, not over the first seconds: it does not back away while it turns
+    r.dist += v * dt
+    const radius = r.from + (TOLT_RADIUS - r.from) * smooth(r.dist / 9)
     r.angle += (r.dir * v * dt) / Math.max(radius, 3)
     const [px, pz] = [this.x, this.z]
     // Eases to the ring rather than jumping onto it
@@ -290,7 +298,8 @@ export class Wanderer {
     const [dx, dz] = [this.x - px, this.z - pz]
     if (Math.hypot(dx, dz) > 1e-4) {
       const before = this.heading
-      this.heading += wrap(Math.atan2(dx, dz) - this.heading) * Math.min(1, dt * 4)
+      r.off = wrap(Math.atan2(dx, dz) - this.heading)
+      this.heading += Math.max(-PIVOT * dt, Math.min(PIVOT * dt, r.off * Math.min(1, dt * 4)))
       this.turn += (wrap(this.heading - before) / dt - this.turn) * ease(dt, 6)
     }
     this.head += (0.78 - this.head) * ease(dt, 2)

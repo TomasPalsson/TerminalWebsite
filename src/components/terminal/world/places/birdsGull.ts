@@ -23,11 +23,28 @@ type Leg = { from: Perch; to: Perch; lead: THREE.Vector3[]; tail: THREE.Vector3[
 type Mode = 'soar' | 'down' | 'stand' | 'up'
 /**
  * What the one gull that comes down needs: where it may stand, the standing bird it turns into while it does, and
- * `blend`, which shows so much (0..1) of the standing bird and of the flying one, its wings drawn in by `fold` (0..1)
+ * `blend`, which shows so much (0..1) of the standing bird and of the flying one, its wings folded by `fold` (0..1)
  */
 export type Visits = { stands: Perch[]; still: THREE.Object3D; head: Head; blend: (still: number, flying: number, fold: number) => void }
-/** Seconds over which the bird that flies becomes the bird that stands, and back */
-const SWAP = 0.36
+/**
+ * Seconds on the post as the bird that flies: landed, it folds its wings and draws itself up, and only then does the
+ * standing bird fill in, so both have one outline while both are there. Leaving is that backwards, and it is off the
+ * post once its wings are most of the way out again.
+ */
+const LAND = 0.85
+const LEAVE = 0.8
+/** Of that time, as shares: the wings are shut by the first, the swap is from the second on, and it is gone from the post below the third */
+const FOLDED_BY = 0.55
+const SWAP_FROM = 0.42
+const GONE_BY = 0.2
+/** Nose up as it brakes over the post, and how much faster it beats then; and nose up more than its way is as it climbs off it */
+const FLARE = 0.8
+const CLIMB = 0.3
+const BRAKING = 0.6
+/** The flying bird hangs from its tail and has no legs: where it is held so that its body is the standing one's, and how that one's back slopes */
+const BODY = { back: 0.2, up: 0.15, pitch: 0.3 }
+/** How far it sinks on its legs as it takes its weight, and before it springs */
+const DIP = 0.03
 
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 const ahead = (p: { x: number; y: number; z: number }, heading: number, far: number, up: number) => new THREE.Vector3(p.x + Math.sin(heading) * far, p.y + up, p.z + Math.cos(heading) * far)
@@ -87,6 +104,8 @@ export class Gull {
       if (this.visits && (this.visitIn -= dt) < 0) this.comeDown(camera, time)
     } else if (this.mode === 'stand') this.standing(dt, time, camera)
     else this.between(dt, time)
+    // While it is both birds on the post, the flying one is drawn up to stand
+    if (this.mode === 'stand' && this.stood < 1) this.place(FLARE)
     this.row.setEffectiveWeight(this.beat * BEAT)
     this.glide.setEffectiveWeight(1 - this.beat * BEAT)
     const due = view ? this.watch.take(view, dt) : dt
@@ -100,22 +119,34 @@ export class Gull {
     }
   }
 
-  /** The flying bird thins out as the standing one fills in, once its feet are on the post; and the other way as it springs off */
+  /** Feet on the post: the wings fold and then the standing bird fills in as the flying one thins out; and the other way as it springs off */
   private swap(dt: number) {
     const to = this.mode === 'stand' ? 1 : 0
-    if (this.stood === to) return
-    this.stood = THREE.MathUtils.clamp(this.stood + ((to ? 1 : -1) * dt) / SWAP, 0, 1)
+    if (this.stood === to || !this.visits) return
+    this.stood = THREE.MathUtils.clamp(this.stood + (to ? dt / LAND : -dt / LEAVE), 0, 1)
+    const k = THREE.MathUtils.clamp((this.stood - SWAP_FROM) / (1 - SWAP_FROM), 0, 1)
     // The one that goes and the one that comes: the flying bird goes when it lands, the standing one when it leaves
-    const [goes, comes] = handOver(to ? this.stood : 1 - this.stood, this.shares)
-    const fold = this.stood * this.stood * (3 - 2 * this.stood)
-    if (to) this.visits?.blend(comes, goes, fold)
-    else this.visits?.blend(goes, comes, fold)
+    const [goes, comes] = handOver(to ? k : 1 - k, this.shares)
+    if (to) this.visits.blend(comes, goes, this.folded)
+    else this.visits.blend(goes, comes, this.folded)
+    this.visits.still.position.y = this.visits.stands[this.stand].y - this.dip
   }
 
+  /** How far its wings are shut, 0..1 */
+  private get folded(): number {
+    return THREE.MathUtils.smoothstep(this.stood, 0, FOLDED_BY)
+  }
+
+  /** Metres it has sunk on its legs: most halfway through landing or leaving */
+  private get dip(): number {
+    return DIP * Math.sin(Math.PI * this.stood)
+  }
+
+  /** Puts it where its pose says, nose up by `lift` more; as its wings shut it comes to hold itself as the standing bird does */
   private place(lift = 0) {
     const pose = this.pose
-    this.root.position.set(pose.x, pose.y, pose.z)
-    this.root.rotation.set(-pose.pitch - lift, pose.heading, pose.bank)
+    this.root.position.set(pose.x, pose.y - this.dip, pose.z)
+    this.root.rotation.set(-THREE.MathUtils.lerp(pose.pitch + lift, BODY.pitch, this.folded), pose.heading, pose.bank)
   }
 
   private soar(dt: number, time: number) {
@@ -158,24 +189,27 @@ export class Gull {
     this.stand = free[Math.floor(this.random() * free.length)]
     const [to, now] = [stands[this.stand], this.pose]
     const gate = ahead(to, to.face + Math.PI, GATE, 2.2)
-    const leg = { from: { ...now, face: now.heading }, to: { x: gate.x, y: gate.y, z: gate.z, face: to.face }, lead: [], tail: [ahead(to, to.face + Math.PI, 1.6, 0.5), new THREE.Vector3(to.x, to.y, to.z)] }
+    const tail = [ahead(to, to.face + Math.PI, 1.6 + BODY.back, 0.5 + BODY.up), ahead(to, to.face + Math.PI, BODY.back, BODY.up)]
+    const leg = { from: { ...now, face: now.heading }, to: { x: gate.x, y: gate.y, z: gate.z, face: to.face }, lead: [], tail }
     // It starts at the speed it was soaring at and has none left when its feet touch
     this.setOut(this.way(leg), this.laneSpeed(time), 0)
     this.mode = 'down'
   }
 
-  /** On the way down or up: along the route, rowing hard near the post, nose up as it flares */
+  /** On the way down or up: along the route, rowing hard near the post, nose up and beating faster as it brakes */
   private between(dt: number, time: number) {
     const route = this.route
     if (!route) return
-    this.t += dt
+    // It is not off the post before its wings are out
+    if (this.mode === 'down' || this.stood < GONE_BY) this.t += dt
     const u = Math.min(1, this.t / this.dur)
     const down = this.mode === 'down'
     const [from, to] = this.ends
     route.at(route.length * paced(u, from, to), (route.length / this.dur) * pacedSpeed(u, from, to), this.pose)
     const close = down ? THREE.MathUtils.smoothstep(u, 0.72, 0.97) : 1 - THREE.MathUtils.smoothstep(u, 0.05, 0.5)
     this.beat = THREE.MathUtils.damp(this.beat, close > 0.1 || !down ? 1.6 : 0, 5, dt)
-    this.place(close * 0.55)
+    this.row.timeScale = 1 + (down ? BRAKING * close : 0)
+    this.place(close * (down ? FLARE : CLIMB))
     if (u < 1) return
     if (down) this.alight()
     else {
@@ -216,22 +250,24 @@ export class Gull {
   private leave(time: number) {
     const { stands, still } = this.visits as Visits
     const from = { ...stands[this.stand], face: still.rotation.y }
-    const post = new THREE.Vector3(from.x, from.y, from.z)
+    const post = ahead(from, from.face + Math.PI, BODY.back, BODY.up)
     const clear = ahead(from, from.face, CLEAR, 2)
+    // The moment it leaves the post: it opens its wings there first
+    const off = time + LEAVE * (1 - GONE_BY)
     // Where its lane will be by the time it is back up there: guessed, measured, and guessed again. It joins the
     // lane going the lane's way at the lane's speed, so nobody can tell where the one flight became the other.
     let seconds = 9
     for (let pass = 0; pass < 4; pass++) {
-      const join = onLane(this.lane, time + seconds, newPose())
+      const join = onLane(this.lane, off + seconds, newPose())
       const leg = { from: { x: clear.x, y: clear.y, z: clear.z, face: from.face }, to: { ...join, face: join.heading }, lead: [post, ahead(from, from.face, 1.6, 0.6)], tail: [] }
-      this.setOut(this.way(leg), SPRING / SPEED, this.laneSpeed(time + seconds))
+      this.setOut(this.way(leg), SPRING / SPEED, this.laneSpeed(off + seconds))
       // The last guess stands: it is there when the lane is, a shade faster or slower than it meant to be
       if (pass < 3) seconds = this.dur
       else this.dur = seconds
     }
     this.mode = 'up'
     this.visitIn = 45 + this.random() * 45
-    this.pose.pitch = 0
+    this.route?.at(0, 0, this.pose)
   }
 
   dispose() {

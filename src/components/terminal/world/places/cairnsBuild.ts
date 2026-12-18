@@ -84,12 +84,22 @@ function lit(g: THREE.BufferGeometry, x: number, z: number, snowy: boolean): THR
   return g.setAttribute('aCairn', new THREE.BufferAttribute(cairn, 2))
 }
 
-/** Every cairn as one geometry: its stones, a drift blown against its foot, a lantern on top */
-export function cairnsGeometry(shapes: THREE.BufferGeometry[]): THREE.BufferGeometry {
-  return mergeGeometries(
-    SPOTS.flatMap(([x, z], i) => {
-      const drift: Part = { shape: stone(1.1, 0.2, 0.95, i + 3, true), color: SNOW, at: [x, groundAt(x, z) - 0.055, z], turn: [0, i * 1.3, 0] }
-      return [lit(mergeKinds(cairnStones(shapes, x, z, i + 5)), x, z, true), lit(mergeKinds([drift, ...lanternParts(x, z)]), x, z, false)]
-    })
-  )
+/** One cairn: its stones, a drift blown against its foot, a lantern on top */
+export function cairnGeometry(shapes: THREE.BufferGeometry[], i: number): THREE.BufferGeometry {
+  const [x, z] = SPOTS[i]
+  const drift: Part = { shape: stone(1.1, 0.2, 0.95, i + 3, true), color: SNOW, at: [x, groundAt(x, z) - 0.055, z], turn: [0, i * 1.3, 0] }
+  const g = mergeGeometries([lit(mergeKinds(cairnStones(shapes, x, z, i + 5)), x, z, true), lit(mergeKinds([drift, ...lanternParts(x, z)]), x, z, false)])
+  g.computeBoundingSphere()
+  return g
 }
+
+/**
+ * How far off a cairn's stones are still drawn: knee high, they are a few pixels by then, and it is the lantern that
+ * is seen from afar, which is always drawn. A device to be spared lets them go sooner.
+ */
+export const STONES_TO = { full: 62, spared: 40 }
+/** Let go this much further off than they are taken up again, so that a walker on the line does not flick them */
+const SLACK = 3
+
+/** Whether a cairn `away` metres off shows its stones; `was` is what was answered last */
+export const stonesShown = (away: number, spared: boolean, was: boolean): boolean => away < (spared ? STONES_TO.spared : STONES_TO.full) + (was ? SLACK : -SLACK)

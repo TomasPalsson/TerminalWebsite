@@ -108,7 +108,8 @@ export class CatBody {
     const [sin, cos] = [Math.sin(cat.heading), Math.cos(cat.heading)]
     const going = smoothstep(0.03, 0.3, cat.speed)
     this.phase += (cat.speed * dt) / STRIDE
-    const ground = floor(cat.x, cat.z) + cat.lift
+    const under = floor(cat.x, cat.z)
+    const ground = under + cat.lift
     this.root.position.set(cat.x, ground, cat.z)
     this.root.rotation.set(-cat.pitch, cat.heading, 0)
     this.root.updateMatrixWorld(true)
@@ -120,7 +121,7 @@ export class CatBody {
     if (sat > 0) this.settle(smoothstep(0, 1, sat))
     if (cat.arch > 0) this.pushUp(cat.arch, cat.sit, time)
     this.carry(cat, time)
-    this.stand(ground, sat, cat.air, sin, cos)
+    this.stand(cat, sat, under, sin, cos)
   }
 
   /**
@@ -225,13 +226,18 @@ export class CatBody {
     return { fore, hind: Math.min(hind, rump), apart: ahead - behind }
   }
 
-  /** Sets the whole cat down: tipped until fore and hind are level with each other, then lowered until they touch the ground */
-  private stand(ground: number, sat: number, air: number, sin: number, cos: number) {
+  /**
+   * Sets the whole cat down: tipped until fore and hind are level with each other, then lowered until they touch the
+   * ground. In the air it keeps the tilt it was given and its lowest paws are as high as it is; coming down off a
+   * perch that is its hind paws, and the fore paws reach below them, though never into the ground `under` it.
+   */
+  private stand(cat: CatState, sat: number, under: number, sin: number, cos: number) {
     const first = this.lows(sat, sin, cos)
     if (first.fore === Infinity || first.hind === Infinity) return
-    if (air === 0 && first.apart > 0.05) this.root.rotation.x += Math.atan2(first.fore - first.hind, first.apart)
+    if (cat.air === 0 && first.apart > 0.05) this.root.rotation.x += Math.atan2(first.fore - first.hind, first.apart)
     const { fore, hind } = this.lows(sat, sin, cos)
-    this.root.position.y += ground - Math.min(fore, hind)
+    const low = cat.onHind && cat.air > 0 ? Math.min(hind, fore + cat.lift) : Math.min(fore, hind)
+    this.root.position.y += under + cat.lift - low
     this.root.updateMatrixWorld(true)
   }
 

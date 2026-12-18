@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo } from 'react'
 import { useFrame } from '@react-three/fiber'
+import type * as THREE from 'three'
 import { useProfile } from '@/hooks/useProfile'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { Touchable } from '../../touch/Touchable'
@@ -10,6 +11,8 @@ import { useCreature } from '../creatures/models'
 import { useLamp, type Lamp } from '../lamps'
 import { useScans } from '../scans'
 import { seat, sitDown } from '../seat'
+import { bySize, useNearShadow } from '../shade'
+import { PLACES } from '../terrain'
 import { fineLook, mergeFine, snowOnFlats } from './fineLook'
 import { ChartMesh, turnChart } from './starHillChartMesh'
 import { HITS, SEAT, buildStatic } from './starHillLayout'
@@ -23,6 +26,10 @@ import { Warmth } from './starHillWarm'
 import { rockPictures } from './stoneSurface'
 import { unitShapes } from './woodStones'
 
+/** How far from the middle of the hill top the wall, the telescope and their shadows go */
+const SHADOW_REACH = 6
+/** The telescope on its tripod is the tallest thing up here, in metres */
+const TALLEST = 1.8
 const SHOW = { label: 'Telescope · join the stars', fx: 'chime', act: () => void toggle(sky.show, seconds()) } as const
 const SIT = {
   label: 'Bench · sit and look up',
@@ -61,7 +68,8 @@ export function StarHill() {
   const scans = useScans()
   const { scene: rocks } = useCreature('rocks')
   const built = useMemo(() => buildStatic(unitShapes(rocks)), [rocks])
-  const geometry = useMemo(() => mergeGeometries([snowOnFlats(mergeFine(built.wall), 0.85), mergeFine(built.parts)]), [built])
+  // The mugs, the pencils and the like are drawn apart: only the wall, the deck and the big things throw the moon's shadow
+  const geometry = useMemo(() => bySize(mergeGeometries([snowOnFlats(mergeFine(built.wall), 0.85), mergeFine(built.parts)]), [...built.wall, ...built.parts]), [built])
   const looks = useMemo(() => {
     const pictures = rockPictures(rocks)
     return { still: fineLook({ scans, rocks: pictures, key: 'star' }), scope: fineLook({ scans, rocks: pictures, own: true, key: 'star' }) }
@@ -78,17 +86,19 @@ export function StarHill() {
   useLamp(lamps[1])
   useLamp(lamps[2])
   useSolids(built.solids)
+  const shade = useNearShadow<THREE.Mesh>(PLACES.telescope.x, PLACES.telescope.z, SHADOW_REACH, TALLEST)
   useDecks(built.decks)
   useEffect(() => {
     // A fresh visit starts with the sky quiet
     sky.show.on = false
     sky.picked = -1
     sky.lookUp = false
-    return () => geometry.dispose()
+    return () => [geometry.casting, geometry.small].forEach((g) => g?.dispose())
   }, [geometry])
   return (
     <>
-      <mesh geometry={geometry} material={looks.still} castShadow receiveShadow />
+      <mesh ref={shade} geometry={geometry.casting} material={looks.still} castShadow receiveShadow />
+      {geometry.small && <mesh geometry={geometry.small} material={looks.still} receiveShadow />}
       <ScopeMesh layout={layout} look={looks.scope} />
       <ChartMesh />
       <Warmth flames={built.fires.flames} mugs={built.fires.mugs} />

@@ -63,13 +63,20 @@ export function columnGeometry(): THREE.BufferGeometry {
   return toCreasedNormals(g, 0.4)
 }
 
-/** A drift of snow on a broken top: the same outline as the fracture, thickened and lumpy, in metres */
-export function snowCapGeometry(): THREE.BufferGeometry {
+/** The rings of a cap from its rim up (how wide, how high, how lumpy), and of the plain one that stands in for it from far off */
+const CAP: [number, number, number][] = [[1.1, 0.0, -0.04], [0.92, 0.09, 0.06], [0.5, 0.2, 0.14]]
+const CAP_FAR: [number, number, number][] = [[1.1, 0.0, 0], [0.8, 0.14, 0]]
+
+/**
+ * A drift of snow on a broken top: the same outline as the fracture, thickened and lumpy, in metres. `far` is the
+ * same drift in a fifth of the triangles, for a wall seen from across the valley.
+ */
+export function snowCapGeometry(far = false): THREE.BufferGeometry {
   const random = seededRandom(21)
-  const outline = wornHexagon()
+  const outline = far ? wornHexagon().filter((_, i) => i % 2 === 0) : wornHexagon()
   const [tilt, bite] = [0.9, 4.1]
   const pos: number[] = []
-  const rings: [number, number, number][] = [[1.1, 0.0, -0.04], [0.92, 0.09, 0.06], [0.5, 0.2, 0.14]]
+  const rings = far ? CAP_FAR : CAP
   rings.forEach(([scale, rise, lump]) => {
     outline.forEach(([x, z]) => {
       pos.push(x * scale, breakAt(x * 0.9, z * 0.9, tilt, bite) + rise + (random() - 0.5) * lump * 0.5, z * scale)

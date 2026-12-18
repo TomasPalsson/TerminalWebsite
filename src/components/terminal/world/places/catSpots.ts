@@ -4,9 +4,10 @@ export type Pt = { x: number; z: number }
 
 /**
  * Somewhere the farm cat likes to sit. `heading` is the way it faces there, radians about y (0 is +z). A perch is a
- * spot above the ground: `up` metres over it, reached by a leap from `foot`.
+ * spot above the ground: `up` metres over it, reached by a leap from `foot`; `edge` is how far from the spot, towards
+ * the foot, the perch ends.
  */
-export type Spot = Pt & { heading: number; up?: number; foot?: Pt }
+export type Spot = Pt & { heading: number; up?: number; foot?: Pt; edge?: number }
 
 const at = (lx: number, lz: number): Pt => ({ x: FX + lx, z: FZ + lz })
 
@@ -20,7 +21,7 @@ const CLEAR = 0.3
 /** All in the yard between the fold and the house fronts, so that no way from one to another crosses the fold */
 export const SPOTS: readonly Spot[] = [
   // On the lower hay bale at the end of the row, looking out over the yard
-  { ...at(2.45, 6.05), heading: -2.2, up: 1.05, foot: at(2.45, 4.8) },
+  { ...at(2.45, 6.05), heading: -2.2, up: 1.05, foot: at(2.45, 4.8), edge: 0.5 },
   // Under the lantern by the last house's door
   { ...at(3.5, 2.9), heading: -Math.PI / 2 },
   // By the fence, watching the sheep

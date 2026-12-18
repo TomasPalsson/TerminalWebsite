@@ -14,13 +14,25 @@ type Phase = 'perch' | 'hoot' | 'open' | 'fly' | 'close'
 type Events = { aloft: (up: boolean) => void; landed: (perch: number) => void }
 /**
  * The owl as it sits (a scan, whose head the shader turns) and as it flies (a model with bones and one wingbeat).
- * `blend` shows so much (0..1) of the one and of the other, with the flying one's wings drawn in by `fold` (0..1).
+ * `blend` shows so much (0..1) of the one and of the other, with the flying one's wings folded by `fold` (0..1).
  */
 export type OwlBodies = { still: THREE.Object3D; head: Head; flying: Actor; beat: string; blend: (still: number, flying: number, fold: number) => void }
 
-/** Seconds it takes to open its wings and be the bird that flies, and to fold them and be the one that sits */
-const OPEN = 0.32
-const CLOSE = 0.42
+/**
+ * Seconds on the branch as the bird that flies, either side of a flight. Landing: the wings fold and it tips upright
+ * first, and only then does the sitting bird fill in, so both have the same outline while both are there. Leaving is
+ * that backwards: the flying bird fills in folded, then opens its wings.
+ */
+const OPEN = 0.68
+const CLOSE = 0.8
+const FOLDS_IN = 0.44
+const SWAPS_IN = 0.46
+const UNFOLDS_FROM = 0.27
+/** Before it goes it sinks on its legs and leans out over the branch, for this long, and springs up off them as the wings open */
+const CROUCH = 0.3
+const SINK = 0.035
+const LEAN = 0.3
+const SPRING = 0.05
 /** Nose up as it comes in to land, and as upright as the flying bird can be held: how the sitting one sits */
 const FLARE = -0.65
 const UPRIGHT = -1.15
@@ -28,7 +40,7 @@ const UPRIGHT = -1.15
 const SITS_SIZE = 0.7
 const SITS_UP = 0.13
 
-const LEAVE_AFTER = 1.45
+const LEAVE_AFTER = 1.6
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 const ease = (u: number) => u * u * (3 - 2 * u)
 const clamp01 = (u: number) => Math.min(1, Math.max(0, u))
@@ -125,29 +137,49 @@ export class OwlRig {
     const pulse = [0, 0.42, 0.85].reduce((m, at) => Math.max(m, Math.sin(clamp01((this.t - at) / 0.4) * Math.PI)), 0)
     this.pivot.scale.setScalar(1 + 0.05 * pulse)
     this.bodies.head.uNod.value = 0.26 * pulse
+    this.crouch(ease(clamp01((this.t - (LEAVE_AFTER - CROUCH)) / CROUCH)), 0)
+  }
+
+  /** Down on its legs and leaning out by `k` (0..1), and `up` (0..1..0) through the push that follows */
+  private crouch(k: number, up: number) {
+    this.pivot.position.y = -SINK * k + SPRING * up
+    this.pivot.rotation.x = LEAN * k
   }
 
   /**
-   * Between the bird that sits and the bird that flies, on the branch: the one thins out as the other fills in, the
-   * wings open from the body or fold to it, and the flying one is held as upright as the sitting one while it is both.
+   * Between the bird that sits and the bird that flies, on the branch. The flying one is held as upright and as small
+   * as the sitting one with its wings shut while it is both; the one thins out as the other fills in only then.
    */
   private swap(dt: number) {
     const opening = this.phase === 'open'
+    const { flying } = this.bodies
     this.t += dt
-    const k = clamp01(this.t / (opening ? OPEN : CLOSE))
+    const [fold, sat, k] = opening ? this.unfolding() : this.folding()
     const [going, coming] = handOver(k, this.shares)
-    const e = ease(k)
-    if (opening) this.bodies.blend(going, coming, 1 - e)
-    else this.bodies.blend(coming, going, e)
-    this.bodies.flying.root.rotation.x = opening ? lerp(UPRIGHT, -0.12, e) : lerp(FLARE, UPRIGHT, e)
-    const sat = opening ? 1 - e : e
-    this.bodies.flying.root.scale.setScalar(lerp(1, SITS_SIZE, sat))
-    this.bodies.flying.root.position.y = SITS_UP * sat
-    this.bodies.flying.pace(0.8)
-    if (k < 1) return
+    // A wing that is shut does not beat
+    flying.pace(1.4 * (1 - fold))
+    if (opening) this.bodies.blend(going, coming, fold)
+    else this.bodies.blend(coming, going, fold)
+    flying.root.rotation.x = lerp(opening ? -0.12 : FLARE, UPRIGHT, sat)
+    flying.root.scale.setScalar(lerp(1, SITS_SIZE, sat))
+    flying.root.position.y = SITS_UP * sat
+    if (this.t < (opening ? OPEN : CLOSE)) return
     this.t = 0
+    this.crouch(0, 0)
     if (opening) this.phase = 'fly'
     else this.settle()
+  }
+
+  /** Landed: how far the wings are shut, how far it has drawn itself up to sit, and how far the swap has gone, each 0..1 */
+  private folding(): [number, number, number] {
+    return [ease(clamp01(this.t / FOLDS_IN)), ease(clamp01(this.t / (FOLDS_IN + 0.08))), clamp01((this.t - (CLOSE - SWAPS_IN)) / SWAPS_IN)]
+  }
+
+  /** Leaving: the same three, and its legs straighten under it as the wings come out */
+  private unfolding(): [number, number, number] {
+    const out = ease(clamp01((this.t - UNFOLDS_FROM) / (OPEN - UNFOLDS_FROM)))
+    this.crouch(1 - ease(clamp01(this.t / 0.34)), Math.sin(out * Math.PI))
+    return [1 - out, 1 - out, clamp01(this.t / 0.34)]
   }
 
   private takeOff() {

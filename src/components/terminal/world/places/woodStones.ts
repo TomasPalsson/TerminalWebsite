@@ -3,6 +3,7 @@ import { meshesOf, plainGeometry } from '../creatures/models'
 import { groundAt, slopeAt } from '../terrain'
 import { worldUniforms } from '../worldUniforms'
 import type { Rock, Stump } from './woodLayout'
+import { FADE, FADE_PARS, FADE_VERTEX_PARS, Stand, fadeVertex, type Level } from './woodLod'
 import { GRAIN } from './woodShader'
 
 /** The scanned stump stands on a skirt of forest floor this high, which goes under the snow; its cut is this wide */
@@ -53,13 +54,16 @@ const SNOW = /* glsl */ `
 `
 
 /** The scan's own colours and surface, darkened to a winter night, with snow lying on it */
-function snowed(from: THREE.MeshStandardMaterial, { cap, drift, grey, tint }: Look, key: string): THREE.MeshStandardMaterial {
+function snowed(from: THREE.MeshStandardMaterial, { cap, drift, grey, tint }: Look, key: string, span?: { value: THREE.Vector3 }): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({ map: from.map, normalMap: from.normalMap, roughness: 0.92 })
+  // What comes and goes with the distance (woodLod.ts) is handed over at the spot each instance stands on
+  const [pars, fadeAt, fadePars, fade] = span ? [FADE_VERTEX_PARS, fadeVertex('modelMatrix * instanceMatrix[3]'), FADE_PARS, FADE] : ['', '', '', '']
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { uAuroraTint: worldUniforms.uAuroraTint, uCap: { value: cap }, uDrift: { value: drift }, uGrey: { value: grey }, uTint: { value: new THREE.Vector3(...tint) } })
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${VERTEX_PARS}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${VERTEX}`)
+    Object.assign(shader.uniforms, { uAuroraTint: worldUniforms.uAuroraTint, uCap: { value: cap }, uDrift: { value: drift }, uGrey: { value: grey }, uTint: { value: new THREE.Vector3(...tint) }, ...(span ? { uSpan: span } : {}) })
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${VERTEX_PARS}${pars}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${VERTEX}${fadeAt}`)
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform vec3 uAuroraTint;\nuniform float uCap;\nuniform float uDrift;\nuniform float uGrey;\nuniform vec3 uTint;\nvarying float vFoot;\nvarying vec3 vAt;\n${GRAIN}`)
+      .replace('#include <common>', `#include <common>\nuniform vec3 uAuroraTint;\nuniform float uCap;\nuniform float uDrift;\nuniform float uGrey;\nuniform vec3 uTint;\nvarying float vFoot;\nvarying vec3 vAt;\n${GRAIN}${fadePars}`)
+      .replace('#include <map_fragment>', `${fade}\n#include <map_fragment>`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${SNOW}`)
       // Lit by the whole sky as the trees are: a cool fill, and the aurora's glow on the snow
       .replace(
@@ -68,7 +72,7 @@ function snowed(from: THREE.MeshStandardMaterial, { cap, drift, grey, tint }: Lo
         totalEmissiveRadiance += diffuseColor.rgb * mix(vec3(0.16, 0.18, 0.23), mix(vec3(0.075, 0.095, 0.14) + uAuroraTint * 0.07, uAuroraTint * 0.085, lying), snow);`
       )
   }
-  material.customProgramCacheKey = () => `stone-${key}`
+  material.customProgramCacheKey = () => `stone-${key}-${span ? 1 : 0}`
   return material
 }
 
@@ -131,11 +135,28 @@ export function rockGeometry(shapes: THREE.BufferGeometry[], rocks: Rock[]): THR
   return g
 }
 
-/** The scanned rocks of one part of the land, as a single mesh */
-export function rocksMesh(model: THREE.Object3D, rocks: Rock[]): THREE.Mesh {
-  const mesh = new THREE.Mesh(rockGeometry(unitShapes(model), rocks), snowed(skinOf(model), { cap: 0.42, drift: 0.2, grey: 0.7, tint: [1.5, 1.6, 1.85] }, 'rocks'))
-  mesh.castShadow = mesh.receiveShadow = true
-  return mesh
+/** Squares of land this many metres wide get a mesh of rocks each */
+export const ROCK_CELL = 44
+
+/** Rocks sorted by the square of land they lie in */
+export function byCell<T extends { x: number; z: number }>(things: T[], cell = ROCK_CELL): T[][] {
+  const cells = new Map<string, T[]>()
+  things.forEach((thing) => {
+    const key = `${Math.floor(thing.x / cell)},${Math.floor(thing.z / cell)}`
+    cells.set(key, [...(cells.get(key) ?? []), thing])
+  })
+  return [...cells.values()]
+}
+
+/** The scanned rocks, a mesh for each square of the land, so that those behind the walker and those far from the moon's shadows cost nothing */
+export function rocksMeshes(model: THREE.Object3D, rocks: Rock[]): THREE.Mesh[] {
+  const look = snowed(skinOf(model), { cap: 0.42, drift: 0.2, grey: 0.7, tint: [1.5, 1.6, 1.85] }, 'rocks')
+  return byCell(rocks).map((some) => {
+    const mesh = new THREE.Mesh(rockGeometry(unitShapes(model), some), look)
+    mesh.geometry.computeBoundingSphere()
+    mesh.castShadow = mesh.receiveShadow = true
+    return mesh
+  })
 }
 
 /**
@@ -195,12 +216,21 @@ export function stumpShape(g: THREE.BufferGeometry): THREE.BufferGeometry {
   return g
 }
 
-/** Every stump, as instances of the one scanned */
-export function stumpsMesh(model: THREE.Object3D, stumps: Stump[]): THREE.InstancedMesh {
-  const mesh = new THREE.InstancedMesh(stumpShape(plainGeometry(meshesOf(model)[0])), snowed(skinOf(model), { cap: 0.72, drift: 0.08, grey: 0.35, tint: [1.5, 1.45, 1.5] }, 'stump'), stumps.length)
-  stumps.forEach((stump, i) => mesh.setMatrixAt(i, stumpMatrix(stump, SCRATCH.m)))
-  mesh.instanceMatrix.needsUpdate = true
-  mesh.computeBoundingSphere()
-  mesh.castShadow = mesh.receiveShadow = true
-  return mesh
+/**
+ * Every stump, as instances of the one scanned: those near in a mesh that throws shadows, those further off in one
+ * that does not, and none past where a thing so small is let go
+ */
+export function stumpsStand(model: THREE.Object3D, stumps: Stump[]): { stand: Stand; meshes: THREE.InstancedMesh[] } {
+  const shape = stumpShape(plainGeometry(meshesOf(model)[0]))
+  const levels = [true, false].map((near): Level[] => {
+    const span = { value: new THREE.Vector3(-1e6, 1e6, 1) }
+    const mesh = new THREE.InstancedMesh(shape, snowed(skinOf(model), { cap: 0.72, drift: 0.08, grey: 0.35, tint: [1.5, 1.45, 1.5] }, 'stump', span), stumps.length)
+    mesh.castShadow = near
+    mesh.receiveShadow = true
+    return [{ mesh, span }]
+  })
+  const matrices = new Float32Array(stumps.length * 16)
+  stumps.forEach((stump, i) => stumpMatrix(stump, SCRATCH.m).toArray(matrices, i * 16))
+  const stand = new Stand(stumps, matrices, levels, () => 0, null, (reach) => reach.small)
+  return { stand, meshes: levels.flat().map((l) => l.mesh) }
 }

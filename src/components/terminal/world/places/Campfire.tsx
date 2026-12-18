@@ -11,6 +11,7 @@ import { meshesOf, useCreature } from '../creatures/models'
 import { useScans } from '../scans'
 import { useLamp, type Lamp } from '../lamps'
 import { seat, sitDown } from '../seat'
+import { bySize, useNearShadow } from '../shade'
 import { levelOf } from '../terrain'
 import { worldUniforms } from '../worldUniforms'
 import { coalsGeometry, coalsMaterial, sparkGeometry, sparkMaterial } from './campfireEmbers'
@@ -28,18 +29,29 @@ import { smokeGeometry, smokeMaterial } from './campfireSmoke'
 
 const [FX, FZ] = [FIRE.x, FIRE.z]
 const GROUND = levelOf('campfire')
+/** How far from the fire the logs, the tripod and their shadows go */
+const SHADOW_REACH = 5
+/** The tripod over the fire is the tallest thing here, in metres */
+const TALLEST = 1.6
 const SOLIDS = solidsAround(FX, FZ)
 
 /** The photograph of burnt ground, as camp.glb carries it on a square of its own */
 const burntPicture = (model: THREE.Object3D) => ((meshesOf(model).find((mesh) => mesh.name === 'ground') as THREE.Mesh).material as THREE.MeshStandardMaterial).map as THREE.Texture
 
-/** Everything drawn, built once: six meshes */
+/** What holds still, as two views of one geometry: what throws the moon's shadow, and the mug, the pegs and the pebbles, which do not */
+function staticsOf(camp: THREE.Object3D): { statics: THREE.BufferGeometry; trifles: THREE.BufferGeometry | null } {
+  const [made, scanned] = [staticParts(), scannedParts(camp)]
+  const { casting, small } = bySize(dressedWith(made, scanned), [...made, ...scanned.map((shape) => ({ shape }))])
+  return { statics: casting, trifles: small }
+}
+
+/** Everything drawn, built once: seven meshes */
 function useFireParts() {
   const scans = useScans()
   const { scene: camp } = useCreature('camp')
   const parts = useMemo(
     () => ({
-      statics: dressedWith(staticParts(), scannedParts(camp)),
+      ...staticsOf(camp),
       heated: heatedMaterial(new THREE.Vector3(FX, GROUND + 0.4, FZ), { scans, props: propPictures(camp) }),
       ground: groundGeometry(),
       groundMaterial: groundMaterial(burntPicture(camp)),
@@ -55,7 +67,7 @@ function useFireParts() {
     [scans, camp]
   )
   useEffect(
-    () => () => Object.values(parts).forEach((p) => (p as THREE.BufferGeometry | THREE.Material).dispose()),
+    () => () => Object.values(parts).forEach((p) => p?.dispose()),
     [parts]
   )
   return parts
@@ -161,10 +173,12 @@ export function Campfire() {
   useFireLamp()
   useFireClock()
   useSitLook()
+  const shade = useNearShadow<THREE.Mesh>(FX, FZ, SHADOW_REACH, TALLEST)
   return (
     <>
       <group position={[FX, GROUND, FZ]}>
-        <mesh geometry={p.statics} material={p.heated} castShadow receiveShadow />
+        <mesh ref={shade} geometry={p.statics} material={p.heated} castShadow receiveShadow />
+        {p.trifles && <mesh geometry={p.trifles} material={p.heated} receiveShadow />}
         <mesh geometry={p.ground} material={p.groundMaterial} position={[0, 0.045, 0]} renderOrder={1} />
         <mesh geometry={p.coals} material={p.coalsMaterial} />
         <mesh geometry={p.flames} material={p.flameMaterial} renderOrder={3} frustumCulled={false} />

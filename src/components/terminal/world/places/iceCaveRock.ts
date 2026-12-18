@@ -134,5 +134,9 @@ function lantern(): Part[] {
   ]
 }
 
-/** `shapes` are the scanned rocks, each with half its longest side 1 */
-export const rockParts = (shapes: THREE.BufferGeometry[]): Part[] => [...mouthRim(shapes), ...stones(shapes), ...crystalFoot(shapes), ...drifts(), ...lantern()]
+/**
+ * `shapes` are the scanned rocks, each with half its longest side 1. What frames the mouth and what hangs in it is
+ * seen from as far off as the wall is; what lies on the floor inside only from near (IceCave.tsx lets it go).
+ */
+export const mouthParts = (shapes: THREE.BufferGeometry[]): Part[] => [...mouthRim(shapes), ...drifts(), ...lantern()]
+export const floorParts = (shapes: THREE.BufferGeometry[]): Part[] => [...stones(shapes), ...crystalFoot(shapes)]

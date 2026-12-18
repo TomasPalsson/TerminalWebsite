@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { seededRandom } from '../../random'
 import { MeshBuilder, lerp, mixRgb, rgb, smooth, sweep, type V3 } from './woodMesh'
-import { mound } from './woodSpray'
+import { mound, type Detail } from './woodSpray'
 
 /** Birches are modelled this tall; the instances stretch them to 3..6 m */
 export const BIRCH_H = 5
@@ -36,18 +36,30 @@ function barkTone(y: number, mottle: number): V3 {
   return mixRgb(base, GREY, mottle * 0.28)
 }
 
-function trunk(b: MeshBuilder, shape: BirchShape, random: () => number, phase: number) {
-  const ys = Array.from({ length: 13 }, (_, i) => (i / 12) * BIRCH_H - 0.15)
+/**
+ * From far off a birch is made of less: a trunk of fewer rings and sides, limbs of fewer bends, and of its twigs, which
+ * are thinner than a pixel there, fewer and thicker ones that weigh the same in the picture. The dice are thrown as
+ * for the full tree, so every limb is where it is on that.
+ */
+const RINGS = [13, 7, 4]
+const SIDES = [7, 5, 3]
+const BENDS = [4, 3, 2]
+const THICKER = [1, 1.7, 2.6]
+type Lighter = { detail: Detail; spare: MeshBuilder }
+
+function trunk(b: MeshBuilder, shape: BirchShape, random: () => number, phase: number, { detail, spare }: Lighter) {
+  const ys = Array.from({ length: RINGS[detail] }, (_, i) => (i / (RINGS[detail] - 1)) * BIRCH_H - 0.15)
   const mottle = Array.from({ length: 13 * 8 }, () => random())
-  sweep(b, ys.map((y) => trunkPoint(shape, y, phase)), ys.map(radiusAt), 7, (i, k) => barkTone(ys[i], mottle[i * 8 + k]))
+  sweep(b, ys.map((y) => trunkPoint(shape, y, phase)), ys.map(radiusAt), SIDES[detail], (i, k) => barkTone(ys[i], mottle[(i * 8 + k) % mottle.length]))
   // The dark lenticels and scars every birch wears
+  const marks = detail ? spare : b
   for (let n = 0; n < 26; n++) {
     const y = lerp(0.45, 4.1, random())
     const angle = random() * Math.PI * 2
     const [c, r] = [trunkPoint(shape, y, phase), radiusAt(y) + 0.004]
     const [da, h] = [lerp(0.35, 1.0, random()) * (0.06 / radiusAt(y)) * 0.5, lerp(0.012, 0.035, random())]
-    const at = (a: number, dy: number) => b.vert([c[0] + Math.cos(a) * r, y + dy, c[2] + Math.sin(a) * r], MARK)
-    b.quad(at(angle - da, 0), at(angle, h), at(angle + da, 0), at(angle, -h * 0.8))
+    const at = (a: number, dy: number) => marks.vert([c[0] + Math.cos(a) * r, y + dy, c[2] + Math.sin(a) * r], MARK)
+    marks.quad(at(angle - da, 0), at(angle, h), at(angle + da, 0), at(angle, -h * 0.8))
   }
 }
 
@@ -67,8 +79,9 @@ function along(p: THREE.Vector3, dir: THREE.Vector3, len: number, n: number, dro
 }
 
 /** Twigs hang from the limb, and thinner ones from them */
-function twigs(b: MeshBuilder, shape: BirchShape, limb: V3[], dir: THREE.Vector3, random: () => number) {
+function twigs(b: MeshBuilder, shape: BirchShape, limb: V3[], dir: THREE.Vector3, random: () => number, { detail }: Lighter) {
   const axis = new THREE.Vector3()
+  const thick = THICKER[detail]
   for (let n = 0; n < shape.twigs; n++) {
     const t = n === shape.twigs - 1 ? 1 : lerp(0.25, 0.85, (n + random() * 0.5) / shape.twigs)
     const p = new THREE.Vector3(...limb[Math.min(limb.length - 1, Math.round(t * (limb.length - 1)))])
@@ -76,16 +89,22 @@ function twigs(b: MeshBuilder, shape: BirchShape, limb: V3[], dir: THREE.Vector3
     const d = dir.clone().applyAxisAngle(axis, lerp(0.45, 0.95, random()))
     const length = lerp(0.45, 0.85, random())
     const pts = along(p, d, length, 3, shape.droop * 0.6)
-    stick(b, pts, 0.0085, 0.0035, TWIG)
+    if (!detail) stick(b, pts, 0.0085, 0.0035, TWIG)
+    let tip = pts[2]
     for (let m = 0; m < 2; m++) {
       const q = new THREE.Vector3(...pts[m + 1])
       const fine = d.clone().applyAxisAngle(new THREE.Vector3(random() - 0.5, 0.5, random() - 0.5).normalize(), lerp(0.4, 1.0, random())).add(new THREE.Vector3(0, -0.9, 0)).normalize()
-      stick(b, along(q, fine, lerp(0.28, 0.5, random()), 2, 0.2), 0.0055, 0.0025, TWIG)
+      const hanging = along(q, fine, lerp(0.28, 0.5, random()), 2, 0.2)
+      if (!detail) stick(b, hanging, 0.0055, 0.0025, TWIG)
+      tip = hanging[1]
     }
+    // From far off: one stroke from the limb to where the twig's last hanging end is, so the crown is as wide as it was
+    if (detail === 1) stick(b, [pts[0], pts[2], tip], 0.0085 * thick, 0.003 * thick, TWIG)
+    if (detail === 2 && n % 2 === 1) stick(b, [pts[0], tip], 0.0085 * thick, 0.003 * thick, TWIG)
   }
 }
 
-function limbs(b: MeshBuilder, shape: BirchShape, random: () => number, phase: number) {
+function limbs(b: MeshBuilder, shape: BirchShape, random: () => number, phase: number, lighter: Lighter) {
   for (let i = 0; i < shape.limbs; i++) {
     const y = lerp(1.3, 4.35, (i + random() * 0.6) / shape.limbs)
     const azimuth = i * 2.399 + random() * 0.5
@@ -94,24 +113,26 @@ function limbs(b: MeshBuilder, shape: BirchShape, random: () => number, phase: n
     const length = lerp(1.5, 0.75, y / BIRCH_H) * lerp(0.85, 1.15, random())
     const [tx, , tz] = trunkPoint(shape, y, phase)
     const limb = along(new THREE.Vector3(tx, y, tz), dir, length, 4, shape.droop * 0.35)
-    stick(b, limb, 0.02, 0.007, STOCK)
-    twigs(b, shape, limb, dir, random)
-    if (i % 3 === 0) mound(b, [tx + dir.x * 0.18, y + dir.y * 0.18 + 0.02, tz + dir.z * 0.18], 0.07, 0.05, 0.25, i)
+    stick(b, lighter.detail ? along(new THREE.Vector3(tx, y, tz), dir, length, BENDS[lighter.detail], shape.droop * 0.35) : limb, 0.02, 0.007, STOCK)
+    twigs(b, shape, limb, dir, random, lighter)
+    if (i % 3 === 0 && !lighter.detail) mound(b, [tx + dir.x * 0.18, y + dir.y * 0.18 + 0.02, tz + dir.z * 0.18], 0.07, 0.05, 0.25, i)
   }
 }
 
-export function birchGeometry(shape: BirchShape, seed: number): THREE.BufferGeometry {
+/** A birch, or with `detail` the same birch in fewer triangles for the middle distance (1) and for far off (2) */
+export function birchGeometry(shape: BirchShape, seed: number, detail: Detail = 0): THREE.BufferGeometry {
   const random = seededRandom(seed)
   const b = new MeshBuilder()
+  const lighter: Lighter = { detail, spare: new MeshBuilder() }
   const phase = random() * 6
-  trunk(b, shape, random, phase)
-  limbs(b, shape, random, phase)
+  trunk(b, shape, random, phase, lighter)
+  limbs(b, shape, random, phase, lighter)
   if (shape.twin) {
     // A second stem leaving the first low down
     const [x, , z] = trunkPoint(shape, 1.2, phase)
     const stem = along(new THREE.Vector3(x, 1.2, z), new THREE.Vector3(0.45, 0.85, 0.1).normalize(), 3.2, 6, 0.1)
-    stick(b, stem, 0.036, 0.01, STOCK)
-    twigs(b, { ...shape, twigs: 5 }, stem.slice(2), new THREE.Vector3(0.35, 0.9, 0.1).normalize(), random)
+    stick(b, detail ? [stem[0], stem[2], stem[5]] : stem, 0.036, 0.01, STOCK)
+    twigs(b, { ...shape, twigs: 5 }, stem.slice(2), new THREE.Vector3(0.35, 0.9, 0.1).normalize(), random, lighter)
   }
   return b.build()
 }

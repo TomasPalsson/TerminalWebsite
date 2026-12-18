@@ -8,6 +8,7 @@ import type { Touch } from '../../touch/touches'
 import { Actor } from '../creatures/actor'
 import { show, thinnable } from '../creatures/fade'
 import { meshesOf, plainGeometry, useCreature } from '../creatures/models'
+import { Fold, OWL_WING } from './birdsFold'
 import { birdMaterial, type Neck } from './birdsLook'
 import type { Perch } from './woodLayout'
 import type { Crown } from './woodOwlWay'
@@ -16,9 +17,6 @@ import { OwlRig } from './woodOwlRig'
 
 /** The flying model's material for its eyes, by the name it came with */
 const EYES = 'Eyes'
-/** The bones its wings hang from at the shoulder, and how small a folded wing is drawn in to: it has no joints to fold by */
-const WING = /^Bone007[LR]/
-const FOLDED = 0.3
 const HIT_SIZE: [number, number, number] = [0.5, 0.7, 0.5]
 /** Where the scanned owl's head sits on its shoulders, in its own metres: toes at 0 */
 const NECK: Neck = { y: 0.27, soft: 0.04, x: 0.01, z: 0.06 }
@@ -40,12 +38,11 @@ function makeBodies(sitting: Model, onTheWing: Model) {
     mesh.material = thinnable(drawn.name === EYES ? birdMaterial(drawn, PALE).material : flyingCoat(drawn, PALE))
     return mesh.material
   })
-  const wings: THREE.Object3D[] = []
-  flying.root.traverse((o) => void (WING.test(o.name) && wings.push(o)))
+  const wings = new Fold(flying.root, OWL_WING)
   const blend = (sitting: number, aloft: number, fold: number) => {
     show(still, [material], sitting)
     show(flying.root, feathers, aloft)
-    for (const wing of wings) wing.scale.setScalar(1 - (1 - FOLDED) * fold)
+    wings.apply(fold)
   }
   return { bodies: { still, head, flying, beat: onTheWing.animations[0].name, blend }, materials: [material, ...feathers] }
 }

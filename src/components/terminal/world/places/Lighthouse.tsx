@@ -11,6 +11,7 @@ import { useCreature } from '../creatures/models'
 import { useLamp, type Lamp } from '../lamps'
 import { useScans } from '../scans'
 import { sitDown } from '../seat'
+import { useNearShadow } from '../shade'
 import { SEA_LEVEL } from '../terrain'
 import { lightState } from './lighthouseBehaviour'
 import { volumeGeometry, volumeMaterial } from './lighthouseBeam'
@@ -32,6 +33,8 @@ const WALL = wallLayout()
 const LAMP_AT: [number, number, number] = [SITE.x, GROUND + LAMP_Y, SITE.z]
 const FOOT_AT: [number, number, number] = [SITE.x, GROUND, SITE.z]
 const NOTHING = () => null
+/** How far from the tower's foot the tower, the hut and their shadows go */
+const SHADOW_REACH = 30
 
 /** What stands up and throws a shadow, and what only lies on the ground: shadows cost every triangle twice */
 const buildings = (rocks: THREE.BufferGeometry[]): THREE.BufferGeometry => weather(mergeKinds([...towerParts(), ...hutParts(), ...doorParts(), ...hornParts(), ...poleParts(rocks)]))
@@ -107,6 +110,7 @@ export function Lighthouse() {
     [on]
   )
   useBlocks()
+  const shade = useNearShadow<THREE.Mesh>(SITE.x, SITE.z, SHADOW_REACH)
   useLights()
   useEffect(() => {
     lightState.on = true
@@ -118,7 +122,7 @@ export function Lighthouse() {
   return (
     <>
       <group position={[SITE.x, GROUND, SITE.z]} rotation={[0, YAW, 0]}>
-        <mesh geometry={standing} material={mats.stone} castShadow receiveShadow />
+        <mesh ref={shade} geometry={standing} material={mats.stone} castShadow receiveShadow />
         <mesh geometry={lying} material={mats.stone} receiveShadow />
         <mesh geometry={flag} material={mats.flag} position={FLAG_AT} rotation={[0, 0.5, 0]} raycast={NOTHING} />
         <Touchable touch={DOOR} at={DOOR_AT} size={DOOR_BOX} />

@@ -8,12 +8,13 @@ import { useDecks, useSolids } from '../colliders'
 import { meshesOf, useCreature } from '../creatures/models'
 import { Touchable } from '../../touch/Touchable'
 import { sitDown } from '../seat'
+import { bySize, useNearShadow } from '../shade'
 import { PierBell } from './pierBell'
 import { PierBoat } from './pierBoat'
 import { PierAngler } from './pierAngler'
 import { boardGrain } from './pierGrain'
 import { collarParts, frameGeometry, plankGeometry, postParts } from './pierDeck'
-import { BENCH, DECKS, SOLIDS, TOP } from './pierLayout'
+import { BENCH, DECKS, PX, SOLIDS, TOP, Z0, Z1 } from './pierLayout'
 import { LINE_KINDS } from './pierLines'
 import { PierLights } from './pierLight'
 import { boardMaterial, uprightGrain, weathered } from './pierLook'
@@ -23,16 +24,18 @@ import { snowSkin } from './pierSnow'
 import { movingPieces } from './pierMoving'
 import { Strand } from './pierStrand'
 
-/** What holds still and is made in code, in two geometries: the boards, frame and snow, which cast no shadow, and everything standing up, which does */
+/** What holds still and is made in code, in two geometries: the boards, frame and snow, which cast no shadow, and everything standing up, which does unless it is too small */
 function useStructure() {
   return useMemo(() => {
     const standing = [...collarParts(), ...postParts(), ...lanternPostParts(), ...benchParts(), ...rodParts(), ...bollardParts(), ...gallowsParts(), ...cargoParts(), ...storyParts()]
-    return { standing: mergeParts(standing), floor: mergeGeometries([plankGeometry(), frameGeometry(), snowSkin()]) }
+    return { ...bySize(mergeParts(standing), standing), floor: mergeGeometries([plankGeometry(), frameGeometry(), snowSkin()]) }
   }, [])
 }
 
 /** Metres one copy of the planks' picture covers on what stands up, and how many times a metre the code's shapes repeat a picture */
 const GRAIN_SPAN = 1.5
+/** How far from the middle of the pier its posts, its gallows and their shadows go */
+const SHADOW_REACH = 20
 const UV_DENSITY = 4
 
 /** The photographed things (barrel, sea chest, lifebuoy, rusted bollards) and the pictures the woodwork wears */
@@ -60,16 +63,17 @@ const BENCH_SIZE: [number, number, number] = [1.5, 0.95, 0.5]
 
 /** The weathered pier north from the beach: tarred posts, lanterns, a boat on its line, a rod to cast */
 export function Pier() {
-  const { standing, floor } = useStructure()
+  const { casting, small, floor } = useStructure()
   const scans = useScans()
   const lines = useMemo(() => new Strand(LINE_KINDS, 14, 5, movingPieces()), [])
   useEffect(() => () => lines.geometry.dispose(), [lines])
   useEffect(
     () => () => {
-      standing.dispose()
+      casting.dispose()
+      small?.dispose()
       floor.dispose()
     },
-    [standing, floor]
+    [casting, small, floor]
   )
   useEffect(
     () => () => {
@@ -81,12 +85,15 @@ export function Pier() {
     [scans]
   )
   useDecks(DECKS)
+  const shade = useNearShadow<THREE.Mesh>(PX, (Z0 + Z1) / 2, SHADOW_REACH)
+  const shadeProps = useNearShadow<THREE.Mesh>(PX, (Z0 + Z1) / 2, SHADOW_REACH)
   useSolids(SOLIDS)
   return (
     <>
       <mesh geometry={floor} material={scans.boards} receiveShadow />
-      <mesh geometry={standing} material={scans.posts} castShadow receiveShadow />
-      <mesh geometry={scans.props} material={scans.propSkin} castShadow receiveShadow />
+      <mesh ref={shade} geometry={casting} material={scans.posts} castShadow receiveShadow />
+      {small && <mesh geometry={small} material={scans.posts} receiveShadow />}
+      <mesh ref={shadeProps} geometry={scans.props} material={scans.propSkin} castShadow receiveShadow />
       <mesh geometry={lines.geometry} frustumCulled={false} raycast={() => null}>
         <meshStandardMaterial vertexColors roughness={0.75} />
       </mesh>

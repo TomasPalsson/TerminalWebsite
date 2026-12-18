@@ -1,0 +1,15 @@
+import { SITE } from './places/churchLayout'
+import { ANCHOR } from './places/fishingBoatSwell'
+import { BLUFF } from './places/puffinsLayout'
+
+/**
+ * Things worth walking to that are not places of their own: nobody is "at" them, no light is hidden at them and
+ * no signpost points to them. The map names them, smaller than the places.
+ */
+export type Sight = { x: number; z: number; name: string }
+
+export const SIGHTS: readonly Sight[] = [
+  { x: SITE.x, z: SITE.z, name: 'Turf church' },
+  { x: BLUFF.x, z: BLUFF.z, name: 'Puffin cliff' },
+  { x: ANCHOR.x, z: ANCHOR.z, name: 'Fishing boat' },
+]

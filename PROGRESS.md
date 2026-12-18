@@ -68,6 +68,19 @@ lists the makers (also `public/models/CREDITS.md`, `public/audio/world/CREDITS.m
   Left for later: the wood is the biggest phone cost (about 430k triangles from the door), cairns (43k) and the ice
   cave hall are never culled, frozen grass on scoured slopes reads as a dirty patch, low and minimal tiers were
   counted but never looked at.
+- **Seventh wave**: scenery pays by distance (README "What the scenery costs"). The wood has three shapes per tree
+  dealt by distance with a dithered hand-over (`places/woodLod.ts`): from the door 431k triangles became 125k on
+  high and 79k on minimal; whole door frame 1005k to 514k on high. Cairns are one mesh each and hide their stones
+  far off, the ice cave is culled, and `world/shade.ts` lets places cast shadows only near the moon's square. Low
+  and minimal tiers were photographed and found sound. Three sights that are not lights (`world/sights.ts`, small
+  dots on the map): a turf church with a bell west of the cabin (rings on the visitor's hour and on the rope), a
+  puffin cliff with a sea stack on the east shore (CC BY puffin, 48 kB; they fly rounds, hide in burrows when
+  touched), and a fishing boat at anchor east of the pier (CC BY, 285 kB). Motion: owl and gull fold wings by
+  bone (`places/birdsFold.ts`), ravens hop and brake, the cat reaches down off the bale (`catDrop.ts`), horses
+  take two tidy steps at a halt, dog tricks catch up after being out of view.
+  Still rough: owl wings droop mid-unfold, the gull has no leg bones, church is a dark lump from behind, the cliff
+  columns are plain prisms, puffin wings are the ptarmigan's, animals are not kept out of the churchyard, new
+  sounds never heard, door on high went from 133 to 158 draw calls, shadows and cairn stones switch without a fade.
 - **Before deploying**: nothing left to do by hand. Production still serves glb, mp3 and webp as immutable for a
   year under unhashed names, so every baked file the world fetches is now asked for as `name?v=<hash of its bytes>`
   (`src/utils/assetVersions.ts`; table written by `node scripts/asset-versions.mjs`, which `npm run build` runs first

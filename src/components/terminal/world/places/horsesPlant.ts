@@ -2,10 +2,22 @@ import * as THREE from 'three'
 import { turnOnTop } from './horsesRig'
 import type { Leg, Step, Stride } from './horsesStride'
 
-/** A standing hoof this far (metres at the model's own size) from where the pose would have it is stepped back under the horse */
-const ASTRAY = 0.14
-/** Seconds such a step takes, how high it lifts the hoof, and the pause before the next leg may follow */
+/**
+ * A standing hoof this far (metres at the model's own size) from where the pose would have it is stepped back under
+ * the horse. A horse does not stand square: one that has halted leaves its hooves where the walk put them unless
+ * they are a long way out, and squares up with a step or two at most. One that turns or shifts where it stands
+ * steps round with its body, and is held closer.
+ */
+const ASTRAY = 0.27
+const ASTRAY_TURNING = 0.15
+const TIDIES = 2
+/** Turning or shifting faster than this (radians, model metres a second) a standing horse is on the move, and for so many seconds after */
+const TURNS = 0.2
+const SHIFTS = 0.05
+const STILL_AFTER = 0.5
+/** Seconds such a step takes (and when the body is turning over it), how high it lifts the hoof, and the pause before the next leg may follow */
 const STEP_TAKES = 0.42
+const STEP_TURNING = 0.3
 const STEP_LIFTS = 0.07
 const STEP_APART = 0.12
 /** Seconds for the step that fetches a hoof a walking horse has left too far behind */
@@ -85,6 +97,11 @@ export class Planting {
   private readonly feet: Foot[]
   private rested = 0
   private begun = false
+  /** Steps taken to square up since it last walked, turned or shifted; seconds left of being on the move; and where it stood last frame */
+  private tidied = 0
+  private astir = 0
+  private yaw = 0
+  private readonly was = new THREE.Vector3()
   /** How far the body should be lowered (negative) for the legs to reach the ground without their joints giving: eased, for next frame */
   sink = 0
 
@@ -107,6 +124,7 @@ export class Planting {
   /** The horse has been moved without being posed: at the next `update` every hoof stands where the pose then has it */
   forget() {
     this.begun = false
+    this.astir = 0
     for (const foot of this.feet) Object.assign(foot, { planted: true, step: -1, air: 0, loose: 0, over: false })
   }
 
@@ -147,9 +165,12 @@ export class Planting {
   /** Whether a hoof is down or up this frame; answers how far through its way through the air it is */
   private phase(k: number, foot: Foot, dt: number, walking: boolean, u: number, vigour: number): number {
     // Left further behind than the leg is long: it is fetched with a step of its own, whatever the walk says
-    if (foot.over && foot.planted) this.release(foot, 0).step = 0
+    if (foot.over && foot.planted) {
+      this.release(foot, 0).step = 0
+      this.tidied += 1
+    }
     if (foot.step >= 0) {
-      foot.step += dt / (walking ? CATCH_UP : STEP_TAKES)
+      foot.step += dt / (walking ? CATCH_UP : this.astir > 0 ? STEP_TURNING : STEP_TAKES)
       foot.lift = STEP_LIFTS * Math.sin(Math.PI * clamp01(foot.step))
       if (foot.step >= 1) this.plant(foot)
       return clamp01(foot.step)
@@ -211,12 +232,33 @@ export class Planting {
     return give
   }
 
-  /** A standing horse's hoof that is furthest from where it belongs sets off back, one at a time */
+  /** Whether the body is turning or shifting over its hooves: by where it stands now against the frame before */
+  private stirring(dt: number, walking: boolean) {
+    const e = this.root.matrixWorld.elements
+    const yaw = Math.atan2(e[8], e[10])
+    const turned = Math.abs(Math.atan2(Math.sin(yaw - this.yaw), Math.cos(yaw - this.yaw)))
+    const shifted = Math.hypot(e[12] - this.was.x, e[14] - this.was.z) / (this.root.scale.x || 1)
+    if (this.begun && dt > 0 && (turned > TURNS * dt || shifted > SHIFTS * dt)) this.astir = STILL_AFTER
+    else this.astir = Math.max(0, this.astir - dt)
+    if (walking || this.astir > 0) this.tidied = 0
+    this.yaw = yaw
+    this.was.set(e[12], e[13], e[14])
+  }
+
+  /**
+   * A standing horse's hoof that is furthest from where it belongs sets off back: one at a time, or, while the body
+   * turns over them, the one across the horse from a hoof already half way through its step, as at a trot
+   */
   private tidy(dt: number) {
-    this.rested = this.aloft > 0 ? 0 : this.rested + dt
-    if (this.rested < STEP_APART) return
-    let [worst, far] = [-1, ASTRAY]
+    const up = this.feet.findIndex((foot) => !foot.planted)
+    const turning = this.astir > 0
+    this.rested = up >= 0 ? 0 : this.rested + dt
+    const pair = turning && this.aloft === 1 && this.feet[up].step > 0.5 ? this.feet.length - 1 - up : -1
+    if (up >= 0 ? pair < 0 : this.rested < STEP_APART) return
+    if (!turning && this.tidied >= TIDIES) return
+    let [worst, far] = [-1, turning ? ASTRAY_TURNING : ASTRAY]
     this.feet.forEach((foot, k) => {
+      if (pair >= 0 && k !== pair) return
       this.measure(k)
       this.root.worldToLocal(SPOT.copy(foot.lock))
       const off = Math.hypot(SPOT.x - HOOF.x, SPOT.z - HOOF.z)
@@ -225,6 +267,7 @@ export class Planting {
     if (worst < 0) return
     this.measure(worst)
     this.release(this.feet[worst], 0).step = 0
+    this.tidied += 1
   }
 
   /**
@@ -235,6 +278,7 @@ export class Planting {
   update(dt: number, walking: boolean, u: number, vigour = 1) {
     this.root.updateMatrixWorld(true)
     this.root.getWorldQuaternion(FRAME)
+    this.stirring(dt, walking)
     if (!walking) this.tidy(dt)
     let [gave, standing] = [0, 0]
     this.feet.forEach((foot, k) => {

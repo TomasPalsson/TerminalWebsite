@@ -7,6 +7,7 @@ import { seededRandom } from '../../random'
 import { useSceneStore } from '../../sceneStore'
 import { meshesOf, plainGeometry, useCreature } from '../creatures/models'
 import { thinned } from '../creatures/thrift'
+import { shadowNear } from '../shade'
 import { useTarget, type Target } from '../targets'
 import { Covey, type CoveyEvent } from './ptarmigansCovey'
 import { Flock } from './ptarmigansFlock'
@@ -59,6 +60,8 @@ export function Ptarmigans() {
   useFrame(({ camera }, delta) => {
     // Far off and at peace nobody can tell how often they are moved
     const far = !covey.flushed && Math.hypot(camera.position.x - covey.site.x, camera.position.z - covey.site.z) > 60
+    // Birds a hand high throw a shadow worth drawing only for a walker who is near them
+    flock.shade(shadowNear(camera.position, covey.site.x, covey.site.z, 4, 0.35))
     wait.current += Math.min(delta, 0.5)
     if (far && wait.current < 0.25) return
     covey.step(wait.current, camera.position)

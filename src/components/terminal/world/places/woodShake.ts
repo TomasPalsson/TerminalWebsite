@@ -1,9 +1,10 @@
-import * as THREE from 'three'
+import type * as THREE from 'three'
+import type { Loads } from './woodLod'
 import { lerp, smooth } from './woodMesh'
 import type { Powder } from './woodPowder'
 
-/** A spruce whose snow can be knocked off: which instance of which mesh it is, and where it stands */
-export type ShakeTarget = { attr: THREE.InstancedBufferAttribute; index: number; x: number; z: number; height: number; reach: number }
+/** A spruce whose snow can be knocked off: which tree of which stand it is, and where it stands */
+export type ShakeTarget = { attr: Loads; index: number; x: number; z: number; height: number; reach: number }
 /** Any spruce, for the small falls of snow that happen by themselves */
 export type Crown = { x: number; z: number; height: number; reach: number }
 
@@ -18,7 +19,7 @@ type State = { t: number; rock: number; gone: number; from: number }
 export class Shaker {
   private readonly states: State[]
   private readonly active = new Set<number>()
-  private readonly touched = new Set<THREE.InstancedBufferAttribute>()
+  private readonly touched = new Set<Loads>()
   private nextDrop = 3
 
   constructor(

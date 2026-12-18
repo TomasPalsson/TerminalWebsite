@@ -1,4 +1,5 @@
 import { PLACES, SEA_LEVEL, groundAt, shoreAt, slopeAt } from '../terrain'
+import { SITE as CHURCH } from './churchLayout'
 
 /**
  * Where ptarmigans can be: open snow, away from everything people have built, the wood, the ice and the ways between
@@ -17,6 +18,8 @@ export const HOP = { near: 25, far: 40 }
 /** The wood, as an ellipse round its trees */
 const WOOD = { x: 60, z: 51, rx: 34, rz: 36 }
 const PLACE_LIST = Object.values(PLACES)
+/** The turf church is no place on the map, but it stands in the open all the same: this far from its middle is its yard and wall */
+const CHURCHYARD = 8.5
 const WAYS = PLACE_LIST.filter((p) => p !== PLACES.cabin)
 /** Closer to a way from the cabin than this and somebody would walk through them without leaving it */
 const OFF_THE_WAY = 4
@@ -32,7 +35,7 @@ function fromWay(x: number, z: number, to: Spot): number {
 
 /** Nothing stands here that a low-flying bird would hit: no house, no tree */
 export function clearAir(x: number, z: number): boolean {
-  if (inWood(x, z)) return false
+  if (inWood(x, z) || Math.hypot(x - CHURCH.x, z - CHURCH.z) < CHURCHYARD) return false
   return PLACE_LIST.every((p) => Math.hypot(x - p.x, z - p.z) > p.r + 3)
 }
 

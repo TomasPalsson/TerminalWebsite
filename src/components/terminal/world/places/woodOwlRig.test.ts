@@ -29,7 +29,7 @@ describe('the owl between two trees', () => {
     const { rig, bodies, seen } = owl()
     const eye = new THREE.Vector3(40, 0, 40)
     rig.greet()
-    for (let i = 0; i < 60; i++) rig.frame(eye, 0.03, i * 0.03)
+    for (let i = 0; i < 76; i++) rig.frame(eye, 0.03, i * 0.03)
     expect(bodies.flying.root.visible).toBe(true)
     expect(bodies.still.visible).toBe(false)
     for (let i = 0; i < 200; i++) rig.frame(eye, 0.03, i * 0.03)
@@ -78,5 +78,27 @@ describe('the owl between two trees', () => {
     }
     expect(shown.at(-1)).toEqual([1, 0, 1])
     expect(jolt).toBeLessThan(0.12)
+  })
+
+  it('has its wings shut whenever the sitting bird shows, and sinks on its legs before it goes', () => {
+    const { rig, seen, shown } = owl()
+    const eye = new THREE.Vector3(40, 0, 40)
+    const pivot = rig.root.children[0]
+    rig.greet()
+    let [lowest, highest] = [0, 0]
+    for (let i = 0; i < 700 && seen.landed < 0; i++) {
+      rig.frame(eye, 1 / 60, i / 60)
+      lowest = Math.min(lowest, pivot.position.y)
+      highest = Math.max(highest, pivot.position.y)
+    }
+    expect(seen.landed).toBe(1)
+    // Both birds at once: only with the wings (all but) folded away, leaving and landing
+    for (const [sitting, , fold] of shown) if (sitting > 0.05) expect(fold).toBeGreaterThan(0.9)
+    // And in between the wings are right out
+    expect(Math.min(...shown.map(([, , fold]) => fold))).toBe(0)
+    expect(lowest).toBeLessThan(-0.03)
+    expect(highest).toBeGreaterThan(0.03)
+    expect(pivot.position.y).toBe(0)
+    expect(pivot.rotation.x).toBe(0)
   })
 })

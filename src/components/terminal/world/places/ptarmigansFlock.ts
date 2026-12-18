@@ -58,6 +58,11 @@ export class Flock {
     this.materials = [plumage, shadow, feathers]
   }
 
+  /** Whether the birds throw the moon's shadow: only for a walker near enough to see it */
+  shade(on: boolean) {
+    this.bodies.mesh.castShadow = on
+  }
+
   /** Puts every bird where the covey has it and hands its pose to the shaders; only the first `shown` are drawn */
   show(birds: readonly Bird[], shown = birds.length) {
     const ball = this.ball

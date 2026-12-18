@@ -3,10 +3,12 @@ import { Birds } from './Birds'
 import { Cabin } from './Cabin'
 import { Cairns } from './Cairns'
 import { Cat } from './Cat'
+import { Church } from './Church'
 import { Campfire } from './Campfire'
 import { Dog } from './Dog'
 import { ElfRock } from './ElfRock'
 import { Farm } from './Farm'
+import { FishingBoat } from './FishingBoat'
 import { Fox } from './Fox'
 import { Horses } from './Horses'
 import { HotSpring } from './HotSpring'
@@ -14,6 +16,7 @@ import { IceCave } from './IceCave'
 import { Lighthouse } from './Lighthouse'
 import { Pier } from './Pier'
 import { Ptarmigans } from './Ptarmigans'
+import { Puffins } from './Puffins'
 import { Reindeer } from './Reindeer'
 import { Seals } from './Seals'
 import { StarHill } from './StarHill'
@@ -27,9 +30,11 @@ export const PLACES_ON_STAGE: [string, ComponentType][] = [
   ['cairns', Cairns],
   ['campfire', Campfire],
   ['cat', Cat],
+  ['church', Church],
   ['dog', Dog],
   ['elfRock', ElfRock],
   ['farm', Farm],
+  ['fishingBoat', FishingBoat],
   ['fox', Fox],
   ['horses', Horses],
   ['hotSpring', HotSpring],
@@ -37,6 +42,7 @@ export const PLACES_ON_STAGE: [string, ComponentType][] = [
   ['lighthouse', Lighthouse],
   ['pier', Pier],
   ['ptarmigans', Ptarmigans],
+  ['puffins', Puffins],
   ['reindeer', Reindeer],
   ['seals', Seals],
   ['starHill', StarHill],

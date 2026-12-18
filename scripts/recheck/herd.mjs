@@ -43,7 +43,7 @@ const hook = () => {
   for (const sub of s.internal.subscribers) { const ref = sub.ref; sub.ref = { get current() { return (...args) => { const t = real(); ref.current(...args); n.ms[sub.tag] = (n.ms[sub.tag] || 0) + real() - t } } } }
   s.scene.traverse(o => { if (!o.isMesh && !o.isPoints) return; const [draw, shade] = [o.onBeforeRender, o.onBeforeShadow]
     let top = o; while (top.parent && top.parent !== s.scene) top = top.parent
-    const place = top.name || 'basics', size = () => ((o.geometry.index ?? o.geometry.attributes.position)?.count ?? 0) / 3 * (o.isInstancedMesh ? o.count : 1)
+    const place = top.name || 'basics', size = () => Math.min(o.geometry.drawRange.count, (o.geometry.index ?? o.geometry.attributes.position)?.count ?? 0) / 3 * (o.isInstancedMesh ? o.count : 1)
     o.onBeforeRender = function (...args) { if (o.isSkinnedMesh) n.skinned++; n.tris[place] = (n.tris[place] || 0) + size(); return draw.apply(this, args) }
     o.onBeforeShadow = function (...args) { n.shadowed++; if (o.isSkinnedMesh) n.shadowedSkinned++; n.shade[place] = (n.shade[place] || 0) + size(); return shade.apply(this, args) } })
   s.gl.info.autoReset = false

@@ -43,7 +43,7 @@ and drawn, twice where the moon throws shadows). Both follow what is seen and wh
   20 to 100 m, 12 beyond. On `low` and `minimal` half those rates, and 30 a second from 15 m already.
 - **Shadows** only within 36 m (the moon's shadow square ends there), only while the animal or its shadow can be in
   the picture, and none on `low` and `minimal`, where the moon throws none.
-- **Thinned** on `low` / `minimal` (`thinned`): sheep 8 to 6 / 4, reindeer 6 to 4 / 3, ptarmigans 5 to 4 / 3, eiders
+- **Thinned** on `low` / `minimal` (`thinned`): sheep 8 to 6 / 4, reindeer 6 to 4 / 3, ptarmigans 5 to 4 / 3, puffins 9 to 6 / 5 (never half a pair), eiders
   6 to 4 / 3. The first of each list stay; the rest are hidden, not unbuilt, so a tier that steps down costs nothing.
   Animals that are touched, play a game or carry a light (horses, dog, cat, fox, ravens, owl, gulls, seals, whale) are
   never thinned.
@@ -51,6 +51,32 @@ and drawn, twice where the moon throws shadows). Both follow what is seen and wh
   `const due = watch.take(view, dt); if (due > 0) pose(due) else if (!watch.seen) moveRootOnly()`.
 - Counting it: `node scripts/recheck/herd.mjs high low minimal` (no build needed), and `strip.mjs ... see=1` for
   what a turn of the head or a walk towards the animal looks like.
+
+## What the scenery costs
+
+Things that stand still pay by distance too, and the high tier up close is the measure: nothing below changes what
+is seen from where it matters.
+
+- **The wood** (`places/woodLod.ts`). Every tree has three shapes: in full, lighter (a third of the triangles: fewer,
+  broader boughs) and lightest (an eighth). `REACH` says per tier where one hands over to the next (high 38 and 56 m,
+  minimal 18 and 34 m) and over how many metres. `Thinning.step` deals the trees out again when the walker has gone a
+  metre (`Stand.deal`: a count and a list of matrices per mesh, nothing allocated), and the hand-over is a dither in
+  the shader (`FADE` in `woodShader.ts`): through the band the one tree thins out as the other fills in, so nothing
+  pops. Every level keeps a mesh per piece of land so that what is behind the walker is culled. Snow knocked off a
+  tree is kept per tree (`Loads`) and carried to whichever level draws it. Stumps and prints are let go past `small`.
+  Rocks are a mesh per 44 m square.
+- **Cairns** are a mesh each: the stones are hidden past 62 m (40 on `low` / `minimal`), the flame and its glow are
+  what is seen from further and stay.
+- **The ice cave**: the vault, the ice and the columns have true bounds and are culled; from further than 46 m (26)
+  the floor's stones are hidden and the snow caps are the light ones.
+- **Shadows** (`shade.ts`). `useNearShadow(x, z, reach, tall)` lets a place cast only while it is near enough for
+  its shadow to be seen: within the moon's square (36 m), and for low things within 12 m plus 8 m per metre they
+  stand tall. `bySize(merged, parts, least)` splits what was merged from parts into what casts and what is too small
+  to (under 0.4 m: mugs, nails, pebbles, rope), as two views of the same buffers.
+- A new place: cull it (give instanced meshes a bounding sphere after placing them), keep trifles out of the shadow
+  pass with `bySize`, and cast through `useNearShadow`.
+- Counting it: `DETAIL=1 node scripts/recheck/herd.mjs high low minimal` lists triangles per place, drawn and in the
+  shadow pass, from the door, the farm, the wood and the shore.
 
 ## How it fits together
 
@@ -96,3 +122,21 @@ wakes it. So for a place:
 
 This needs React's `Activity`, which the React inside Next has and the one the tests run on has not; without it the
 world is built at the door, a piece at a time.
+
+## Sights that are not places
+
+The turf church, the puffin cliff and the fishing boat are on stage like everything else (`places/index.ts`) but are
+not in `PLACES`: there are twelve places and twelve lights to find, one each, and that stays so. `sights.ts` lists
+them for the map, which names them smaller than the places.
+
+- **Turf church** (`places/Church.tsx`, `church*.ts`), on the knoll west of the cabin. Built in code: one draw call
+  for all that stands still, one for the bell. The bell tolls when its rope is pulled and once when the hour turns
+  on the visitor's own clock (the world has none: its night does not move).
+- **Puffin cliff** (`places/Puffins.tsx`, `puffins*.ts`), on the east shore. Basalt columns on a honeycomb, one draw
+  call; the birds are one scanned mount drawn nine times and bent in the vertex shader, as the ptarmigans are, with
+  the ptarmigans' wings made small and dark. Puffins winter far out at sea and are not on any Icelandic cliff in
+  December. This world has elves; it can have puffins.
+- **Fishing boat** (`places/FishingBoat.tsx`, `fishingBoat*.ts`), at anchor east of the pier. The sea is a flat
+  plane whose waves are only shaded, so the boat rides a swell of its own (`fishingBoatSwell.ts`) that keeps time
+  with the shader's. Her lights are not lamps (`useLamp`): the water mirrors only the first four lamps it is given,
+  and those belong to the pier and the lighthouse. She paints her own glow and its road on the water.

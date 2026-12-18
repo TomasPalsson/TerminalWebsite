@@ -11,6 +11,7 @@ import { meshesOf, plainGeometry, useCreature } from '../creatures/models'
 import { viewFrom } from '../creatures/sight'
 import { SEA_LEVEL } from '../terrain'
 import type { Lane } from './birdsFlight'
+import { Fold, GULL_WING } from './birdsFold'
 import { Gull, gullClips } from './birdsGull'
 import { birdMaterial, type Neck } from './birdsLook'
 import { gullStands, ravenRoosts } from './birdsPerches'
@@ -60,14 +61,16 @@ function makeGulls(model: Model, standing: Model) {
   // The one that comes down has feathers of its own: it thins out as it becomes the standing bird, the others do not
   const [material, visitor] = [birdMaterial(drawn, look).material, thinnable(birdMaterial(drawn, look).material)]
   const clips = gullClips(model.animations[0])
-  const blend = (standingShare: number, flyingShare: number) => {
+  const blend = (standingShare: number, flyingShare: number, fold: number) => {
     show(still, [plumage], standingShare)
     show(birds[VISITOR].actor.root, [visitor], flyingShare)
+    wings.apply(fold)
   }
   const birds: Gull[] = LANES.map((lane, i) => new Gull(model, clips, lane, i + 1, seededRandom(53 + i * 11), i === VISITOR ? { stands: gullStands(), still, head, blend } : undefined))
+  const wings = new Fold(birds[VISITOR].actor.root, GULL_WING)
   birds.forEach((bird, i) => dress(bird.actor.root, i === VISITOR ? visitor : material, false))
   // Until it first comes down there is only the bird that flies
-  blend(0, 1)
+  blend(0, 1, 0)
   return { birds, still, materials: [material, visitor, plumage] }
 }
 

@@ -25,6 +25,12 @@ const CRUISE = 8.5
 const HOP = 0.3
 /** Seconds more a hop takes for every radian it turns the bird: right round is two or three hops' worth, not one */
 const HOP_TURN = 0.2
+/** Before it goes it sinks on its legs for this long, leaning forward, and then springs */
+const CROUCH = { for: 0.2, sink: 0.03, lean: 0.3, spring: 0.2 }
+/** Off the ground it runs two hops with its wings coming out before they carry it: seconds, and how high a hop is */
+const RUN = { for: 0.5, hops: 2, high: 0.05 }
+/** Coming in it beats to brake for this long, reared back this far, and puts its wings away only once it stands */
+const BRAKE = { for: 1.3, rear: 0.4, clip: 0.55 }
 type Events = { aloft: (up: boolean) => void; landed: (roost: number) => void }
 type Doing = 'stand' | 'peck' | 'look' | 'caw' | 'hop'
 
@@ -54,6 +60,7 @@ export class Raven {
   private croakIn: number
   private leaveIn: number
   private startled = -1
+  private sprung = false
 
   constructor(
     model: { scene: THREE.Object3D; animations: THREE.AnimationClip[] },
@@ -189,26 +196,57 @@ export class Raven {
     // Either way round, unless that way is a great deal further
     this.route = one.length > other.length * 1.5 ? other : one
     this.dur = this.route.length / CRUISE + 1.4
-    this.t = 0
+    this.t = -CROUCH.for
+    this.sprung = false
     this.hop.t = 1
     this.aloft = true
     this.startled = -1
-    this.actor.play('takeoff', { once: true, fade: 0.12 })
+    this.root.position.y = this.floor(p.x, p.z)
     this.events.aloft(true)
+  }
+
+  private floor(x: number, z: number) {
+    const roost = this.roosts[this.at]
+    return roost.room > 0 ? groundAt(x, z) : roost.y
+  }
+
+  /** How far down on its legs and forward it is: into the crouch before it goes, and out of it as it springs */
+  private crouched(): number {
+    if (this.t < 0) return THREE.MathUtils.smoothstep(this.t, -CROUCH.for, 0)
+    return 1 - THREE.MathUtils.smoothstep(this.t, 0, CROUCH.spring)
+  }
+
+  /** The height it is at early on: off the ground it runs a couple of hops before the air has it, `y` being the route's */
+  private running(x: number, y: number, z: number): number {
+    if (this.roosts[this.at].room <= 0 || this.t >= RUN.for) return y
+    const k = this.t / RUN.for
+    const hop = groundAt(x, z) + Math.abs(Math.sin(k * Math.PI * RUN.hops)) * RUN.high
+    return THREE.MathUtils.lerp(hop, Math.max(y, hop), THREE.MathUtils.smoothstep(k, 0.6, 1))
   }
 
   private fly(dt: number) {
     const route = this.route
     if (!route) return
     this.t += dt
+    const low = this.crouched()
+    if (this.t < 0) {
+      this.root.position.y = this.floor(this.root.position.x, this.root.position.z) - CROUCH.sink * low
+      this.root.rotation.x = CROUCH.lean * low
+      return
+    }
+    if (!this.sprung) this.actor.play('takeoff', { once: true, fade: 0.12 })
+    this.sprung = true
+    const left = this.dur - this.t
     const u = Math.min(1, this.t / this.dur)
     const pose = route.at(route.length * eased(u), (route.length / this.dur) * easedSpeed(u), this.pose)
     // Upright on the roost at both ends, lying along its way in between
-    const lying = THREE.MathUtils.smoothstep(Math.min(this.t, this.dur - this.t), 0.1, 1)
-    this.root.position.set(pose.x, pose.y, pose.z)
-    this.root.rotation.set(-pose.pitch * 0.7 * lying, pose.heading, pose.bank * lying)
-    if (this.dur - this.t < 0.78) this.actor.play('land', { once: true, fade: 0.2 })
-    else if (this.t > 0.6) this.actor.play(pose.pitch < -0.12 ? 'glide' : 'flap', { fade: 0.35 })
+    const lying = THREE.MathUtils.smoothstep(Math.min(this.t, left), 0.1, 1)
+    // Reared back against its way as it brakes, most just before its feet come down
+    const rear = BRAKE.rear * THREE.MathUtils.smoothstep(left, 0, 0.2) * (1 - THREE.MathUtils.smoothstep(left, 0.35, BRAKE.for))
+    this.root.position.set(pose.x, this.running(pose.x, pose.y, pose.z) - CROUCH.sink * low, pose.z)
+    this.root.rotation.set(-pose.pitch * 0.7 * lying - rear + CROUCH.lean * low, pose.heading, pose.bank * lying)
+    if (left < BRAKE.clip) this.actor.play('land', { once: true, fade: 0.2 })
+    else if (this.t > 0.6) this.actor.play(left > BRAKE.for && pose.pitch < -0.12 ? 'glide' : 'flap', { fade: 0.35 })
     if (u >= 1) this.land()
   }
 

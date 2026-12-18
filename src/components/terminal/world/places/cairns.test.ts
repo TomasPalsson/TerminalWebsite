@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { groundAt } from '../terrain'
-import { FLAME_UP, cairnStones, cairnsGeometry } from './cairnsBuild'
+import { FLAME_UP, SPOTS, STONES_TO, cairnGeometry, cairnStones, stonesShown } from './cairnsBuild'
 import { cairnLook } from './cairnsLook'
 import { KIND } from './stoneSurface'
 
@@ -39,7 +39,7 @@ describe('a cairn', () => {
   })
 
   it('says where snow may lie (its ledges: none round the lantern, none on the iron) and how far the flame is', () => {
-    const g = cairnsGeometry(shapes)
+    const g = cairnGeometry(shapes, 0)
     const { position, aLook, aCairn } = g.attributes
     let snowed = 0
     for (let i = 0; i < position.count; i++) {
@@ -56,13 +56,29 @@ describe('a cairn', () => {
   })
 
   it('measures to the flame from every corner: the capstone is a hand from it, the foot most of a metre', () => {
-    const g = cairnsGeometry(shapes)
-    const { position, aCairn } = g.attributes
-    for (let i = 0; i < position.count; i += 7) {
-      const at = new THREE.Vector3().fromBufferAttribute(position, i)
-      const nearest = Math.min(...[[-6, 12], [-16, 18], [8, 13]].map(([cx, cz]) => at.distanceTo(new THREE.Vector3(cx, groundAt(cx, cz) + FLAME_UP, cz))))
-      if (nearest < 2) expect(aCairn.getY(i)).toBeCloseTo(nearest, 4)
-    }
+    ;[0, 1, 2].forEach((which) => {
+      const [cx, cz] = SPOTS[which]
+      const flame = new THREE.Vector3(cx, groundAt(cx, cz) + FLAME_UP, cz)
+      const { position, aCairn } = cairnGeometry(shapes, which).attributes
+      for (let i = 0; i < position.count; i += 7) expect(aCairn.getY(i)).toBeCloseTo(new THREE.Vector3().fromBufferAttribute(position, i).distanceTo(flame), 4)
+    })
+  })
+
+  it('is a mesh of its own, no wider than a cairn, so that it is culled and thrown into shadow by itself', () => {
+    SPOTS.forEach(([cx, cz], i) => {
+      const ball = cairnGeometry(shapes, i).boundingSphere as THREE.Sphere
+      expect(Math.hypot(ball.center.x - cx, ball.center.z - cz)).toBeLessThan(0.5)
+      expect(ball.radius).toBeLessThan(2.5)
+    })
+  })
+
+  it('lets its stones go far off, sooner on a device to be spared, and not back and forth on the line', () => {
+    expect(stonesShown(STONES_TO.full - 5, false, true)).toBe(true)
+    expect(stonesShown(STONES_TO.full + 5, false, true)).toBe(false)
+    expect(stonesShown(STONES_TO.spared + 5, true, true)).toBe(false)
+    expect(stonesShown(STONES_TO.full + 1, false, true)).toBe(true)
+    expect(stonesShown(STONES_TO.full + 1, false, false)).toBe(false)
+    expect(stonesShown(STONES_TO.full - 1, false, false)).toBe(false)
   })
 
   it('lays its own look over the material it is given, and keeps what that material did', () => {

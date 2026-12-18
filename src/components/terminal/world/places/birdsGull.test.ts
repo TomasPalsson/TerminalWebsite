@@ -23,10 +23,15 @@ describe('the gull that comes down to the pier', () => {
     const far = new THREE.Vector3(0, 2, 40)
     let t = 0
     // It comes down some half a minute in, and has landed when the standing bird has been put on the post
-    for (; t < 80 && still.position.distanceTo(new THREE.Vector3(POST.x, POST.y, POST.z)) > 1e-6; t += 1 / 60) bird.frame(1 / 60, t, far)
+    for (; t < 80 && still.position.distanceTo(new THREE.Vector3(POST.x, POST.y, POST.z)) > 0.05; t += 1 / 60) bird.frame(1 / 60, t, far)
     expect(t).toBeLessThan(80)
     const landing = shown.length
+    // Its body is over the post where the standing bird's is, not down in it where the feet are
+    const body = bird.actor.root.position.clone()
+    expect(body.y - POST.y).toBeGreaterThan(0.1)
+    expect(Math.hypot(body.x - POST.x, body.z - POST.z)).toBeLessThan(0.3)
     for (let i = 0; i < 60; i++) bird.frame(1 / 60, (t += 1 / 60), far)
+    expect(bird.actor.root.position.distanceTo(body)).toBeLessThan(0.005)
     const down = shown.slice(landing)
     expect(down.length).toBeGreaterThan(15)
     expect(down.at(-1)).toEqual([1, 0, 1])
@@ -41,6 +46,11 @@ describe('the gull that comes down to the pier', () => {
     const up = shown.slice(leaving)
     expect(up.length).toBeGreaterThan(15)
     expect(up.at(-1)).toEqual([0, 1, 0])
+    // Whenever anything of the standing bird shows, the flying one's wings are shut; and it opens them before it is off the post
+    for (const [standing, , fold] of [...down, ...up]) if (standing > 0.05) expect(fold).toBeGreaterThan(0.9)
+    const opened = up.findIndex(([, , fold]) => fold < 0.5)
+    expect(opened).toBeGreaterThan(20)
+    expect(bird.actor.root.position.distanceTo(body)).toBeGreaterThan(0.2)
     up.forEach(([standing], i) => i && expect(Math.abs(standing - up[i - 1][0])).toBeLessThan(0.2))
   })
 })

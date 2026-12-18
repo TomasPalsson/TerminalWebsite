@@ -4,7 +4,7 @@ import { sceneStore } from '../../sceneStore'
 import { groundAt } from '../terrain'
 import type { Scans } from '../scans'
 import { APEX, BACK, CRYSTALS, CZ, FALL, FLOOR, HALF, MOUTH, POOL, SOLIDS, layoutColumns, vaultHeight } from './iceCaveLayout'
-import { rockParts } from './iceCaveRock'
+import { floorParts, mouthParts } from './iceCaveRock'
 import { mergeKinds } from './stoneSurface'
 import { vaultGeometry } from './iceCaveVault'
 import { fallDepth, fallRelief, iceGeometry } from './iceCaveFall'
@@ -142,7 +142,8 @@ describe('the ice of the hall', () => {
 
 describe('the small things', () => {
   /** Stand-ins for the scanned rocks */
-  const parts = rockParts([new THREE.IcosahedronGeometry(1, 1), new THREE.BoxGeometry(2, 1.4, 1.6)])
+  const shapes = [new THREE.IcosahedronGeometry(1, 1), new THREE.BoxGeometry(2, 1.4, 1.6)]
+  const parts = [...mouthParts(shapes), ...floorParts(shapes)]
   const stones = parts.filter((p) => p.shape.userData.kind === 'rock')
   it('frame the mouth with broken rock that leaves the way through open', () => {
     const frame = stones.filter((p) => p.at![0] < MOUTH)
@@ -153,7 +154,11 @@ describe('the small things', () => {
       expect((z / HALF) ** 2.6 + (Math.max(y, 0) / APEX) ** 2.6).toBeGreaterThan(1)
     })
   })
-  it('are one geometry that says which of it is scanned stone, inside the budget', () => {
+  it('keep what lies on the floor inside apart from what is seen from far off', () => {
+    floorParts(shapes).forEach(({ at }) => expect(at![0]).toBeGreaterThan(MOUTH))
+    expect(mouthParts(shapes).filter((p) => p.shape.userData.kind === 'rock').every(({ at }) => at![0] < MOUTH)).toBe(true)
+  })
+  it('are a geometry that says which of it is scanned stone, inside the budget', () => {
     const g = mergeKinds(parts)
     expect(g.attributes.position.count / 3).toBeLessThan(14000)
     const look = g.attributes.aLook

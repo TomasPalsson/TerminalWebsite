@@ -22,6 +22,10 @@ const LEG_BONES: Legs<string[]> = [
 const FOLD: Legs<[number, number]> = [[0.75, 0.45], [0.75, 0.45], [0.38, -0.6], [0.38, -0.6]]
 /** The joint in each paw, in the same order */
 const PAW_BONES: Legs<string> = ['LF_toes_jnt', 'RF_toes_jnt', 'LB_toes_jnt', 'RB_toes_jnt']
+/** A trick's clip this many seconds behind the trick itself is brought up to it: the dog was not posed while nobody looked */
+const BEHIND = 0.25
+/** Laid out playing dead it reaches past the ball it is culled by, which was measured round it standing: this much wider */
+const SPRAWL = 1.25
 /** Shoulder or hip to the paw, metres, until the model's own legs have been measured */
 const LEG = 0.3
 
@@ -63,14 +67,18 @@ export class DogBody {
   /** Where the legs are in their round, in turns; only ever counted up here */
   phase = 0
   private doing = ''
+  /** The clip of each trick, and the clock when the one it is doing began */
+  private readonly tricks = new Map<string, THREE.AnimationAction>()
+  private began = 0
 
   constructor(model: Model) {
     this.actor = new Actor(model)
     this.root = this.actor.root
     this.root.rotation.order = 'YXZ'
     this.root.traverse((o) => {
-      const mesh = o as THREE.Mesh
+      const mesh = o as THREE.SkinnedMesh
       if (!mesh.isMesh) return
+      if (mesh.boundingSphere) mesh.boundingSphere.radius *= SPRAWL
       mesh.castShadow = true
       mesh.material = this.coat ??= snowLit(mesh.material as THREE.Material, 0.22)
     })
@@ -90,6 +98,7 @@ export class DogBody {
     this.turned = [...this.legs.flat(), ...this.neck, ...this.tail, this.spine].filter((b): b is THREE.Object3D => !!b)
     this.posed = this.turned.map((bone) => bone.quaternion.clone())
     this.seats = this.legs.map(([top]) => top?.position.clone() ?? new THREE.Vector3())
+    for (const clip of model.animations) if (Object.values(TRICK_CLIP).includes(clip.name)) this.tricks.set(clip.name, this.actor.mixer.clipAction(clip))
     this.actor.play(CLIP.sit, { fade: 0 })
     this.watch = new Watch(this.root)
   }
@@ -101,12 +110,25 @@ export class DogBody {
   }
 
   /** The clip for what the mind is up to; a trick starts from its beginning every time */
-  private act(mind: DogMind) {
+  private act(mind: DogMind, time: number) {
     const want = mind.trick ? `trick:${mind.trick}` : mind.sitting ? 'sit' : 'stand'
     if (want === this.doing) return
     this.doing = want
-    if (mind.trick) this.actor.play(TRICK_CLIP[mind.trick], { fade: 0.4, once: true })
-    else this.actor.play(mind.sitting ? CLIP.sit : CLIP.stand, { fade: 0.45 })
+    if (mind.trick) {
+      this.actor.play(TRICK_CLIP[mind.trick], { fade: 0.4, once: true })
+      this.began = time
+    } else this.actor.play(mind.sitting ? CLIP.sit : CLIP.stand, { fade: 0.45 })
+  }
+
+  /**
+   * A trick goes on while nobody looks, and the dog is not posed then: looked at again part of the way through, its
+   * clip is put where the trick has got to, `dt` short of it, so it is never seen doing what it did seconds ago
+   */
+  private keepUp(mind: DogMind, time: number, dt: number) {
+    const action = mind.trick && this.tricks.get(TRICK_CLIP[mind.trick])
+    if (!action) return
+    const at = Math.min(time - this.began, action.getClip().duration)
+    if (Math.abs(action.time + dt - at) > BEHIND) action.time = Math.max(0, at - dt)
   }
 
   /** One frame: `floor` is the height of the ground at a point, `time` any running clock in seconds */
@@ -115,7 +137,8 @@ export class DogBody {
     // clip is started, which remembers where it found the joints its tracks do not all cover
     this.turned.forEach((bone, i) => bone.quaternion.copy(this.posed[i]))
     this.legs.forEach(([top], i) => top?.position.copy(this.seats[i]))
-    this.act(mind)
+    this.act(mind, time)
+    this.keepUp(mind, time, dt)
     this.actor.update(dt)
     this.turned.forEach((bone, i) => this.posed[i].copy(bone.quaternion))
     this.legs.forEach(([top], i) => top && this.seats[i].copy(top.position))

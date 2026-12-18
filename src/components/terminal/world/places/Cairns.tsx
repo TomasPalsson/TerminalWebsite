@@ -1,19 +1,27 @@
 'use client'
 
-import React, { useMemo } from 'react'
+import React, { useMemo, useRef } from 'react'
+import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { Glow } from '../../room/Glow'
 import { useSolids } from '../colliders'
+import { sceneStore } from '../../sceneStore'
 import { useCreature } from '../creatures/models'
+import { spared } from '../creatures/thrift'
 import { useLamp, type Lamp } from '../lamps'
 import { useScans } from '../scans'
+import { shadowNear } from '../shade'
 import { groundAt } from '../terrain'
-import { SOLIDS, SPOTS, cairnsGeometry } from './cairnsBuild'
+import { SOLIDS, SPOTS, cairnGeometry, stonesShown } from './cairnsBuild'
 import { cairnLook } from './cairnsLook'
 import { fineLook } from './fineLook'
 import { rockPictures } from './stoneSurface'
 import { unitShapes } from './woodStones'
 
+/** How far a cairn and its shadow go from where it stands */
+const SHADOW_REACH = 2
+/** A cairn with its lantern, in metres */
+const TALL = 0.95
 const FLAME = new THREE.SphereGeometry(0.034, 10, 8).scale(1, 1.5, 1)
 
 function Lantern({ x, z, seed }: { x: number; z: number; seed: number }) {
@@ -34,12 +42,26 @@ function Lantern({ x, z, seed }: { x: number; z: number; seed: number }) {
 export function Cairns() {
   const scans = useScans()
   const { scene: rocks } = useCreature('rocks')
-  const stones = useMemo(() => cairnsGeometry(unitShapes(rocks)), [rocks])
+  const stones = useMemo(() => SPOTS.map((_, i) => cairnGeometry(unitShapes(rocks), i)), [rocks])
+  const piles = useRef<THREE.Group>(null)
+  // Each cairn is a mesh of its own: those out of the picture are not drawn, those far off neither, and only the near throw a shadow
+  useFrame(({ camera }) => {
+    const sparing = spared(sceneStore.getState().quality)
+    piles.current?.children.forEach((pile, i) => {
+      const [x, z] = SPOTS[i]
+      pile.visible = stonesShown(Math.hypot(camera.position.x - x, camera.position.z - z), sparing, pile.visible)
+      pile.castShadow = shadowNear(camera.position, x, z, SHADOW_REACH, TALL)
+    })
+  })
   const look = useMemo(() => cairnLook(fineLook({ scans, rocks: rockPictures(rocks), key: 'cairns' })), [scans, rocks])
   useSolids(SOLIDS)
   return (
     <>
-      <mesh geometry={stones} material={look} castShadow receiveShadow />
+      <group ref={piles}>
+        {stones.map((pile, i) => (
+          <mesh key={i} geometry={pile} material={look} castShadow receiveShadow />
+        ))}
+      </group>
       {SPOTS.map(([x, z], i) => (
         <Lantern key={i} x={x} z={z} seed={i * 1.7} />
       ))}

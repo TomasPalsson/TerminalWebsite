@@ -3,6 +3,7 @@
 import React, { useEffect, useRef } from 'react'
 import { useSceneStore } from '../sceneStore'
 import { HIDDEN_LIGHTS } from './lightHunt'
+import { SIGHTS } from './sights'
 import { PLACES, SEA_LEVEL, groundAt, slopeAt, type PlaceId } from './terrain'
 import { whereabouts } from './whereabouts'
 
@@ -53,6 +54,14 @@ function drawMap(ctx: CanvasRenderingContext2D, here: PlaceId | null, lights: st
     dot(ctx, x, y, id === here ? 6 : 4, id === here ? '#ffffff' : '#ffb566')
     ctx.fillStyle = '#e9f3f5'
     ctx.fillText(PLACES[id].name, x, y - 10)
+  })
+  // What is worth a walk and is no place: a smaller dot and a smaller name
+  ctx.font = '400 11px "JetBrains Mono", monospace'
+  SIGHTS.forEach((sight) => {
+    const [x, y] = toMap(sight.x, sight.z)
+    dot(ctx, x, y, 2.5, '#9fb4bd')
+    ctx.fillStyle = '#b8c9cf'
+    ctx.fillText(sight.name, x, y - 7)
   })
   // Only the ones already home: the others are for finding
   HIDDEN_LIGHTS.filter((l) => lights.includes(l.id)).forEach((l) => dot(ctx, ...toMap(l.x, l.z), 3, '#39ff6e'))

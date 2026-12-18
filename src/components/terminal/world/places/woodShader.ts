@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { worldUniforms } from '../worldUniforms'
+import { FADE, FADE_PARS, FADE_VERTEX_PARS, fadeVertex } from './woodLod'
 
 export type SwayOptions = {
   /** The needle picture for boughs, if this thing has any */
@@ -14,6 +15,8 @@ export type SwayOptions = {
   /** Whether snow can be shaken off (needs `aSnow` on the geometry and `aLoad` on the instances) */
   shake: boolean
   key: string
+  /** Metres off between which it is seen, and the band it comes and goes over (see woodLod.ts); always seen without */
+  span?: { value: THREE.Vector3 }
 }
 
 const VERTEX_PARS = /* glsl */ `
@@ -140,10 +143,18 @@ const SWAY = /* glsl */ `
   transformed.z += sin(uTime * 0.47 + ph * 1.3) * gust * uAmp * 0.6 * hh * hh;
   transformed.y += sin(uTime * 0.9 + ph + rr * 2.1 + position.y) * uFlutter * rr * 0.4;
   transformed.xz += vec2(sin(uTime * 1.1 + position.y * 3.0 + ph), cos(uTime * 0.93 + position.y * 2.3 + ph)) * uFlutter * rr * gust;
+  #ifdef FADES
+    #ifdef USE_INSTANCING
+      vec3 seenAt = treeAt;
+    #else
+      vec3 seenAt = position;
+    #endif
+    ${fadeVertex('seenAt')}
+  #endif
 `
 
 /** Bark, needles and snow all in one vertex-coloured skin that sways, and can have its snow knocked off */
-export function swayMaterial({ height, amp, flutter, shake, key, needles }: SwayOptions): THREE.MeshStandardMaterial {
+export function swayMaterial({ height, amp, flutter, shake, key, needles, span }: SwayOptions): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, side: THREE.DoubleSide })
   if (needles) {
     material.map = needles
@@ -151,6 +162,7 @@ export function swayMaterial({ height, amp, flutter, shake, key, needles }: Sway
     material.alphaToCoverage = true
   }
   if (shake) material.defines = { ...material.defines, SHAKE: '' }
+  if (span) material.defines = { ...material.defines, FADES: '' }
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
       uTime: worldUniforms.uTime,
@@ -158,13 +170,14 @@ export function swayMaterial({ height, amp, flutter, shake, key, needles }: Sway
       uHeight: { value: height },
       uAmp: { value: amp },
       uFlutter: { value: flutter },
+      ...(span ? { uSpan: span } : {}),
     })
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\n${VERTEX_PARS}`)
+      .replace('#include <common>', `#include <common>\n${VERTEX_PARS}\n#ifdef FADES\n${FADE_VERTEX_PARS}\n#endif`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${SWAY}`)
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${DETAIL_PARS}`)
-      .replace('#include <map_fragment>', `#include <map_fragment>\n${NEEDLES}`)
+      .replace('#include <common>', `#include <common>\n${DETAIL_PARS}\n#ifdef FADES\n${FADE_PARS}\n#endif`)
+      .replace('#include <map_fragment>', `#ifdef FADES\n${FADE}\n#endif\n#include <map_fragment>\n${NEEDLES}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${DETAIL}`)
       // Snow and needles are lit by the whole sky, not only the moon: a cool fill, and the aurora's glow on the snow
       .replace(
@@ -174,6 +187,6 @@ export function swayMaterial({ height, amp, flutter, shake, key, needles }: Sway
         totalEmissiveRadiance += diffuseColor.rgb * snowy * (vec3(0.075, 0.095, 0.14) + uAuroraTint * 0.07) + diffuseColor.rgb * vCard * (1.0 - frost) * (vec3(0.07, 0.12, 0.09) + under * vec3(0.1, 0.14, 0.15)) + diffuseColor.rgb * (solid - snowy) * vec3(0.09, 0.1, 0.13);`
       )
   }
-  material.customProgramCacheKey = () => `wood-${key}-${shake ? 1 : 0}`
+  material.customProgramCacheKey = () => `wood-${key}-${shake ? 1 : 0}-${span ? 1 : 0}`
   return material
 }

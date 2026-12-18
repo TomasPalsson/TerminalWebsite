@@ -10,14 +10,16 @@ import { useSolids } from '../colliders'
 import { useCreature } from '../creatures/models'
 import { keep } from '../strike'
 import { groundAt } from '../terrain'
-import { plant, furnish, solidsOf } from './woodBuild'
+import { sceneStore } from '../../sceneStore'
+import { START, plant, furnish, solidsOf, tracks } from './woodBuild'
 import { layoutWood } from './woodLayout'
+import { REACH, Thinning } from './woodLod'
 import { NEEDLES_URL, dressNeedles } from './woodNeedles'
 import { Owl } from './woodOwl'
 import { crownsOf } from './woodOwlWay'
 import { Powder } from './woodPowder'
 import { Shaker } from './woodShake'
-import { rocksMesh, stumpsMesh } from './woodStones'
+import { rocksMeshes, stumpsStand } from './woodStones'
 
 const TRUNK: [number, number, number] = [1.5, 3.2, 1.5]
 /** The owl who lives nearest the middle of the path */
@@ -40,13 +42,18 @@ export function Wood() {
     const powder = new Powder()
     const shaker = new Shaker(planted.targets, planted.crowns, powder)
     const touches = planted.shakeAt.map((_, i): Touch => ({ label: 'Spruce · shake off the snow', fx: 'leaves', act: () => shaker.shake(i) }))
-    const props = [furnish(needles, layout), rocksMesh(rocks, layout.rocks.filter((r) => !r.lone)), rocksMesh(rocks, layout.rocks.filter((r) => r.lone)), stumpsMesh(stump, layout.stumps)]
-    return { layout, planted, powder, shaker, touches, props, solids: solidsOf(layout), crowns: crownsOf(layout.trees, groundAt) }
+    const stumps = stumpsStand(stump, layout.stumps)
+    const prints = tracks(needles, layout)
+    stumps.stand.deal(START[0], START[1], REACH.high)
+    const props = [furnish(needles, layout), ...prints.map((p) => p.mesh), ...rocksMeshes(rocks, layout.rocks), ...stumps.meshes]
+    const thinning = new Thinning([...planted.stands, stumps.stand], prints)
+    return { layout, planted, powder, shaker, touches, props, thinning, solids: solidsOf(layout), crowns: crownsOf(layout.trees, groundAt) }
   }, [needles, rocks, stump])
   useSolids(world.solids)
   useFrame((state, dt) => {
     const step = Math.min(dt, 0.05)
     world.shaker.step(step, state.clock.elapsedTime, state.camera.position)
+    world.thinning.step(state.camera.position.x, state.camera.position.z, sceneStore.getState().quality)
     state.gl.getDrawingBufferSize(SIZE)
     world.powder.step(step, SIZE.y / (2 * Math.tan(THREE.MathUtils.degToRad((state.camera as THREE.PerspectiveCamera).fov) / 2)))
   })

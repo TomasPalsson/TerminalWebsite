@@ -3,6 +3,7 @@
  * to another and sits down there; one of them is up on a hay bale, which it leaps onto. A stroke makes it purr and
  * push its back up into the hand. Pure numbers: the body that shows it is catBody.ts.
  */
+import { DROP, dropAt, type Drop } from './catDrop'
 import type { Pt, Spot } from './catSpots'
 
 export type CatMood = 'sit' | 'walk' | 'leap'
@@ -26,6 +27,8 @@ export type CatState = {
   pitch: number
   /** 0..1 through the air: legs stretched */
   air: number
+  /** Coming down off a perch, `lift` is how high its hind paws are: the fore paws reach down below them */
+  onHind: boolean
   /** 0..1 gathered on its haunches: before a leap, and as it lands */
   crouch: number
   /** 0..1 how hard the tip of the tail is flicking */
@@ -71,6 +74,7 @@ export class CatMind implements CatState {
   arch = 0
   pitch = 0
   air = 0
+  onHind = false
   crouch = 0
   flick = 0
   look = { yaw: 0, pitch: 0 }
@@ -84,7 +88,8 @@ export class CatMind implements CatState {
   private twitch = 2
   private stuck = 0
   /** A leap in the middle: from, to, seconds since its feet left the ground, seconds up to the top and down from it */
-  private jump: { from: Pt & { lift: number }; to: Pt & { lift: number }; t: number; up: number; down: number; then: CatMood } | null = null
+  private jump: { from: Pt & { lift: number }; to: Pt & { lift: number }; t: number; up: number; down: number; then: CatMood; edge: number; out: number } | null = null
+  private readonly drop: Drop = { along: 0, lift: 0, pitch: 0, air: 0, crouch: 0, done: false }
 
   constructor(private readonly spots: readonly Spot[], private readonly random: () => number = Math.random, start = 0) {
     const home = spots[start]
@@ -142,7 +147,7 @@ export class CatMind implements CatState {
     let next = Math.floor(this.random() * (this.spots.length - 1))
     if (next >= this.spot && this.spot >= 0) next += 1
     this.spot = next
-    if (from?.foot) this.leapTo({ ...from.foot, lift: 0 }, 'walk')
+    if (from?.foot) this.leapTo({ ...from.foot, lift: 0 }, 'walk', from.edge)
     else this.mood = 'walk'
   }
 
@@ -183,10 +188,10 @@ export class CatMind implements CatState {
   }
 
   /** Thrown, not carried: up to a top a little over the higher end and down again, as fast as things fall */
-  private leapTo(to: Pt & { lift: number }, then: CatMood) {
+  private leapTo(to: Pt & { lift: number }, then: CatMood, edge = 0) {
     const top = Math.max(this.lift, to.lift) + LEAP.over
     const [up, down] = [Math.sqrt((2 * (top - this.lift)) / FALLS), Math.sqrt((2 * (top - to.lift)) / FALLS)]
-    this.jump = { from: { x: this.x, z: this.z, lift: this.lift }, to, t: 0, up, down, then }
+    this.jump = { from: { x: this.x, z: this.z, lift: this.lift }, to, t: 0, up, down, then, edge, out: 0 }
     this.mood = 'leap'
     this.speed = 0
   }
@@ -198,7 +203,8 @@ export class CatMind implements CatState {
     // It turns to face the way it is going and gathers itself before its feet leave the ground
     const bearing = Math.atan2(to.x - from.x, to.z - from.z)
     const off = angleDiff(bearing, this.heading)
-    if (jump.t === 0 && Math.abs(off) > 0.15) return void (this.heading += clamp(off, -TURN * dt, TURN * dt))
+    if (jump.t === 0 && jump.out === 0 && Math.abs(off) > 0.15) return void (this.heading += clamp(off, -TURN * dt, TURN * dt))
+    if (from.lift > to.lift + LEAP.over) return this.comingDown(dt)
     if (jump.t === 0 && this.crouch < 1) return void (this.crouch = approach(this.crouch, 1, dt / LEAP.gather))
     jump.t = Math.min(up + down, jump.t + dt)
     const k = jump.t / (up + down)
@@ -212,9 +218,42 @@ export class CatMind implements CatState {
     const along = Math.hypot(to.x - from.x, to.z - from.z) / (up + down)
     this.pitch = clamp(Math.atan2(-FALLS * since, along), -0.8, 0.8) * this.air
     if (k < 1) return
-    this.lift = to.lift
+    this.landed()
+  }
+
+  /** Down off a perch: to its edge on foot, then as catDrop.ts has it */
+  private comingDown(dt: number) {
+    const jump = this.jump
+    if (!jump) return
+    const { from, to } = jump
+    const far = Math.hypot(to.x - from.x, to.z - from.z)
+    const edge = Math.max(0, Math.min(jump.edge, far) - DROP.back)
+    if (jump.out < edge) {
+      this.speed = DROP.creep
+      jump.out = Math.min(edge, jump.out + DROP.creep * dt)
+    } else {
+      this.speed = 0
+      jump.t += dt
+    }
+    const at = dropAt(jump.t, from.lift - to.lift, edge, far, LEAP.lands, this.drop)
+    const along = jump.t > 0 ? at.along : jump.out
+    this.x = from.x + ((to.x - from.x) * along) / far
+    this.z = from.z + ((to.z - from.z) * along) / far
+    this.lift = to.lift + at.lift
+    this.pitch = at.pitch
+    this.air = at.air
+    this.crouch = at.crouch
+    this.onHind = true
+    if (at.done) this.landed()
+  }
+
+  private landed() {
+    const jump = this.jump
+    if (!jump) return
+    this.lift = jump.to.lift
     this.pitch = 0
     this.air = 0
+    this.onHind = false
     this.jump = null
     this.mood = jump.then
     this.timer = this.stay()

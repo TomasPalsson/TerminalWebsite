@@ -116,5 +116,21 @@
     "author": "donnichols",
     "licence": "CC BY 4.0",
     "url": "https://sketchfab.com/3d-models/a9ce4ca0cac14f448c72bb94ad193437"
+  },
+  {
+    "file": "puffin.glb",
+    "title": "Atlantic Puffin - Low poly",
+    "author": "troelsbp",
+    "licence": "CC BY 4.0",
+    "url": "https://sketchfab.com/3d-models/00c3f6de0c5b494bbf2885ff99ee6b96",
+    "note": "a scan of a mounted bird; its rock is cut away, its two pictures are laid side by side, and it is given wings to fly with here"
+  },
+  {
+    "file": "fishingBoat.glb",
+    "title": "Fishing Ship game-ready asset",
+    "author": "crazyyuan (Dominik Biały)",
+    "licence": "CC BY 4.0",
+    "url": "https://sketchfab.com/3d-models/f791868a8b5f4996a49a3c8cd99336f6",
+    "note": "given a mast, a riding light, nets, floats and snow here"
   }
 ]

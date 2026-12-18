@@ -19,9 +19,13 @@
 import { grouseOffItsStump, owlOffItsStump } from './creatures-birds.mjs'
 import { eiderOffItsTray } from './creatures-eider.mjs'
 import { oneDraftHorse } from './creatures-horse.mjs'
+import { puffinOffItsRock } from './creatures-puffin.mjs'
 import { reindeerInTheLight } from './creatures-reindeer.mjs'
 
 const CC_BY = 'CC BY 4.0'
+/** The puffin's mount and the boat as they come, turned until beak and bow lie along +z */
+const PUFFIN_TURN = 0.6
+const BOAT_TURN = 0
 
 export const CREATURES = {
   whale: {
@@ -226,5 +230,37 @@ export const CREATURES = {
     prepare: (doc) => doc.getRoot().listMeshes().flatMap((m) => m.listPrimitives()).forEach((p) => ['TANGENT', 'TEXCOORD_1', 'TEXCOORD_2'].forEach((name) => p.setAttribute(name, null))),
     texture: 1024,
     normalTexture: 512,
+  },
+  puffin: {
+    uid: '00c3f6de0c5b494bbf2885ff99ee6b96',
+    title: 'Atlantic Puffin - Low poly',
+    author: 'troelsbp',
+    licence: CC_BY,
+    note: 'a scan of a mounted bird; its rock is cut away, its two pictures are laid side by side, and it is given wings to fly with here',
+    // A lundi stands about this tall from its webs to its crown
+    height: 0.2,
+    turn: PUFFIN_TURN,
+    prepare: puffinOffItsRock,
+    keepShare: 0.62,
+    error: 0.004,
+    texture: 1024,
+    dropMaps: ['occlusion', 'metallicRoughness', 'normal'],
+  },
+  fishingBoat: {
+    uid: 'f791868a8b5f4996a49a3c8cd99336f6',
+    title: 'Fishing Ship game-ready asset',
+    author: 'crazyyuan (Dominik Biały)',
+    licence: CC_BY,
+    note: 'given a mast, a riding light, nets, floats and snow here',
+    // A small inshore boat with a wheelhouse, stem to stern
+    length: 7.6,
+    turn: BOAT_TURN,
+    // A stray square of light stays behind, and the varnish layers, which bring two more pictures each
+    keep: /Boat_Interior|Fishing_Ship/,
+    prepare: (doc) => doc.getRoot().listMaterials().forEach((m) => m.listExtensions().forEach((e) => e.dispose())),
+    keepShare: 0.5,
+    error: 0.001,
+    texture: 768,
+    dropMaps: ['occlusion', 'metallicRoughness', 'normal'],
   },
 }
