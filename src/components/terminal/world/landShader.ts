@@ -1,21 +1,24 @@
 import { WIDE_NOISE } from '../skyShaders'
+import { BARE, HEATH_SIZE, THIN } from './heath'
 import { SCAN_PARS } from './scans'
 
 /**
  * What the land is made of, pixel by pixel. Level ground is wind-packed snow from one repeating picture (snowTile.ts)
  * laid twice, at two sizes; whatever is too steep to hold snow is basalt in lava flows, one above the other, each a dark
- * cliff with a white ledge on top and snow in its gullies; where the wind has scoured a slope bare the frozen grass
- * shows; and at the water the snow ends on wet black sand and shingle.
+ * cliff with a white ledge on top and snow in its gullies; where the wind has scoured a slope bare (heath.ts says
+ * where) frozen heath shows: ling, moss and dry grass in clumps, stones under lichen, snow in every hollow between
+ * them and rime on whatever stands highest; and at the water the snow ends on wet black sand and shingle.
  *
- * Counted per pixel of level snow: 3 noise and 2 picture lookups, 3 more lookups within 30 m of the walker, and 7 noise
- * on a slope (before the tile: 23 noise and 6 lookups everywhere). Rock (6 lookups, as before), grass and beach (3
- * each) pay for themselves only where they are. On low quality the lookups near the walker and the grass are left out.
+ * Counted per pixel of level snow: 2 noise and 3 picture lookups, 3 more lookups within 30 m of the walker, and 6 noise
+ * on a slope (before the tile: 23 noise and 6 lookups everywhere). Rock (6 lookups, as before), heath (3 noise and 3
+ * lookups) and beach (3) pay for themselves only where they are. On low quality the lookups
+ * near the walker are left out and the heath is flat colours streaked with the drifts' own backs: no lookup, no noise of its own.
  */
 export const LAND_PARS = /* glsl */ `
   varying vec3 vPlace;
   uniform float uTime, uThrift;
   uniform vec3 uAuroraTint;
-  uniform sampler2D uScanSnow, uScanRock, uScanTurf, uScanShore, uSnowTile;
+  uniform sampler2D uScanSnow, uScanRock, uScanTurf, uScanShore, uSnowTile, uHeath;
   ${WIDE_NOISE}
   ${SCAN_PARS}
   /** The wind comes down the fjord from the north-west: metres along it and across it */
@@ -37,7 +40,9 @@ export const LAND_SURFACE = /* glsl */ `
   vec3 pdx = dFdx(vPlace), pdy = dFdy(vPlace);
   float steep = 1.0 - worldN.y;
   float patchy = noise(vPlace.xz * 0.9);
-  float scour = noise(vPlace.xz * 0.045 + 4.0);
+  // Where the wind keeps the ground bare, and how hard it combs the snow that stays (heath.ts)
+  vec2 blown = texture2D(uHeath, vPlace.xz / ${HEATH_SIZE.toFixed(1)} + 0.5).xy;
+  float scour = blown.y;
   float swell = noise(vPlace.xz * 0.5 + 9.0);
 
   // Packed snow, the same picture small and large: the large one is what is seen from a hill
@@ -48,7 +53,7 @@ export const LAND_SURFACE = /* glsl */ `
   vec2 lean = upwind((small.xy - 0.5) * 1.5 * near + (large.xy - 0.5) * 1.1) * cut;
   float packed = small.z * 0.45 + large.z * 0.55;
 
-  float rock = 0.0, cliff = 0.0, tone = 0.5, grass = 0.0;
+  float rock = 0.0, cliff = 0.0, tone = 0.5;
   vec4 crag = vec4(0.0);
   vec3 side = scanSides(worldN);
   if (steep > 0.06) {
@@ -61,8 +66,6 @@ export const LAND_SURFACE = /* glsl */ `
     cliff = tone < 0.3 ? 1.0 : 1.0 - smoothstep(0.5 + tone * 0.25, 0.64 + tone * 0.25, fract(lift));
     float gully = downhill(vPlace, worldN, 0.33, 0.045);
     rock = smoothstep(0.2, 0.33, steep + (cliff - 0.55) * 0.2 - (gully - 0.45) * 0.42 + (patchy - 0.5) * 0.1);
-    // Slopes the wind keeps bare, where last summer's grass stands frozen
-    grass = smoothstep(0.46, 0.6, scour + (patchy - 0.5) * 0.25 - packed * 0.2) * smoothstep(0.06, 0.12, steep) * (1.0 - rock) * (1.0 - uThrift);
   }
   float beach = smoothstep(-4.6, -5.15, vPlace.y + (patchy - 0.5) * 0.7 + (swell - 0.5) * 0.6);
   if (rock > 0.02) {
@@ -79,13 +82,54 @@ export const LAND_SURFACE = /* glsl */ `
   rock *= 1.0 - 0.75 * dusted;
   float bare = max(rock, beach * 0.94);
 
-  vec4 crust = vec4(0.0), tuft = vec4(0.0);
+  vec4 crust = vec4(0.0);
   if (away < 30.0 && uThrift < 0.5) crust = scanFrom(uScanSnow, vPlace / 1.3, side, pdx / 1.3, pdy / 1.3) * smoothstep(30.0, 12.0, away);
-  if (grass > 0.02) tuft = scanFrom(uScanTurf, vPlace / 1.6, side, pdx / 1.6, pdy / 1.6);
-  // The grass stands in tufts with snow between them
-  if (grass > 0.02) grass *= smoothstep(0.36, 0.74, noise(vPlace.xz * 1.9) * 0.7 + noise(vPlace.xz * 6.3) * 0.3 + tuft.w * 0.35) * (1.0 - beach);
 
-  worldN = normalize(worldN + vec3(-lean.x, 0.0, -lean.y) * (1.0 - bare) + crust.xyz * (1.0 - bare) * 0.3 * near + tuft.xyz * grass * 0.6 + crag.xyz * bare * mix(0.6, 1.2, near));
+  // Heath. The drifts reach into it along the wind, so its edge is the snow's own; round it the snow lies thin
+  float open = blown.x + (patchy - 0.5) * 0.14 - (packed - 0.45) * 0.26;
+  float thin = smoothstep(${THIN.toFixed(2)}, ${BARE.toFixed(2)}, open) * (1.0 - bare);
+  float heath = 0.0, stony = 0.0, strawy = 0.0, mossy = 0.0, shade = 0.5;
+  vec4 tuft = vec4(0.0);
+  vec3 cobble = vec3(0.0);
+  if (thin > 0.02) {
+    float heart = smoothstep(${BARE.toFixed(2)}, ${(BARE + 0.14).toFixed(2)}, open);
+    // What grows changes every few steps: ling here, moss there
+    float kind = noise(vPlace.xz * 0.42 + 17.0);
+    mossy = smoothstep(0.52, 0.4, kind);
+    float clump = patchy;
+    if (uThrift < 0.5) {
+      float fleck = noise(vPlace.xz * 1.9);
+      tuft = scanFrom(uScanTurf, vPlace / 1.6, side, pdx / 1.6, pdy / 1.6);
+      clump = fleck * 0.5 + noise(vPlace.xz * 6.3) * 0.25 + 0.12 + tuft.w * 0.4;
+      // Stones the frost has heaved up lie among it, more of them in some places: one to a square, each its own size
+      vec2 grid = vPlace.xz * 2.7, square = floor(grid);
+      float dice = hash21(square + 40.0);
+      shade = hash21(square + 3.0);
+      float fine = max(length(dFdx(grid)), length(dFdy(grid)));
+      if (dice < mix(0.12, 0.75, smoothstep(0.45, 0.8, kind)) && fine < 0.7) {
+        float size = mix(0.14, 0.34, shade * shade);
+        vec2 off = (fract(grid) - 0.5 - (vec2(dice, hash21(square + 9.0)) - 0.5) * (0.9 - 2.0 * size)) / size;
+        off.x *= 0.75 + 0.5 * shade;
+        float dome = 1.0 - dot(off, off);
+        stony = smoothstep(0.0, 0.3, dome) * smoothstep(0.7, 0.35, fine);
+        cobble = vec3(off.x, 0.0, off.y) * stony * 0.8;
+        // A stone stands higher out of the snow than anything that grows
+        clump = mix(clump, 0.62 + dome * 0.3, stony);
+      }
+      strawy = smoothstep(0.5, 0.72, fleck) * (1.0 - stony);
+    } else {
+      // A slow device has no picture of turf: the backs of the drifts lie across the heath in streaks instead,
+      // from the picture of packed snow that is read anyway, and it shows between them, lighter and darker
+      clump = patchy * 0.4 + (1.0 - small.z) * 0.62;
+      tuft.w = (0.5 - large.z) * 0.7 + (patchy - 0.5) * 0.5;
+      strawy = smoothstep(0.55, 0.8, large.z + patchy * 0.3) * 0.8;
+    }
+    // Snow lies in every hollow: at the edge only the tops stand out of it, in the heart only the hollows hold any
+    float level = mix(0.64, 0.3, heart);
+    heath = thin * smoothstep(level, level + 0.13, clump);
+  }
+
+  worldN = normalize(worldN + vec3(-lean.x, 0.0, -lean.y) * (1.0 - bare) + crust.xyz * (1.0 - bare) * 0.3 * near + mix(tuft.xyz * 0.7, cobble, stony) * heath + crag.xyz * bare * mix(0.6, 1.2, near));
   normal = normalize((viewMatrix * vec4(worldN, 0.0)).xyz);
 
   // Basalt: each flow its own grey, standing in columns, rust where water runs
@@ -97,12 +141,21 @@ export const LAND_SURFACE = /* glsl */ `
   // The spray freezes to a white rim just above the water
   float rim = smoothstep(0.16, 0.0, abs(vPlace.y + 5.2 + (swell - 0.5) * 0.12)) * smoothstep(0.35, 0.6, patchy + crag.w * 0.3);
   sand = mix(sand, vec3(0.42, 0.50, 0.56), rim * 0.8);
-  vec3 straw = mix(vec3(0.16, 0.115, 0.05), vec3(0.36, 0.27, 0.12), clamp(0.5 + tuft.w, 0.0, 1.0));
+  // Ling is nearly black with rusty tips, moss a grey green, last summer's grass straw, and the stones wear lichen
+  float lit = clamp(0.5 + tuft.w, 0.0, 1.0);
+  vec3 ling = mix(vec3(0.06, 0.042, 0.04), vec3(0.2, 0.105, 0.07), lit);
+  vec3 moss = mix(vec3(0.07, 0.085, 0.05), vec3(0.23, 0.27, 0.16), lit);
+  vec3 straw = mix(vec3(0.16, 0.115, 0.05), vec3(0.4, 0.3, 0.14), lit);
+  vec3 lichen = mix(vec3(0.075, 0.075, 0.085), vec3(0.2, 0.2, 0.21), shade) * (1.0 + tuft.w * 0.7);
+  lichen = mix(lichen, vec3(0.42, 0.45, 0.4), smoothstep(0.1, 0.4, tuft.w + (shade - 0.5) * 0.3) * 0.7);
+  vec3 growth = mix(mix(mix(ling, moss, mossy), straw, strawy * 0.7), lichen, stony);
+  // Rime whitens whatever stands highest
+  growth = mix(growth, vec3(0.6, 0.67, 0.74), smoothstep(0.1, 0.55, tuft.w) * 0.42 * (1.0 - stony));
   // Hollows between the drifts lie in their own shade, and old hard snow is greyer than what fell today
   diffuseColor.rgb *= (0.86 + 0.14 * smoothstep(0.1, 0.75, packed)) * (0.94 + 0.06 * swell) * (1.0 + crust.w * 0.04);
-  diffuseColor.rgb = mix(diffuseColor.rgb, straw, grass * 0.85);
+  diffuseColor.rgb = mix(diffuseColor.rgb, growth, heath * 0.94);
   diffuseColor.rgb = mix(mix(diffuseColor.rgb, stone, rock), sand, beach * 0.94);
-  roughnessFactor = mix(mix(roughnessFactor, 0.55, rock), mix(0.7, 0.3, wet * (1.0 - rim)), beach * 0.94);
+  roughnessFactor = mix(mix(mix(roughnessFactor, 0.95, heath), 0.55, rock), mix(0.7, 0.3, wet * (1.0 - rim)), beach * 0.94);
 `
 
 /** After the lights: the aurora on the snow, and the crystals that happen to face you */
@@ -124,5 +177,5 @@ export const LAND_LIGHT = /* glsl */ `
     float spot = smoothstep(0.34, 0.08, length(fract(grid) - 0.5));
     glitter += vec3(0.75, 0.95, 1.0) * smoothstep(0.86, 1.0, facing) * spot * (chance - 0.93) * 14.0 * smoothstep(0.7, 0.3, fine) * mix(1.6, 1.0, size);
   }
-  reflectedLight.directSpecular += glitter * (1.0 - bare) * (1.0 - grass) * (0.55 + 0.45 * packed);
+  reflectedLight.directSpecular += glitter * (1.0 - bare) * (1.0 - heath) * (0.55 + 0.45 * packed);
 `

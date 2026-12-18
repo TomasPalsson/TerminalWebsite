@@ -3,10 +3,14 @@ import { describe, expect, it } from 'vitest'
 import { PLACES, groundAt } from '../terrain'
 import { RINGING, STROKE, hourTurned, strokes, swing } from './churchBell'
 import { DOORWAY, PITCH, WINDOW, timberParts } from './churchBuild'
-import { BELL, FACING, FLOOR, GATE, LANTERN, MARKERS, NAVE, RIDGE, SITE, SOLIDS, TURF, YARD, landAt, toWorld } from './churchLayout'
+import { BELL, FACING, FLOOR, GATE, LANTERN, MARKERS, NAVE, RIDGE, SITE, SOLIDS, TURF, YARD, inChurchyard, landAt, toWorld } from './churchLayout'
+import { openGround } from './reindeerGround'
+import { openSnow } from './ptarmigansGround'
 import { NOTE, carried } from './churchSound'
-import { SOD, tufts, turfField, turfGeometry, turfTop } from './churchTurf'
-import { bellGeometry, footingStones, gateParts, markerParts, stillGeometry, wallCore, wallStones, weather } from './churchYard'
+import { COURSE, COURSES as SOD_COURSES, LEAN, courseAt, sodParts } from './churchSods'
+import { SOD, WALL, faceAt, tufts, turfField, turfGeometry, turfTop } from './churchTurf'
+import { COURSES, cornerStones, fallenStones, slab, wallCore, wallStones } from './churchWall'
+import { bellGeometry, dusted, footingStones, gateParts, markerParts, plinthStones, stillGeometry, weather } from './churchYard'
 import { SPOTS } from './cairnsBuild'
 import { KIND, mergeKinds } from './stoneSurface'
 
@@ -78,6 +82,25 @@ describe('walking round it', () => {
   })
 })
 
+describe('animals', () => {
+  it('are told where the yard is: all of it and its wall, and nothing a step outside', () => {
+    for (const m of MARKERS) expect(inChurchyard(toWorld(m.x, m.z).x, toWorld(m.x, m.z).z)).toBe(true)
+    for (const [x, z] of [[0, 0], [YARD.x, YARD.front], [-YARD.x, YARD.back], [0, GATE.z]]) expect(inChurchyard(toWorld(x, z).x, toWorld(x, z).z)).toBe(true)
+    for (const [x, z] of [[YARD.x + 1.5, 0], [0, YARD.front + 1.5], [0, YARD.back - 1.5], [-YARD.x - 1.5, 3]]) expect(inChurchyard(toWorld(x, z).x, toWorld(x, z).z)).toBe(false)
+    expect(inChurchyard(toWorld(YARD.x + 1.5, 0).x, toWorld(YARD.x + 1.5, 0).z, 2)).toBe(true)
+  })
+
+  it('that roam keep off it: neither reindeer nor ptarmigans count any of it as open ground', () => {
+    for (let x = -YARD.x; x <= YARD.x; x += 0.47) {
+      for (let z = YARD.back; z <= YARD.front; z += 0.7) {
+        const at = toWorld(x, z)
+        expect(openGround(at.x, at.z)).toBe(false)
+        expect(openSnow(at.x, at.z)).toBe(false)
+      }
+    }
+  })
+})
+
 describe('the turf', () => {
   it('lies a sod thick on the roof and comes down to the ground as a leaning wall', () => {
     expect(turfTop(0)).toBeCloseTo(RIDGE + SOD, 6)
@@ -109,12 +132,13 @@ describe('the turf', () => {
     }
     expect(white).toBeGreaterThan(position.count * 0.15)
     expect(green).toBeGreaterThan(position.count * 0.1)
-    expect(tufts(g, 10).length).toBeLessThanOrEqual(30)
+    expect(tufts(g, 10).length).toBeLessThanOrEqual(50)
+    // No sprig grows out of the walls: they are cut sods, not sward
+    for (const sprig of tufts(turfGeometry())) expect(Math.abs((sprig.at as number[])[0])).toBeLessThan(WALL.out + 0.1)
   })
 })
 
 describe('what is built', () => {
-  const size = (parts: { shape: THREE.BufferGeometry }[]) => parts.reduce((n, p) => n + (p.shape.index ? p.shape.index.count : p.shape.attributes.position.count) / 3, 0)
 
   it('has a tarred front with a door, one lit window over it and a cross above the ridge', () => {
     const parts = timberParts()
@@ -130,19 +154,116 @@ describe('what is built', () => {
     expect(Math.abs(LANTERN.x)).toBeGreaterThan(DOORWAY.w / 2 + 0.2)
   })
 
-  it('builds the wall of stones that touch, with the gateway left open and smaller ones on top', () => {
+  it('lays the yard wall in three courses of flat stones, joints broken, with the gateway left open', () => {
     const stones = wallStones()
-    expect(stones.length).toBeGreaterThan(40)
-    expect(stones.length).toBeLessThan(60)
+    expect(stones.length).toBeGreaterThan(140)
+    expect(stones.length).toBeLessThan(230)
     for (const s of stones) {
-      expect(s.z === undefined || Math.abs(s.x) > GATE.half + 0.3 || s.z < GATE.z - 1).toBe(true)
-      expect(s.y - landAt(s.x, s.z)).toBeGreaterThan(0.1)
-      expect(s.y - landAt(s.x, s.z)).toBeLessThan(0.75)
+      expect(Math.abs(s.x) > GATE.half + 0.3 || s.z < GATE.z - 1).toBe(true)
+      // Flat: longer and deeper than it is tall
+      expect(s.half[1]).toBeLessThan(Math.min(s.half[0], s.half[2]))
+      const up = s.y - landAt(s.x, s.z)
+      const below = COURSES.slice(0, s.course).reduce((sum, h) => sum + h, 0)
+      expect(up).toBeGreaterThan(below - 0.1)
+      expect(up).toBeLessThan(below + COURSES[s.course as number])
     }
-    expect(stones.filter((s) => s.half[1] < 0.22).length).toBeGreaterThan(6)
+    for (const level of [0, 1, 2]) expect(stones.filter((s) => s.course === level).length).toBeGreaterThan(40)
+    // Along the back run, most joints of the second course lie over a stone of the first, not over a joint
+    const back = (level: number) => stones.filter((s) => s.course === level && Math.abs(s.z - YARD.back) < 0.1)
+    const joints = (level: number) => back(level).map((s) => s.x + s.half[0])
+    const broken = joints(1).filter((x) => joints(0).every((j) => Math.abs(j - x) > 0.08))
+    expect(broken.length).toBeGreaterThan(joints(1).length * 0.6)
     for (const lump of wallCore()) expect(Math.abs((lump.at as number[])[0]) > GATE.half || (lump.at as number[])[2] < GATE.z - 1).toBe(true)
-    expect(footingStones()).toHaveLength(9)
+    expect(cornerStones()).toHaveLength(12)
+    for (const s of fallenStones()) expect(Math.abs(s.x) > YARD.x + 0.4 || s.z < YARD.back - 0.4 || s.z > YARD.front + 0.4).toBe(true)
   })
+
+  it('makes a wall stone of a few dozen triangles that fills its box and faces outwards and up', () => {
+    const g = slab([0.4, 0.1, 0.3], 5)
+    const { position, normal } = g.attributes
+    expect(position.count / 3).toBeLessThan(40)
+    g.computeBoundingBox()
+    const box = g.boundingBox as THREE.Box3
+    expect(box.max.x).toBeLessThanOrEqual(0.4 + 1e-6)
+    expect(box.max.x - box.min.x).toBeGreaterThan(0.55)
+    expect(box.max.y).toBeLessThan(0.13)
+    const [a, b, c, n] = [0, 1, 2, 3].map(() => new THREE.Vector3())
+    for (let i = 0; i < position.count; i += 3) {
+      a.fromBufferAttribute(position, i)
+      n.crossVectors(b.fromBufferAttribute(position, i + 1).sub(a), c.fromBufferAttribute(position, i + 2).sub(a))
+      // Every face is wound to be seen from outside, and its corners say so too
+      expect(n.dot(a.setY(Math.max(a.y, 0) + 0.2))).toBeGreaterThan(0)
+      expect(n.dot(c.fromBufferAttribute(normal, i))).toBeGreaterThan(0)
+    }
+  })
+
+  it('stands the sod walls on a course of stones, with scanned ones at their ends', () => {
+    expect(footingStones()).toHaveLength(9)
+    const plinth = plinthStones()
+    expect(plinth.length).toBeGreaterThan(10)
+    for (const s of plinth) {
+      expect(Math.abs(s.x)).toBeGreaterThan(faceAt(0))
+      expect(Math.abs(s.z)).toBeLessThan(NAVE.l / 2)
+      expect(s.y - landAt(s.x, s.z)).toBeLessThan(0.3)
+    }
+  })
+})
+
+describe('the sod walls', () => {
+  it('lean in from the foot to the eave, which the roof runs out to', () => {
+    expect(faceAt(WALL.top)).toBeCloseTo(WALL.out, 6)
+    expect(faceAt(0)).toBeGreaterThan(WALL.out + 0.3)
+    expect(turfTop(WALL.out - 0.01)).toBeCloseTo(WALL.top, 1)
+    expect(WALL.top).toBeGreaterThan(1.4)
+    expect(WALL.top).toBeLessThan(NAVE.wall)
+    expect(faceAt(-0.5)).toBeLessThan(NAVE.w / 2 + TURF)
+  })
+
+  it('are faced in herringbone: every course leans the other way from the one below, up to the eave', () => {
+    expect(SOD_COURSES).toBeGreaterThanOrEqual(5)
+    expect(courseAt(SOD_COURSES - 1) + COURSE / 2).toBeLessThan(WALL.top + 0.02)
+    expect(courseAt(1) - courseAt(0)).toBeCloseTo(COURSE * Math.cos(Math.atan(WALL.batter)), 6)
+    expect(LEAN).toBeGreaterThan(0.5)
+    const parts = sodParts()
+    const leanOf = (shape: THREE.BufferGeometry) => {
+      // The long edge of a sod, from its lowest corner to the highest: which way along the wall it runs
+      const p = shape.attributes.position
+      let [low, high] = [0, 0]
+      for (let i = 1; i < p.count; i++) {
+        if (p.getY(i) < p.getY(low)) low = i
+        if (p.getY(i) > p.getY(high)) high = i
+      }
+      return Math.sign(p.getZ(high) - p.getZ(low))
+    }
+    const middle = (shape: THREE.BufferGeometry) => (shape.computeBoundingBox(), (shape.boundingBox as THREE.Box3).getCenter(new THREE.Vector3()))
+    const sods = parts.filter((part) => part.shape.type === 'BoxGeometry' && !part.at && middle(part.shape).x > 0 && (part.shape.boundingBox as THREE.Box3).getSize(new THREE.Vector3()).z < 0.5)
+    expect(sods.length).toBeGreaterThan(120)
+    for (const level of [2, 3, 4]) {
+      const [here, above] = [level, level + 1].map((k) => sods.filter((part) => Math.abs(middle(part.shape).y - courseAt(k)) < 0.05).map((part) => leanOf(part.shape)))
+      expect(here.length).toBeGreaterThan(20)
+      expect(Math.sign(here.reduce((sum, v) => sum + v, 0))).toBe(-Math.sign(above.reduce((sum, v) => sum + v, 0)))
+    }
+    // Every sod lies on the leaning face, a little proud of it, on its own side
+    for (const part of sods) expect(Math.abs(middle(part.shape).x - faceAt(middle(part.shape).y))).toBeLessThan(0.12)
+  })
+
+  it('have snow blown into them everywhere, and more where they face up', () => {
+    const g = dusted(weather(mergeKinds(sodParts())))
+    const { aCoat, normal } = g.attributes
+    let [least, flat, steep] = [1, 0, 0]
+    for (let i = 0; i < aCoat.count; i++) {
+      least = Math.min(least, aCoat.getY(i))
+      if (normal.getY(i) > 0.95) flat = Math.max(flat, aCoat.getY(i))
+      else if (normal.getY(i) < 0.3) steep = Math.max(steep, aCoat.getY(i))
+    }
+    expect(least).toBeGreaterThanOrEqual(0.3)
+    expect(steep).toBeLessThanOrEqual(0.6 + 1e-6)
+    expect(flat).toBeGreaterThan(steep)
+  })
+})
+
+describe('the gate and the graves', () => {
+  const size = (parts: { shape: THREE.BufferGeometry }[]) => parts.reduce((n, p) => n + (p.shape.index ? p.shape.index.count : p.shape.attributes.position.count) / 3, 0)
 
   it('hangs the bell over the gateway, out of the way of a head', () => {
     expect(BELL.y - 0.36).toBeGreaterThan(GATE.beam)
@@ -187,11 +308,12 @@ describe('what is built', () => {
     const g = stillGeometry([rockShape])
     const triangles = g.attributes.position.count / 3
     expect(triangles).toBeGreaterThan(8000)
-    expect(triangles).toBeLessThan(40000)
+    expect(triangles).toBeLessThan(32000)
     for (const name of ['position', 'normal', 'color', 'aLook', 'aCoat']) expect(g.attributes[name].count).toBe(g.attributes.position.count)
     let rocks = 0
     for (let i = 0; i < g.attributes.aLook.count; i += 3) if (g.attributes.aLook.getZ(i) === KIND.rock) rocks++
-    expect(rocks).toBeGreaterThan(50 * 100)
+    // Only the stones the sod walls end against are scanned; the yard wall is laid of slabs
+    expect(rocks).toBe(9 * 180)
   })
 })
 

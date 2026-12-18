@@ -4,7 +4,7 @@
 // the bones they blend, meshes set to throw a shadow; and the milliseconds of script in the animals' own useFrame
 // bodies (of all places' in brackets), which is a real measure wherever it is run.
 //   REPO=/other/checkout  counts that checkout instead of this one (before and after)     SIZE=480,270
-//   DETAIL=1  also lists, per spot, the triangles each place has drawn in the picture and into the shadow, in thousands
+//   DETAIL=1  also lists, per spot, the triangles each place has drawn in the picture and into the shadow, in thousands, and its draw calls in the picture
 //   VIEWS='name=x,z>tx,tz[,metres above the ground];...' other spots     STEPS=180 frames stepped per spot (1/60 s each), DRAWN=8 of them drawn
 // The whole world is mounted as World.tsx mounts it, less what lies about between the places. Time is stepped by hand.
 import { chromium } from 'playwright-core'
@@ -35,7 +35,7 @@ const prepare = () => {
   window.real = performance.now.bind(performance); window.T = 0; performance.now = () => window.T * 1000
 }
 const hook = () => {
-  const n = window.n = { mixers: 0, mixed: 0, skeletons: 0, bones: 0, skinned: 0, shadowed: 0, shadowedSkinned: 0, ms: {}, tris: {}, shade: {} }, bonesOf = new WeakMap()
+  const n = window.n = { mixers: 0, mixed: 0, skeletons: 0, bones: 0, skinned: 0, shadowed: 0, shadowedSkinned: 0, ms: {}, tris: {}, shade: {}, calls: {} }, bonesOf = new WeakMap()
   const { AnimationMixer, Skeleton } = THREE, mix = AnimationMixer.prototype.update, send = Skeleton.prototype.update
   AnimationMixer.prototype.update = function (dt) { n.mixers++; let k = bonesOf.get(this); if (k === undefined) { k = 0; this.getRoot().traverse(o => o.isBone && k++); bonesOf.set(this, k) } n.mixed += k; return mix.call(this, dt) }
   Skeleton.prototype.update = function () { n.skeletons++; n.bones += this.bones.length; return send.call(this) }
@@ -44,14 +44,14 @@ const hook = () => {
   s.scene.traverse(o => { if (!o.isMesh && !o.isPoints) return; const [draw, shade] = [o.onBeforeRender, o.onBeforeShadow]
     let top = o; while (top.parent && top.parent !== s.scene) top = top.parent
     const place = top.name || 'basics', size = () => Math.min(o.geometry.drawRange.count, (o.geometry.index ?? o.geometry.attributes.position)?.count ?? 0) / 3 * (o.isInstancedMesh ? o.count : 1)
-    o.onBeforeRender = function (...args) { if (o.isSkinnedMesh) n.skinned++; n.tris[place] = (n.tris[place] || 0) + size(); return draw.apply(this, args) }
+    o.onBeforeRender = function (...args) { if (o.isSkinnedMesh) n.skinned++; n.tris[place] = (n.tris[place] || 0) + size(); n.calls[place] = (n.calls[place] || 0) + 1; return draw.apply(this, args) }
     o.onBeforeShadow = function (...args) { n.shadowed++; if (o.isSkinnedMesh) n.shadowedSkinned++; n.shade[place] = (n.shade[place] || 0) + size(); return shade.apply(this, args) } })
   s.gl.info.autoReset = false
 }
 // One spot: stepped for a while with nothing drawn (the script's time), then a few frames drawn and counted
 const measure = ({ at, to, steps, drawn, animals }) => {
   s.camera.position.set(at[0], groundAt(at[0], at[1]) + 1.62, at[1]); s.camera.lookAt(to[0], groundAt(to[0], to[1]) + (to[2] ?? 1), to[1]); s.camera.updateMatrixWorld()
-  const zero = () => { for (const k in n) if (typeof n[k] === 'number') n[k] = 0; n.ms = {}; n.tris = {}; n.shade = {} }, list = o => Object.entries(o).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${(v / drawn / 1000).toFixed(1)}`).join(', '), sum = keys => Object.entries(n.ms).reduce((t, [k, v]) => t + (!keys || keys.includes(k) ? v : 0), 0)
+  const zero = () => { for (const k in n) if (typeof n[k] === 'number') n[k] = 0; n.ms = {}; n.tris = {}; n.shade = {}; n.calls = {} }, list = (o, per = 1000, d = 1) => Object.entries(o).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${(v / drawn / per).toFixed(d)}`).join(', '), sum = keys => Object.entries(n.ms).reduce((t, [k, v]) => t + (!keys || keys.includes(k) ? v : 0), 0)
   for (let i = 0; i < 30; i++) s.advance(T += 1 / 60)
   zero(); for (let i = 0; i < steps; i++) s.advance(T += 1 / 60)
   const out = { animalMs: sum(animals) / steps, allMs: sum() / steps, most: Object.entries(n.ms).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([k, v]) => `${k} ${(v / steps).toFixed(2)}`).join(', '), mixers: n.mixers / steps, mixed: n.mixed / steps }
@@ -61,7 +61,7 @@ const measure = ({ at, to, steps, drawn, animals }) => {
   s.scene.traverse(o => { if (o.isMesh && o.castShadow && o.visible) casters++; if (!o.isSkinnedMesh) return; animalsThere++
     // Does the ball it is culled by hold it, as it is posed now? (only asked of those that are culled at all)
     if (!o.frustumCulled || !o.boundingSphere) return; ball.copy(o.boundingSphere); o.computeBoundingSphere(); const over = o.boundingSphere.center.distanceTo(ball.center) + o.boundingSphere.radius * 0.8 - ball.radius; o.boundingSphere.copy(ball); if (over > 0) loose++ })
-  return { ...out, calls: calls / drawn, tris: tris / drawn, skinned: n.skinned / drawn, shadowed: n.shadowed / drawn, shadowedSkinned: n.shadowedSkinned / drawn, skeletons: n.skeletons / drawn, bones: n.bones / drawn, drawnTris: list(n.tris), shadeTris: list(n.shade), casters, animalsThere, loose }
+  return { ...out, calls: calls / drawn, tris: tris / drawn, skinned: n.skinned / drawn, shadowed: n.shadowed / drawn, shadowedSkinned: n.shadowedSkinned / drawn, skeletons: n.skeletons / drawn, bones: n.bones / drawn, drawnTris: list(n.tris), shadeTris: list(n.shade), drawnCalls: list(n.calls, 1, 0), casters, animalsThere, loose }
 }
 for (const quality of qualities) {
   const p = await b.newPage({ viewport: { width: vw, height: vh } }); const errs = new Set(); p.on('pageerror', e => errs.add(e.message.slice(0, 400))); p.on('console', m => m.type() === 'error' && errs.add(m.text().slice(0, 400)))
@@ -74,7 +74,7 @@ for (const quality of qualities) {
   console.log('spot   calls  triangles  skinned drawn  in shadow (skinned)  skeletons  bones sent  mixers  bones mixed  casters  loose  animal ms (all)')
   for (const [name, at, to] of VIEWS) {
     const m = await p.evaluate(measure, { at, to, steps: +(process.env.STEPS || 180), drawn: +(process.env.DRAWN || 8), animals: ANIMALS }), f = (v, w, d = 1) => v.toFixed(d).padStart(w)
-    console.log(`${name.padEnd(5)}${f(m.calls, 7)}${f(m.tris / 1000, 10)}k${f(m.skinned, 15)}${f(m.shadowed, 11)} (${f(m.shadowedSkinned, 4)})   ${f(m.skeletons, 10)}${f(m.bones, 12)}${f(m.mixers, 8)}${f(m.mixed, 13)}${f(m.casters, 9, 0)}${f(m.loose, 7, 0)}${f(m.animalMs, 11, 3)} (${m.allMs.toFixed(3)})   ${m.most}`); if (process.env.DETAIL) console.log(`      drawn: ${m.drawnTris}\n      shadow: ${m.shadeTris}`)
+    console.log(`${name.padEnd(5)}${f(m.calls, 7)}${f(m.tris / 1000, 10)}k${f(m.skinned, 15)}${f(m.shadowed, 11)} (${f(m.shadowedSkinned, 4)})   ${f(m.skeletons, 10)}${f(m.bones, 12)}${f(m.mixers, 8)}${f(m.mixed, 13)}${f(m.casters, 9, 0)}${f(m.loose, 7, 0)}${f(m.animalMs, 11, 3)} (${m.allMs.toFixed(3)})   ${m.most}`); if (process.env.DETAIL) console.log(`      drawn: ${m.drawnTris}\n      shadow: ${m.shadeTris}\n      calls: ${m.drawnCalls}`)
   }
   console.log([...errs].join('\n') || 'no errors'); await p.close()
 }

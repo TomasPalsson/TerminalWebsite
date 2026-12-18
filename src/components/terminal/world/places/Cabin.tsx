@@ -1,6 +1,7 @@
 'use client'
 
-import React, { useEffect, useMemo } from 'react'
+import React, { useEffect, useMemo, useRef } from 'react'
+import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { mergeParts, type Part } from '../../room/geometry'
 import { takeDoor } from '../place'
@@ -21,6 +22,7 @@ import { BENCH, SNOW, propKit } from './cabinProps'
 import { chimneyParts, chimneySnow, icicleParts, roofParts, roofSnow } from './cabinRoof'
 import { cordParts } from './cabinBulbs'
 import { shadowCaster } from './cabinShadow'
+import { bySide, inView, lookFrom, type View } from './cabinSides'
 import { wallParts } from './cabinWalls'
 
 const SOLIDS: Solid[] = [
@@ -39,29 +41,63 @@ const SIT: Touch = { label: 'Bench · sit a while', act: () => sitDown(BENCH.x, 
 /** Snow on the window's sill, and the sill's own pile of it at the corners */
 const sillSnow = (): Part => ({ shape: pillow(4.5, 0.24, 0.1, 61, 3, 14), color: SNOW, at: [0, -0.29, Z_NORTH - 0.1] })
 
+/** Everything dark as one geometry and everything white as another, each as a view for every side of the house (cabinSides.ts) */
+function shapes(camp: THREE.Object3D) {
+  const kit = propKit()
+  const dark = [...wallParts(), ...doorParts(), ...roofParts(), ...chimneyParts(), ...kit.timber, ...sleek(cordParts()), ...icicleParts()]
+  const white: Part[] = [{ shape: roofSnow(), color: SNOW }, ...chimneySnow(), ...kit.snow, sillSnow()]
+  const [timber, snow] = [dressedWith(dark, [scannedProp(camp, 'hatchet', hatchetAt())]), mergeParts(white)]
+  return { timber, snow, timberSides: Object.values(bySide(timber)), snowSides: Object.values(bySide(snow)) }
+}
+
+/** One side of the house, drawn while any of it is in the picture */
+function Sides({ views, material }: { views: View[]; material: THREE.Material }) {
+  const drawn = useRef<(THREE.Mesh | null)[]>([])
+  useFrame(({ camera }) => {
+    lookFrom(camera)
+    views.forEach(({ box }, i) => {
+      const mesh = drawn.current[i]
+      if (mesh) mesh.visible = inView(box)
+    })
+  })
+  return (
+    <>
+      {views.map(({ shape }, i) => (
+        <mesh
+          key={i}
+          ref={(mesh) => {
+            drawn.current[i] = mesh
+          }}
+          geometry={shape}
+          material={material}
+          frustumCulled={false}
+          receiveShadow
+          raycast={() => null}
+        />
+      ))}
+    </>
+  )
+}
+
 /** The shell of the room people have just stepped out of: black timber, a steel roof under snow, a lit window */
 export function Cabin() {
   const scans = useScans()
   const { scene: camp } = useCreature('camp')
   const built = useMemo(() => {
-    const kit = propKit()
-    const timber = dressedWith([...wallParts(), ...doorParts(), ...roofParts(), ...chimneyParts(), ...kit.timber, ...sleek(cordParts()), ...icicleParts()], [scannedProp(camp, 'hatchet', hatchetAt())])
-    const snow = mergeParts([{ shape: roofSnow(), color: SNOW }, ...chimneySnow(), ...kit.snow, sillSnow()])
     // Invisible stand-in that casts the moon's shadow, so the timber's many triangles are not drawn twice
     const caster = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide })
-    return { timber, snow, caster, shadow: shadowCaster(), wood: timberMaterial({ scans, props: propPictures(camp) }), coat: snowCoat() }
+    return { ...shapes(camp), caster, shadow: shadowCaster(), wood: timberMaterial({ scans, props: propPictures(camp) }), coat: snowCoat() }
   }, [scans, camp])
-  useEffect(() => () => Object.values(built).forEach((r) => r.dispose()), [built])
+  useEffect(() => () => [built.timber, built.snow, built.caster, built.shadow, built.wood, built.coat, ...[...built.timberSides, ...built.snowSides].map((view) => view.shape)].forEach((r) => r.dispose()), [built])
   useSolids(SOLIDS)
   return (
     <>
-      <mesh geometry={built.timber} material={built.wood} receiveShadow raycast={() => null} />
+      <Sides views={built.timberSides} material={built.wood} />
       <mesh geometry={built.shadow} material={built.caster} castShadow raycast={() => null} />
-      <mesh geometry={built.snow} material={built.coat} receiveShadow raycast={() => null} />
+      <Sides views={built.snowSides} material={built.coat} />
       <Touchable touch={KNOCK} at={DOOR_CENTRE} size={[DOOR.w + 0.1, DOOR.h, 0.2]} />
       <Touchable touch={SIT} at={[BENCH.x, -0.6, BENCH.z]} size={[BENCH.w, 0.3, BENCH.d]} />
       <CabinGlow />
     </>
   )
 }
-

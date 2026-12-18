@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { mergeParts, type Part } from '../room/geometry'
 import { SHADOWS_TO } from './creatures/sight'
-import { TOO_SMALL, bySize, shadowNear } from './shade'
+import { THINS_OVER, TOO_SMALL, bySize, shadowNear, shadowReach, thinningShadow } from './shade'
 
 describe('who throws the moon\'s shadow', () => {
   it('is whatever the walker is within the shadow square\'s reach of, counting how far the thing and its shadow go', () => {
@@ -18,6 +18,25 @@ describe('who throws the moon\'s shadow', () => {
     expect(shadowNear({ x: 0, z: 0 }, 27, 0, 0, 1.8)).toBe(false)
     expect(shadowNear({ x: 0, z: 0 }, SHADOWS_TO - 1, 0, 0, 6)).toBe(true)
     expect(shadowNear({ x: 0, z: 0 }, SHADOWS_TO + 1, 0, 0, 60)).toBe(false)
+  })
+})
+
+describe('a low thing\'s shadow on the way out', () => {
+  it('thins from whole to nothing over the last metres before it is let go, measured from the walker', () => {
+    const { depth, eye } = thinningShadow(2, 0.95)
+    const shader = { uniforms: {} as Record<string, { value: unknown }>, vertexShader: 'void main() {\n#include <project_vertex>\n}', fragmentShader: 'void main() {\n#include <clipping_planes_fragment>\n}' }
+    depth.onBeforeCompile(shader as never, null as never)
+    const span = shader.uniforms.uShadeSpan.value as THREE.Vector2
+    expect(span.y).toBeCloseTo(shadowReach(2, 0.95), 6)
+    expect(span.y - span.x).toBe(THINS_OVER)
+    // Where it is let go is where `shadowNear` stops asking for it
+    expect(shadowNear({ x: 0, z: 0 }, span.y - 0.01, 0, 2, 0.95)).toBe(true)
+    expect(shadowNear({ x: 0, z: 0 }, span.y + 0.01, 0, 2, 0.95)).toBe(false)
+    expect(shader.uniforms.uShadeEye.value).toBe(eye)
+    expect(shader.vertexShader).toContain('vShadeAt = ')
+    expect(shader.fragmentShader).toContain('discard')
+    expect(shader.fragmentShader.indexOf('discard')).toBeLessThan(shader.fragmentShader.indexOf('#include <clipping_planes_fragment>'))
+    expect(depth.depthPacking).toBe(THREE.RGBADepthPacking)
   })
 })
 

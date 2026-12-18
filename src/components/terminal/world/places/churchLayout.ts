@@ -37,6 +37,16 @@ export const GATE = { z: YARD.front, half: 0.75, beam: 2.2, post: 2.9 } as const
 /** The bell hangs over the gateway, between its beam and its little roof; the rope is made fast to the post on the right going in */
 export const BELL = { x: 0, y: 2.76, z: GATE.z } as const
 
+/**
+ * Whether a spot of the world is in the churchyard or on its wall, with `berth` metres to spare all round. Animals
+ * that go where they please ask this and stay out: the wall would not stop them, and the dead are left in peace.
+ */
+export function inChurchyard(x: number, z: number, berth = 0.6): boolean {
+  const [dx, dz] = [x - SITE.x, z - SITE.z]
+  const [across, along] = [dx * COS - dz * SIN, dx * SIN + dz * COS]
+  return Math.abs(across) < YARD.x + berth && along > YARD.back - berth && along < YARD.front + berth
+}
+
 /** One grave marker: where, how it has come to lean (radians forwards and sideways), how tall, and what of */
 export type Marker = { x: number; z: number; yaw: number; lean: [number, number]; tall: number; iron?: boolean }
 

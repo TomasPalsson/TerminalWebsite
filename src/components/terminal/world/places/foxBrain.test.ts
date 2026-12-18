@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { SEA_LEVEL, groundAt } from '../terrain'
+import { GATE, SITE, YARD, inChurchyard, toWorld } from './churchLayout'
 import { DISTANCE, FoxBrain, dry, startNear, type FoxWorld, type Pt } from './foxBrain'
 import { LEG, cycleStep, gaitName, stride, newStride, touchdowns } from './foxGait'
 
@@ -71,6 +72,27 @@ describe('FoxBrain', () => {
     let lowest = Infinity
     run(fox, 90, (t) => ({ x: -30 + t, z: -50 }), { ground: groundAt }, (b) => (lowest = Math.min(lowest, groundAt(b.x, b.z))))
     expect(lowest).toBeGreaterThan(SEA_LEVEL)
+  })
+
+  it('stays out of the churchyard, though its friend walks in by the gate and stands among the graves', () => {
+    const gate = toWorld(0, GATE.z + 6)
+    const fox = new FoxBrain({ x: gate.x + 3, z: gate.z + 3 }, seeded(4))
+    fox.stage = 'friend'
+    // In through the gate, round the church and out again, slowly
+    const way: Pt[] = [toWorld(0, GATE.z + 4), toWorld(0, GATE.z - 2), toWorld(YARD.x - 1.2, 0), toWorld(0, YARD.back + 1.2), toWorld(-YARD.x + 1.2, 0), toWorld(0, GATE.z - 2), toWorld(0, GATE.z + 5)]
+    const path = (t: number): Pt => {
+      const k = Math.min(way.length - 1.001, t / 12)
+      const [a, b, f] = [way[Math.floor(k)], way[Math.floor(k) + 1], k % 1]
+      return { x: a.x + (b.x - a.x) * f, z: a.z + (b.z - a.z) * f }
+    }
+    let nearest = Infinity
+    run(fox, 100, path, {}, (b) => {
+      expect(inChurchyard(b.x, b.z, 0)).toBe(false)
+      nearest = Math.min(nearest, dist(b, SITE))
+    })
+    // It did come along, as far as the wall
+    expect(nearest).toBeLessThan(Math.hypot(YARD.x, YARD.front) + 6)
+    expect(dry(FLAT, SITE.x, SITE.z)).toBe(false)
   })
 
   it('sits when the visitor stays put a while, and curls up when they sit down', () => {

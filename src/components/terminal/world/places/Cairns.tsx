@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useMemo, useRef } from 'react'
+import React, { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { Glow } from '../../room/Glow'
@@ -10,10 +10,10 @@ import { useCreature } from '../creatures/models'
 import { spared } from '../creatures/thrift'
 import { useLamp, type Lamp } from '../lamps'
 import { useScans } from '../scans'
-import { shadowNear } from '../shade'
+import { shadowNear, thinningShadow } from '../shade'
 import { groundAt } from '../terrain'
-import { SOLIDS, SPOTS, cairnGeometry, stonesShown } from './cairnsBuild'
-import { cairnLook } from './cairnsLook'
+import { SOLIDS, SPOTS, STONES_TO, cairnGeometry, stonesShown } from './cairnsBuild'
+import { CAIRN_FADE, FADE, cairnLook } from './cairnsLook'
 import { fineLook } from './fineLook'
 import { rockPictures } from './stoneSurface'
 import { unitShapes } from './woodStones'
@@ -44,9 +44,15 @@ export function Cairns() {
   const { scene: rocks } = useCreature('rocks')
   const stones = useMemo(() => SPOTS.map((_, i) => cairnGeometry(unitShapes(rocks), i)), [rocks])
   const piles = useRef<THREE.Group>(null)
-  // Each cairn is a mesh of its own: those out of the picture are not drawn, those far off neither, and only the near throw a shadow
+  const shade = useMemo(() => thinningShadow(SHADOW_REACH, TALL), [])
+  useEffect(() => () => shade.depth.dispose(), [shade])
+  // Each cairn is a mesh of its own: those out of the picture are not drawn, those far off neither, and only the near throw a shadow.
+  // Neither is seen to go: the stones thin out before they are let go, and so do the shadows.
   useFrame(({ camera }) => {
     const sparing = spared(sceneStore.getState().quality)
+    const gone = (sparing ? STONES_TO.spared : STONES_TO.full) - FADE.short
+    CAIRN_FADE.value.set(gone - FADE.over, gone)
+    shade.eye.copy(camera.position)
     piles.current?.children.forEach((pile, i) => {
       const [x, z] = SPOTS[i]
       pile.visible = stonesShown(Math.hypot(camera.position.x - x, camera.position.z - z), sparing, pile.visible)
@@ -59,7 +65,7 @@ export function Cairns() {
     <>
       <group ref={piles}>
         {stones.map((pile, i) => (
-          <mesh key={i} geometry={pile} material={look} castShadow receiveShadow />
+          <mesh key={i} geometry={pile} material={look} customDepthMaterial={shade.depth} castShadow receiveShadow />
         ))}
       </group>
       {SPOTS.map(([x, z], i) => (

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { groundAt } from '../terrain'
 import { FLAME_UP, SPOTS, STONES_TO, cairnGeometry, cairnStones, stonesShown } from './cairnsBuild'
-import { cairnLook } from './cairnsLook'
+import { CAIRN_FADE, FADE, cairnLook } from './cairnsLook'
 import { KIND } from './stoneSurface'
 
 const welded = (g: THREE.BufferGeometry) => g.setIndex(Array.from({ length: g.attributes.position.count }, (_, i) => i))
@@ -79,6 +79,19 @@ describe('a cairn', () => {
     expect(stonesShown(STONES_TO.full + 1, false, true)).toBe(true)
     expect(stonesShown(STONES_TO.full + 1, false, false)).toBe(false)
     expect(stonesShown(STONES_TO.full - 1, false, false)).toBe(false)
+  })
+
+  it('has thinned its stones to nothing before they are let go, and has not begun to where they are taken up again close by', () => {
+    // Taken up again SLACK short of the line: by then they must be all gone, or they would be seen to come
+    expect(stonesShown(STONES_TO.full - FADE.short + 0.01, false, false)).toBe(false)
+    expect(stonesShown(STONES_TO.full - FADE.short - 0.01, false, false)).toBe(true)
+    expect(FADE.over).toBeGreaterThanOrEqual(6)
+    expect(CAIRN_FADE.value.y).toBeGreaterThan(CAIRN_FADE.value.x)
+    const material = cairnLook(new THREE.MeshStandardMaterial())
+    const shader = { uniforms: {} as Record<string, unknown>, vertexShader: 'void main() {\n#include <begin_vertex>\n}', fragmentShader: 'void main() {\n#include <lights_physical_fragment>\n}' }
+    material.onBeforeCompile(shader as never, null as never)
+    expect(shader.uniforms.uCairnFade).toBe(CAIRN_FADE)
+    expect(shader.fragmentShader).toContain('discard')
   })
 
   it('lays its own look over the material it is given, and keeps what that material did', () => {

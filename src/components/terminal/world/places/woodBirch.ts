@@ -41,10 +41,10 @@ function barkTone(y: number, mottle: number): V3 {
  * are thinner than a pixel there, fewer and thicker ones that weigh the same in the picture. The dice are thrown as
  * for the full tree, so every limb is where it is on that.
  */
-const RINGS = [13, 7, 4]
-const SIDES = [7, 5, 3]
-const BENDS = [4, 3, 2]
-const THICKER = [1, 1.7, 2.6]
+const RINGS = [13, 7, 4, 3]
+const SIDES = [7, 5, 3, 3]
+const BENDS = [4, 3, 2, 2]
+const THICKER = [1, 1.7, 2.6, 3.6]
 type Lighter = { detail: Detail; spare: MeshBuilder }
 
 function trunk(b: MeshBuilder, shape: BirchShape, random: () => number, phase: number, { detail, spare }: Lighter) {
@@ -101,6 +101,7 @@ function twigs(b: MeshBuilder, shape: BirchShape, limb: V3[], dir: THREE.Vector3
     // From far off: one stroke from the limb to where the twig's last hanging end is, so the crown is as wide as it was
     if (detail === 1) stick(b, [pts[0], pts[2], tip], 0.0085 * thick, 0.003 * thick, TWIG)
     if (detail === 2 && n % 2 === 1) stick(b, [pts[0], tip], 0.0085 * thick, 0.003 * thick, TWIG)
+    if (detail === 3 && n % 4 === 1) stick(b, [pts[0], tip], 0.0085 * thick, 0.003 * thick, TWIG)
   }
 }
 

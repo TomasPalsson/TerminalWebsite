@@ -1,7 +1,7 @@
-import type * as THREE from 'three'
+import * as THREE from 'three'
 import { tube } from '../../room/geometry'
 import { bellPieces, doorPieces, lanternPieces, postPieces, windowPieces } from './elfRockDoors'
-import { frontAt, rockGeometry } from './elfRockField'
+import { FAR_CELL, frontAt, rockGeometry } from './elfRockField'
 import { boulderShapes, treadShapes, withStones } from './elfRockStones'
 import { ICE, ball, bake, lit, pebble, put, type Piece, type Vec3 } from './elfRockGeo'
 import { plan, type Placed, type Door, type Plan } from './elfRockLayout'
@@ -16,7 +16,12 @@ export type Spots = { door: Vec3; doorYaw: number; bell: Vec3; mushrooms: Vec3[]
 
 export type Rock = {
   rock: THREE.BufferGeometry
+  /** The rock for seeing from far off: larger faces, the boulders not rounded, no treads on the stairs */
+  rockFar: THREE.BufferGeometry
   village: THREE.BufferGeometry
+  /** The village's pieces are in order of size, largest first: how large each is, and how many corners there are up to and with it */
+  sizes: Float32Array
+  ends: Uint32Array
   glow: THREE.BufferGeometry
   ferns: THREE.BufferGeometry
   sprites: THREE.BufferGeometry
@@ -122,6 +127,32 @@ function spriteList(p: Plan, smokeAt: Vec3[], lamps: { at: Vec3; yaw: number }[]
   ]
 }
 
+const SIZE = new THREE.Vector3()
+const cornersOf = (shape: THREE.BufferGeometry) => (shape.index ? shape.index.count : shape.attributes.position.count)
+function sizeOf(piece: Piece): number {
+  if (!piece.shape.boundingBox) piece.shape.computeBoundingBox()
+  return (piece.shape.boundingBox as THREE.Box3).clone().applyMatrix4(piece.m).getSize(SIZE).length()
+}
+
+/** The village with its largest pieces first, so that drawing only the first so many corners leaves the smallest pieces out */
+export function villageBySize(pieces: Piece[]): Pick<Rock, 'village' | 'sizes' | 'ends'> {
+  const sized = pieces.map((piece) => ({ piece, size: sizeOf(piece) })).sort((a, b) => b.size - a.size)
+  let corners = 0
+  const ends = Uint32Array.from(sized, ({ piece }) => (corners += cornersOf(piece.shape)))
+  return { village: bake(sized.map(({ piece }) => piece)), sizes: Float32Array.from(sized, ({ size }) => size), ends }
+}
+
+/** How many corners draw every piece at least `least` across */
+export function cornersOfSize({ sizes, ends }: Pick<Rock, 'sizes' | 'ends'>, least: number): number {
+  let [lo, hi] = [0, sizes.length]
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1
+    if (sizes[mid] >= least) lo = mid + 1
+    else hi = mid
+  }
+  return lo ? ends[lo - 1] : 0
+}
+
 /**
  * Builds every geometry of the place once; none of it changes afterwards. `shapes` are the scanned rocks
  * (woodStones' `unitShapes`); without them the rock is its own smooth skin and the stairs have no treads.
@@ -134,7 +165,8 @@ export function buildElfRock(shapes: THREE.BufferGeometry[] = []): Rock {
   const ferns = mergeGeometries(fernSpots().flatMap(({ at, size }, i) => fernCrown(at, size, i + 3)))
   return {
     rock: withStones(rockGeometry(p.pockets), shapes.length ? [...boulderShapes(shapes), ...treadShapes(shapes, rocky.treads)] : []),
-    village: bake([...wall.village, ...rocky.pieces, ...ground.pieces]),
+    rockFar: withStones(rockGeometry(p.pockets, FAR_CELL), shapes.length ? boulderShapes(shapes, false) : []),
+    ...villageBySize([...wall.village, ...rocky.pieces, ...ground.pieces]),
     glow: bake([...wall.glow, ...glowList(ground.bulbs, ground.flames)]),
     ferns,
     sprites: spriteGeometry(spriteList(p, rocky.smokeAt, wall.lamps, ground.bulbs)),

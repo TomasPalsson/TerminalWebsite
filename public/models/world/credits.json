@@ -132,5 +132,21 @@
     "licence": "CC BY 4.0",
     "url": "https://sketchfab.com/3d-models/f791868a8b5f4996a49a3c8cd99336f6",
     "note": "given a mast, a riding light, nets, floats and snow here"
+  },
+  {
+    "file": "swan.glb",
+    "title": "Малый лебедь | Small swan",
+    "author": "darwinmuseum.ru (State Darwin Museum, scanned by A. I. Akhtamzyan)",
+    "licence": "CC BY 4.0",
+    "url": "https://sketchfab.com/3d-models/b856c4f123694de3814645223fa3147a",
+    "note": "a scan of a mounted Bewick's swan standing in for its cousin the whooper; its plinth is cut away, its bill is turned yellow, and it is given a neck and legs that bend here"
+  },
+  {
+    "file": "eagle.glb",
+    "title": "White-tailed eagle, Merikotka",
+    "author": "NampaWorks",
+    "licence": "CC BY 4.0",
+    "url": "https://sketchfab.com/3d-models/b3dca99f978149e6a902397cdb30867e",
+    "note": "a scan of a mounted bird on its branch; its head is made to turn here"
   }
 ]

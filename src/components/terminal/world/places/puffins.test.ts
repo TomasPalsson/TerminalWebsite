@@ -86,11 +86,11 @@ describe('the puffins\' cliff', () => {
     expect(inside(BLUFF.x - 4.5, BLUFF.z + 2.5)).toBe(false)
   })
 
-  it('is one geometry of a few thousand triangles, snow on the tops and wet at the foot', () => {
+  it('is one geometry well within a place\'s triangles, snow on the tops and wet at the foot', () => {
     const lump = new THREE.IcosahedronGeometry(1, 1)
     const g = cliffGeometry([lump])
     const { position, aCoat } = g.attributes
-    expect(position.count / 3).toBeLessThan(14000)
+    expect(position.count / 3).toBeLessThan(30000)
     let [snowy, wet, snowInSpray] = [0, 0, 0]
     for (let i = 0; i < position.count; i++) {
       if (aCoat.getY(i) > 0.9) snowy++

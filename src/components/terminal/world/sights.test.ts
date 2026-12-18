@@ -4,8 +4,8 @@ import { SIGHTS } from './sights'
 import { PLACES, WORLD_RADIUS } from './terrain'
 
 describe('the sights on the map', () => {
-  it('are the church, the puffins and the boat, each inside the world', () => {
-    expect(SIGHTS.map((s) => s.name)).toEqual(['Turf church', 'Puffin cliff', 'Fishing boat'])
+  it('are the church, the puffins, the boat, the swans and the eagle, each inside the world', () => {
+    expect(SIGHTS.map((s) => s.name)).toEqual(['Turf church', 'Puffin cliff', 'Fishing boat', 'Whooper swans', "Eagle's rock"])
     for (const s of SIGHTS) expect(Math.hypot(s.x, s.z)).toBeLessThan(WORLD_RADIUS)
   })
 

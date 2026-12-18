@@ -29,16 +29,19 @@ describe('what is drawn at which distance', () => {
     })
     REACHES.forEach((reach) => expect(reach.far).toBeGreaterThan(reach.near + reach.band + STEP * 2))
     REACHES.forEach((reach) => expect(reach.small).toBeGreaterThan(reach.near + reach.band))
+    // The sparsest tree is for the slowest devices alone, and from well past where the lightest has come in
+    expect(TIERS.filter((q) => REACH[q].sparse < 1000)).toEqual(['minimal'])
+    expect(REACH.minimal.sparse).toBeGreaterThan(REACH.minimal.far + REACH.minimal.band + STEP * 2)
   })
 
   it('leaves no distance without a tree, and only the bands with two', () => {
     REACHES.forEach((reach) => {
       for (let away = 0; away < 200; away += 0.25) {
-        const shown = [0, 1, 2].filter((level) => {
+        const shown = Array.from({ length: LEVELS }, (_, level) => level).filter((level) => {
           const [from, to] = span(reach, level)
           return away >= from && away < to + reach.band
         })
-        const inBand = [reach.near, reach.far].some((cut) => away >= cut && away < cut + reach.band)
+        const inBand = [reach.near, reach.far, reach.sparse].some((cut) => away >= cut && away < cut + reach.band)
         expect([away, shown.length]).toEqual([away, inBand ? 2 : 1])
       }
     })
@@ -121,5 +124,24 @@ describe('dealing out again', () => {
     thinning.step(0, 0, 'high')
     expect(passing.mesh.visible).toBe(true)
     expect(passing.span.value.y).toBe(REACH.high.near)
+  })
+})
+
+describe('a stand in parts', () => {
+  it('may put a tree in one part when it is drawn in full and in another when it is lighter', () => {
+    const spots = Array.from({ length: 80 }, (_, i) => ({ x: i, z: 0 }))
+    const matrices = new Float32Array(80 * 16)
+    spots.forEach((s, i) => new THREE.Matrix4().makeTranslation(s.x, 0, s.z).toArray(matrices, i * 16))
+    const level = (): Level => ({ mesh: new THREE.InstancedMesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial(), 80), span: { value: new THREE.Vector3() } })
+    const levels = [[level(), level()], [level()], [level()]]
+    // In full, odd and even trees are kept apart; lighter, they are one
+    const stand = new Stand(spots, matrices, levels, (tree, k) => (k === 0 ? tree % 2 : 0))
+    stand.deal(0, 0, REACH.high)
+    expect(xsOf(levels[0][0]).every((x) => x % 2 === 0)).toBe(true)
+    expect(xsOf(levels[0][1]).every((x) => x % 2 === 1)).toBe(true)
+    expect(levels[0][0].mesh.count + levels[0][1].mesh.count).toBe(xsOf(levels[0][0]).length + xsOf(levels[0][1]).length)
+    const lighter = xsOf(levels[1][0])
+    expect(lighter.some((x) => x % 2 === 0) && lighter.some((x) => x % 2 === 1)).toBe(true)
+    expect(Math.min(...lighter)).toBeGreaterThan(REACH.high.near - STEP - 1)
   })
 })

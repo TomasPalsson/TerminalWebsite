@@ -3,7 +3,7 @@ import { box, tube, type Part } from '../../room/geometry'
 import { seededRandom } from '../../random'
 import { made, sawn } from './farmSurface'
 import { LANTERN, NAVE, RIDGE } from './churchLayout'
-import { kind } from './stoneSurface'
+import { glowing, kind } from './stoneSurface'
 
 type Vec3 = [number, number, number]
 
@@ -20,6 +20,8 @@ export const PITCH = Math.atan(NAVE.rise / (NAVE.w / 2))
 /** The lit window over the door: its middle, width and height */
 export const WINDOW = { y: 2.62, w: 0.5, h: 0.56 } as const
 export const DOORWAY = { w: 0.84, h: 1.78 } as const
+/** How much the pane of the back window glows by itself (`aCoat.x`): candlelight through old glass */
+const CANDLE = 0.8
 
 const [QUARTER, EULER] = [new THREE.Quaternion(), new THREE.Euler()]
 
@@ -82,7 +84,7 @@ function window(): Part[] {
   ]
 }
 
-/** The back has one small window too, dark: nobody has lit the lamp at that end */
+/** The back has one small window too, over the altar: a single candle burns there, far dimmer than the lamp at the front */
 function backWindow(): Part[] {
   const [z, y, w, h] = [-FRONT - 0.03, 1.5, 0.5, 0.62]
   return [
@@ -93,7 +95,7 @@ function backWindow(): Part[] {
       put(board(0.03, h, 0.03), TRIM, [0, y, z - 0.035]),
       put(board(w, 0.03, 0.03), TRIM, [0, y + 0.02, z - 0.035]),
     ]),
-    made('smooth', put(box(w, h, 0.04, 0.001), '#1c2a3a', [0, y, z])),
+    glowing(CANDLE, made('smooth', put(box(w, h, 0.04, 0.001), '#b87a34', [0, y, z]))),
   ]
 }
 

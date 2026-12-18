@@ -118,6 +118,9 @@ export const topAt = (field: Sdf, x: number, z: number) => hitRock(field, [x, 4,
 
 const CELL = 0.09
 
-export function rockGeometry(pockets: Pocket[]): THREE.BufferGeometry {
-  return skin(rockField(pockets, true), { min: [-2.8, -0.2, -2.3], max: [2.8, 3.7, 2.3] }, CELL)
+/** For seeing from far off the skin is made of fewer, larger faces over the same rock */
+export const FAR_CELL = 0.14
+
+export function rockGeometry(pockets: Pocket[], cell = CELL): THREE.BufferGeometry {
+  return skin(rockField(pockets, true), { min: [-2.8, -0.2, -2.3], max: [2.8, 3.7, 2.3] }, cell)
 }

@@ -1,19 +1,21 @@
 import * as THREE from 'three'
 import type { Puffin } from './puffinsColony'
-import { wingGeometry, wingMaterial } from './ptarmigansLook'
-import { HEAD_YAW, MIDDLE, UPRIGHT, WING_COLOUR, WING_SIZE, puffinMaterials } from './puffinsLook'
+import { wingMaterial } from './ptarmigansLook'
+import { HEAD_YAW, MIDDLE, UPRIGHT, WING_COLOUR, puffinMaterials, wingGeometry } from './puffinsLook'
 
 /** How deep the webs stand in the snow of the ledge */
 export const TOES = 0.006
 /** A bird with its wings out fits in this many metres round where it is */
 const ROOM = 0.5
-/** Standing, it beats its wings across its upright body: the wings' own frame is tipped back this far (radians) */
-const TIPPED = 0.75
+/**
+ * Standing, it beats its wings across its upright body: the wings' own frame is tipped back this far (radians), nearly
+ * as upright as the bird, so that whoever stands before it sees the flat of the wings and not their edge
+ */
+export const TIPPED = 1.2
 
 const [BODY, WINGS, OFFSET] = [new THREE.Object3D(), new THREE.Object3D(), new THREE.Vector3()]
 BODY.rotation.order = 'YXZ'
 WINGS.rotation.order = 'YXZ'
-WINGS.scale.copy(WING_SIZE)
 
 /** Where one bird and its wings are: the body turns about its own middle, so that on the wing it lies level */
 export function seat(b: Puffin): { body: THREE.Matrix4; wings: THREE.Matrix4 } {

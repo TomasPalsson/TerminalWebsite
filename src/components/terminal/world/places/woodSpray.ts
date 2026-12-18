@@ -42,8 +42,8 @@ const SHORT: [number, number][] = [[0, 0.3], [0.45, 0.9], [1, 0.42]]
 /** And for one seen from far off, a single fold: the picture cuts its outline */
 const FLAT: [number, number][] = [[0, 0.5], [1, 0.72]]
 
-/** How much is made of a thing: all of it, a lighter one for the middle distance, the lightest for far off */
-export type Detail = 0 | 1 | 2
+/** How much is made of a thing: all of it, a lighter one for the middle distance, the lightest for far off, and a sparser one yet for a slow device */
+export type Detail = 0 | 1 | 2 | 3
 
 const at3 = (f: Frame, across: number, along: number, up: number): V3 => [
   f.p.x + f.s.x * across + f.t.x * along + f.n.x * up,
@@ -62,7 +62,7 @@ export function addSpray(b: MeshBuilder, s: Spray, random: () => number, detail:
   const dark = s.shade ?? 1
   const sides = [halfRect(Math.floor(random() * HALVES)), halfRect(Math.floor(random() * HALVES))]
   const rows: number[][] = []
-  const outline = detail === 2 ? FLAT : detail === 1 || s.length < 1.1 ? SHORT : OUTLINE
+  const outline = detail >= 2 ? FLAT : detail === 1 || s.length < 1.1 ? SHORT : OUTLINE
   outline.forEach(([t, wide]) => {
     const f = frameAt(s, lerp(0.03, 1, t))
     const shade = dark * lerp(0.6, 1.1, t)
@@ -94,7 +94,7 @@ function pad(b: MeshBuilder, s: Spray, random: () => number, detail: Detail) {
     const f = frameAt(s, t + (random() - 0.5) * 0.1)
     // One tent stands in for the pillows of the boughs that are left out beside it
     const wide = s.width * 0.42 * size * lerp(0.8, 1.2, random()) * (0.65 + 0.35 * s.snow) * (detail ? 1.25 : 1)
-    const long = Math.max(wide, s.length * 0.2 * size * lerp(0.8, 1.2, random()) * [1, 1.8, 2.4][detail])
+    const long = Math.max(wide, s.length * 0.2 * size * lerp(0.8, 1.2, random()) * [1, 1.8, 2.4, 2.6][detail])
     const high = wide * (0.32 + 0.2 * s.snow) * lerp(0.8, 1.25, random())
     const spine = above(f)
     const turn = random() * 6.28

@@ -71,7 +71,7 @@ function modelOf(kind: Tree['kind'], variant: number, detail: Detail): THREE.Buf
   return g
 }
 
-const DETAILS: Detail[] = [0, 1, 2]
+const DETAILS: Detail[] = [0, 1, 2, 3]
 const SCRATCH = { m: new THREE.Matrix4(), q: new THREE.Quaternion(), e: new THREE.Euler(0, 0, 0, 'YXZ'), p: new THREE.Vector3(), s: new THREE.Vector3() }
 
 /** Where every tree of a list stands, as the sixteen numbers an instance is placed by */
@@ -97,15 +97,21 @@ function levelMesh(needles: THREE.Texture, { kind, variant }: Kin, detail: Detai
   return { mesh, span, load }
 }
 
+/** The two halves of the wood (woodLayout's groups 0 and 1) lie the same way from anywhere outside it */
+const WOOD_HALVES = 2
+
 /**
- * One kind of tree as a stand: each of its three shapes in a mesh for each part of the world it grows in, so that
- * what is behind the walker is not drawn
+ * One kind of tree as a stand: each of its shapes in a mesh for each part of the world it grows in, so that
+ * what is behind the walker is not drawn. The lightest trees are not kept apart by the halves of the wood: whoever
+ * sees those is far enough off to have both halves in front of them or both behind, and one go draws both. (The
+ * lighter ones are: from the farm one half is ahead and the other behind, 36k triangles of it.)
  */
 function standOf(needles: THREE.Texture, kin: Kin): { stand: Stand; meshes: THREE.InstancedMesh[] } {
-  const groups = [...new Set(kin.trees.map((t) => t.group))]
-  const levels = DETAILS.map((detail) => groups.map((group) => levelMesh(needles, kin, detail, kin.trees.filter((t) => t.group === group).length)))
-  const part = kin.trees.map((t) => groups.indexOf(t.group))
-  const stand = new Stand(kin.trees, treeMatrices(kin.trees), levels, (tree) => part[tree], kin.kind === 'spruce' ? new Loads(kin.trees.length) : null)
+  const partOf = (group: number, detail: Detail) => (detail > 1 && group < WOOD_HALVES ? 0 : group)
+  const parts = DETAILS.map((detail) => [...new Set(kin.trees.map((t) => partOf(t.group, detail)))])
+  const levels = DETAILS.map((detail) => parts[detail].map((part) => levelMesh(needles, kin, detail, kin.trees.filter((t) => partOf(t.group, detail) === part).length)))
+  const slot = DETAILS.map((detail) => kin.trees.map((t) => parts[detail].indexOf(partOf(t.group, detail))))
+  const stand = new Stand(kin.trees, treeMatrices(kin.trees), levels, (tree, level) => slot[level][tree], kin.kind === 'spruce' ? new Loads(kin.trees.length) : null)
   return { stand, meshes: levels.flat().map((l) => l.mesh) }
 }
 

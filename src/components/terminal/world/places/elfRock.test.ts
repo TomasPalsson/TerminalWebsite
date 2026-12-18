@@ -5,7 +5,7 @@ import {
 } from './elfRockBehaviour'
 import { rockField, hitRock } from './elfRockField'
 import { plan } from './elfRockLayout'
-import { buildElfRock } from './elfRockBuild'
+import { buildElfRock, cornersOfSize } from './elfRockBuild'
 import { KIND, trodden } from './elfRockSprites'
 import { BOULDERS, withStones } from './elfRockStones'
 import { icicles } from './elfRockVillage'
@@ -159,6 +159,37 @@ describe('the rock', () => {
     const tris = (g: { index: { count: number } | null; attributes: { position: { count: number } } }) => (g.index ? g.index.count : g.attributes.position.count) / 3
     const total = tris(built.rock) + tris(built.village) + tris(built.glow) + 2 * tris(built.ferns) + tris(built.sprites)
     expect(total).toBeLessThan(60000)
+  })
+})
+
+describe('the rock from far off', () => {
+  const built = buildElfRock(SHAPES)
+  const corners = (g: { index: { count: number } | null; attributes: { position: { count: number } } }) => (g.index ? g.index.count : g.attributes.position.count)
+
+  it('has a skin of far fewer triangles that fills the same room', () => {
+    expect(corners(built.rockFar)).toBeLessThan(corners(built.rock) * 0.7)
+    built.rock.computeBoundingBox()
+    built.rockFar.computeBoundingBox()
+    for (const axis of ['x', 'y', 'z'] as const) {
+      expect(Math.abs(built.rockFar.boundingBox!.max[axis] - built.rock.boundingBox!.max[axis])).toBeLessThan(0.2)
+      expect(Math.abs(built.rockFar.boundingBox!.min[axis] - built.rock.boundingBox!.min[axis])).toBeLessThan(0.2)
+    }
+  })
+
+  it('leaves out of the village only what is too small to see from there, the smallest first', () => {
+    expect(cornersOfSize(built, 0)).toBe(corners(built.village))
+    let last = Infinity
+    for (const least of [0.02, 0.05, 0.084, 0.12, 0.3]) {
+      const kept = cornersOfSize(built, least)
+      expect(kept % 3).toBe(0)
+      expect(kept).toBeLessThanOrEqual(last)
+      last = kept
+    }
+    // Two pixels from sixty metres: the houses are all still there
+    expect(cornersOfSize(built, 0.084)).toBeGreaterThan(corners(built.village) * 0.6)
+    expect(cornersOfSize(built, 0.084)).toBeLessThan(corners(built.village))
+    expect(cornersOfSize(built, 100)).toBe(0)
+    for (let k = 1; k < built.sizes.length; k++) expect(built.sizes[k]).toBeLessThanOrEqual(built.sizes[k - 1])
   })
 })
 

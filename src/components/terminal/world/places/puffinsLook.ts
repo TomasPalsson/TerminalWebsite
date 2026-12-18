@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { SHOULDER } from './ptarmigansLook'
 
 /**
  * How a puffin looks and bends. The model is a scan of a mounted bird (see scripts/creatures.mjs): the right
@@ -64,8 +65,54 @@ export function puffinMaterials(map: THREE.Texture | null): { plumage: THREE.Mes
   return { plumage, shadow }
 }
 
-/** A puffin's wing is short and narrow: the ptarmigan's, made this much smaller across, through and along the body */
-export const WING_SIZE = new THREE.Vector3(0.68, 0.8, 0.6)
+/** Shoulder to wing tip, metres: a puffin's wings are small for its weight, made as much for rowing under water as for the air */
+export const WING = 0.165
+const [ALONG, ACROSS] = [6, 3]
+
+/**
+ * Front and back edge of a wing at a share `u` of the way out, metres ahead of the shoulder: narrow at the body,
+ * a little wider at the wrist, then swept back to a point
+ */
+export function wingEdges(u: number): [number, number] {
+  const front = 0.034 - 0.062 * u ** 1.7
+  const chord = 0.062 * (0.82 + 0.5 * u - 1.32 * u ** 2.6)
+  return [front, front - Math.max(0, chord)]
+}
+
+/**
+ * A pair of puffin wings lying flat and open, hinged where the ptarmigan's are and with the same notes on every
+ * corner (`aWing`: which side, how far out, how far back), so that the ptarmigan's wing material beats them.
+ */
+export function wingGeometry(): THREE.BufferGeometry {
+  const [positions, wing, index]: [number[], number[], number[]] = [[], [], []]
+  for (const side of [-1, 1]) {
+    const base = positions.length / 3
+    for (let i = 0; i <= ALONG; i++) {
+      const u = i / ALONG
+      const [front, back] = wingEdges(u)
+      for (let j = 0; j <= ACROSS; j++) {
+        const v = j / ACROSS
+        // Arched from front to back, as a wing is, and flatter towards the tip
+        positions.push(side * (SHOULDER.x + u * WING), SHOULDER.y + 0.011 * Math.sin(Math.PI * v) * (1 - u), SHOULDER.z + front + (back - front) * v)
+        wing.push(side, u, v)
+      }
+    }
+    for (let i = 0; i < ALONG; i++) {
+      for (let j = 0; j < ACROSS; j++) {
+        const a = base + i * (ACROSS + 1) + j
+        const [b, c, d] = [a + 1, a + ACROSS + 1, a + ACROSS + 2]
+        index.push(...(side > 0 ? [a, b, c, b, d, c] : [a, c, b, b, c, d]))
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+  g.setAttribute('aWing', new THREE.Float32BufferAttribute(wing, 3))
+  g.setIndex(index)
+  g.computeVertexNormals()
+  return g
+}
+
 /** As dark as its back */
 export const WING_COLOUR = '#16171b'
 

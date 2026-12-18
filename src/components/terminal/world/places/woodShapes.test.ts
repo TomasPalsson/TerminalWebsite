@@ -33,17 +33,18 @@ describe('shapes', () => {
       g.computeBoundingBox()
       return g.boundingBox?.getSize(new THREE.Vector3()) ?? new THREE.Vector3()
     }
-    const kinds: [string, (detail: 0 | 1 | 2) => THREE.BufferGeometry, number[]][] = [
-      ...SPRUCE_SHAPES.map((s, i): [string, (detail: 0 | 1 | 2) => THREE.BufferGeometry, number[]] => [`spruce ${i}`, (d) => spruceGeometry(s, 100 + i, d), [0.38, 0.15]]),
-      ...BIRCH_SHAPES.map((s, i): [string, (detail: 0 | 1 | 2) => THREE.BufferGeometry, number[]] => [`birch ${i}`, (d) => birchGeometry(s, 200 + i, d), [0.45, 0.14]]),
+    const kinds: [string, (detail: 0 | 1 | 2 | 3) => THREE.BufferGeometry, number[]][] = [
+      ...SPRUCE_SHAPES.map((s, i): [string, (detail: 0 | 1 | 2 | 3) => THREE.BufferGeometry, number[]] => [`spruce ${i}`, (d) => spruceGeometry(s, 100 + i, d), [0.38, 0.15]]),
+      ...BIRCH_SHAPES.map((s, i): [string, (detail: 0 | 1 | 2 | 3) => THREE.BufferGeometry, number[]] => [`birch ${i}`, (d) => birchGeometry(s, 200 + i, d), [0.45, 0.14]]),
       ['bush', (d) => bushGeometry(300, d), [0.35, 0.22]],
     ]
     kinds.forEach(([name, make, shares]) => {
-      const [full, mid, far] = [make(0), make(1), make(2)]
-      expect([name, finite(mid) && finite(far)]).toEqual([name, true])
+      const [full, mid, far, sparse] = [make(0), make(1), make(2), make(3)]
+      expect([name, finite(mid) && finite(far) && finite(sparse)]).toEqual([name, true])
+      expect([name, tris(sparse) < tris(far)]).toEqual([name, true])
       expect([name, tris(mid) < tris(full) * shares[0], tris(far) < tris(full) * shares[1]]).toEqual([name, true, true])
       const wide = size(full).x
-      ;[mid, far].forEach((g) => {
+      ;[mid, far, sparse].forEach((g) => {
         const ratio = size(g).x / wide
         // The broader boughs of a lighter tree may hang a little way into the snow; its top is where it was
         expect([name, Math.abs((g.boundingBox?.max.y ?? 0) - (full.boundingBox?.max.y ?? 0)) < 0.3]).toEqual([name, true])

@@ -71,7 +71,7 @@ function skirt(b: MeshBuilder, shape: SpruceShape, i: number, random: () => numb
 }
 
 /** Heights the trunk is drawn through, and how many sides it has, by detail */
-const TRUNK: [number[], number][] = [[[-0.3, 0, 0.5, 1.5, 3, 5, 6.8, SPRUCE_H], 8], [[-0.3, 0.5, 3, 6, SPRUCE_H], 5], [[-0.3, 3, SPRUCE_H], 3]]
+const TRUNK: [number[], number][] = [[[-0.3, 0, 0.5, 1.5, 3, 5, 6.8, SPRUCE_H], 8], [[-0.3, 0.5, 3, 6, SPRUCE_H], 5], [[-0.3, 3, SPRUCE_H], 3], [[-0.3, 3, SPRUCE_H], 3]]
 
 function trunk(b: MeshBuilder, shape: SpruceShape, random: () => number, detail: Detail) {
   const [ys, sides] = TRUNK[detail]
@@ -94,8 +94,8 @@ function core(b: MeshBuilder, shape: SpruceShape, sides: number) {
  * From far off a spruce keeps every second or third of its boughs, each broader to fill the gaps the others leave.
  * The dice are thrown for all of them all the same, so the boughs kept are where they are on the full tree.
  */
-const KEEP = [1, 2, 3]
-const BROADER = [1.15, 1.7, 2.3]
+const KEEP = [1, 2, 3, 5]
+const BROADER = [1.15, 1.7, 2.3, 3.3, 3.9]
 type Lighter = { detail: Detail; spare: MeshBuilder; own: () => number; boughs: number }
 
 function whorl(b: MeshBuilder, shape: SpruceShape, i: number, random: () => number, lighter: Lighter) {
@@ -126,13 +126,13 @@ function whorl(b: MeshBuilder, shape: SpruceShape, i: number, random: () => numb
   }
 }
 
-/** A spruce, or with `detail` the same spruce in fewer triangles for the middle distance (1) and for far off (2) */
+/** A spruce, or with `detail` the same spruce in fewer triangles for the middle distance (1), for far off (2) and for far off on a slow device (3) */
 export function spruceGeometry(shape: SpruceShape, seed: number, detail: Detail = 0): THREE.BufferGeometry {
   const random = seededRandom(seed)
   const b = new MeshBuilder()
   const lighter: Lighter = { detail, spare: new MeshBuilder(), own: seededRandom(seed * 31 + detail), boughs: 0 }
   trunk(b, shape, random, detail)
-  core(b, shape, [8, 5, 4][detail])
+  core(b, shape, [8, 5, 4, 3][detail])
   for (let i = 0; i < shape.whorls - 2; i++) {
     skirt(detail ? lighter.spare : b, shape, i, random)
     if (detail && i % detail === 0) skirt(b, shape, i, lighter.own, 7 - detail)
@@ -163,7 +163,7 @@ export function bushGeometry(seed: number, detail: Detail = 0): THREE.BufferGeom
       shade: 1.15,
     }
     addSpray(detail ? spare : b, spray, random)
-    if (detail && j % KEEP[detail] === 0) addSpray(b, { ...spray, width: spray.width * BROADER[detail] }, own, detail)
+    if (detail && j % KEEP[detail] === 0) addSpray(b, { ...spray, width: spray.width * BROADER[Math.min(detail, 2)] }, own, detail)
   }
   mound(b, [0, 0.02, 0], 0.5, 0.3, 0.3, random() * 9, detail ? 5 : 9)
   if (!detail) revolve(b, [{ r: 0.2, y: 0, c: BARK }, { r: 0.14, y: 0.4, c: BARK }, { r: 0, y: 0.5, c: BARK }], 5)

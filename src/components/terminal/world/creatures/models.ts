@@ -18,7 +18,7 @@ export const CREATURES = [
   // Near, but not at first sight
   'fox', 'ptarmigan', 'pier', 'rowboat',
   // Far off
-  'seal', 'eider', 'whale', 'reindeer', 'puffin', 'fishingBoat',
+  'seal', 'eider', 'whale', 'reindeer', 'puffin', 'fishingBoat', 'swan', 'eagle',
 ] as const
 export type CreatureName = (typeof CREATURES)[number]
 

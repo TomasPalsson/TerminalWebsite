@@ -9,7 +9,7 @@ import { useLamp, type Lamp } from '../lamps'
 import { useScans } from '../scans'
 import { PLACES, levelOf } from '../terrain'
 import { WINDOWS } from './elfRockBehaviour'
-import { buildElfRock } from './elfRockBuild'
+import { buildElfRock, cornersOfSize, type Rock } from './elfRockBuild'
 import { giftGeometries } from './elfRockGifts'
 import { live, resetLife, useLife } from './elfRockLife'
 import { glowMaterial, levels, setFlow, spriteMaterial } from './elfRockMagic'
@@ -54,6 +54,40 @@ const WINDOW_LAMP: Lamp = {
 
 const STONE = new THREE.Vector3(0, 0.08, 2.55)
 
+/**
+ * From this far off the rock is drawn in its lighter skin, the ferns without their glaze of frost, and the village
+ * without whatever is under two pixels across on a large screen from where the walker stands (the further, the more
+ * is left out). It all comes back a few metres nearer than it went.
+ */
+const FAR = 60
+const NEARER = 5
+/** Two pixels of a screen 1080 high, as a share of the distance */
+const TWO_PIXELS = 0.0014
+
+type Looks = { look: THREE.Material; frost: THREE.Material }
+
+/** The rock and the frost on the ferns, which are what changes with the distance */
+function RockAndFrost({ built, look, frost: glaze }: { built: Rock } & Looks) {
+  const rock = useRef<THREE.Mesh>(null)
+  const frost = useRef<THREE.Mesh>(null)
+  const far = useRef(false)
+  useFrame(({ camera }) => {
+    const away = Math.hypot(camera.position.x - X, camera.position.z - Z)
+    if (far.current ? away < FAR - NEARER : away > FAR) {
+      far.current = !far.current
+      if (rock.current) rock.current.geometry = far.current ? built.rockFar : built.rock
+      if (frost.current) frost.current.visible = !far.current
+    }
+    built.village.setDrawRange(0, far.current ? cornersOfSize(built, away * TWO_PIXELS) : Infinity)
+  })
+  return (
+    <>
+      <mesh ref={rock} geometry={built.rock} material={look} receiveShadow />
+      <mesh ref={frost} geometry={built.ferns} material={glaze} />
+    </>
+  )
+}
+
 /** Alfhollt, the rock where the hidden people live: found at the end of the dark wood, small things made to be looked at close */
 export function ElfRock() {
   const scans = useScans()
@@ -73,7 +107,7 @@ export function ElfRock() {
     return resetLife
   }, [])
   // Everything built here is ours to hand back
-  useEffect(() => () => [built.rock, built.village, built.glow, built.ferns, built.sprites, ...gifts].forEach((g) => g.dispose()), [built, gifts])
+  useEffect(() => () => [built.rock, built.rockFar, built.village, built.glow, built.ferns, built.sprites, ...gifts].forEach((g) => g.dispose()), [built, gifts])
   useEffect(() => () => [look, ...Object.values(materials)].forEach((m) => m.dispose()), [look, materials])
   useLife(group, STONE, setGift)
   // The gift pops in when it arrives or changes
@@ -83,11 +117,10 @@ export function ElfRock() {
   })
   return (
     <group ref={group} position={[X, Y0, Z]} rotation={[0, YAW, 0]}>
-      <mesh geometry={built.rock} material={look} receiveShadow />
+      <RockAndFrost built={built} look={look} frost={materials.frost} />
       <mesh geometry={built.village} material={materials.village} receiveShadow />
       <mesh geometry={built.glow} material={materials.glow} />
       <mesh geometry={built.ferns} material={materials.fern} receiveShadow />
-      <mesh geometry={built.ferns} material={materials.frost} />
       <mesh geometry={built.sprites} material={materials.sprites} frustumCulled={false} renderOrder={2} raycast={() => null} />
       <group ref={present} position={[0.05, 0.072, 2.55]} rotation={[0, 0.6, 0]}>
         {gift >= 0 && <mesh geometry={gifts[gift]} material={materials.village} />}

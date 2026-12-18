@@ -17,10 +17,11 @@ export const HOME: Spot = { x: 36, z: 88.5 }
 
 /** The wood, as an ellipse a little wider than its trees */
 const WOOD = { x: 60, z: 51, rx: 37, rz: 39 }
-/** Ground that belongs to others: the horses' hollow and the ptarmigans' slope */
+/** Ground that belongs to others: the horses' hollow, the ptarmigans' slope and the churchyard */
 const KEPT: (Spot & { r: number })[] = [
   { x: 15, z: 34, r: 14 },
   { x: -19.5, z: 10.5, r: 12 },
+  { x: -22.5, z: 0, r: 10 },
 ]
 const PLACE_LIST = Object.values(PLACES)
 /** How near a place they will pass, beyond its own radius */

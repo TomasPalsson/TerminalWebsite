@@ -31,10 +31,10 @@ export const BOULDERS: Boulder[] = [
 
 const [TURN, MOVE] = [new THREE.Euler(), new THREE.Matrix4()]
 
-/** The boulders, each where it lies; the ones as big as a person are rounded for being seen close */
-export function boulderShapes(shapes: THREE.BufferGeometry[]): THREE.BufferGeometry[] {
+/** The boulders, each where it lies; the ones as big as a person are rounded for being seen close (`fine`) */
+export function boulderShapes(shapes: THREE.BufferGeometry[], fine = true): THREE.BufferGeometry[] {
   return BOULDERS.map(({ at, half, yaw, tilt, which }) =>
-    rock(shapes, which, half, half[0] > 0.5).applyMatrix4(MOVE.makeRotationFromEuler(TURN.set(tilt, yaw, tilt * 0.6)).setPosition(...at))
+    rock(shapes, which, half, fine && half[0] > 0.5).applyMatrix4(MOVE.makeRotationFromEuler(TURN.set(tilt, yaw, tilt * 0.6)).setPosition(...at))
   )
 }
 

@@ -21,11 +21,14 @@ import { eiderOffItsTray } from './creatures-eider.mjs'
 import { oneDraftHorse } from './creatures-horse.mjs'
 import { puffinOffItsRock } from './creatures-puffin.mjs'
 import { reindeerInTheLight } from './creatures-reindeer.mjs'
+import { swanOffItsPlinth } from './creatures-swan.mjs'
 
 const CC_BY = 'CC BY 4.0'
 /** The puffin's mount and the boat as they come, turned until beak and bow lie along +z */
 const PUFFIN_TURN = 0.6
 const BOAT_TURN = 0
+/** The eagle's mount as it comes, turned until its breast faces +z */
+const EAGLE_TURN = 0
 
 export const CREATURES = {
   whale: {
@@ -261,6 +264,38 @@ export const CREATURES = {
     keepShare: 0.5,
     error: 0.001,
     texture: 768,
+    dropMaps: ['occlusion', 'metallicRoughness', 'normal'],
+  },
+  swan: {
+    uid: 'b856c4f123694de3814645223fa3147a',
+    title: 'Малый лебедь | Small swan',
+    author: 'darwinmuseum.ru (State Darwin Museum, scanned by A. I. Akhtamzyan)',
+    licence: CC_BY,
+    note: 'a scan of a mounted Bewick\'s swan standing in for its cousin the whooper; its plinth is cut away, its bill is turned yellow, and it is given a neck and legs that bend here',
+    // An álft is about this long from bill to tail with its neck drawn in as the mount has it
+    length: 1.3,
+    // The mount looks down -x, and stands askew on its plinth: turned until tail, back and breast lie along z
+    turn: Math.PI / 2 + 0.27,
+    prepare: swanOffItsPlinth,
+    keepShare: 0.06,
+    error: 0.004,
+    texture: 512,
+    dropMaps: ['occlusion', 'metallicRoughness', 'normal'],
+  },
+  eagle: {
+    uid: 'b3dca99f978149e6a902397cdb30867e',
+    title: 'White-tailed eagle, Merikotka',
+    author: 'NampaWorks',
+    licence: CC_BY,
+    note: 'a scan of a mounted bird on its branch; its head is made to turn here',
+    // A haförn on its perch, wings half open: from the lowest feather to its crown
+    height: 1.05,
+    turn: EAGLE_TURN,
+    // The scan lights itself with its own picture: left to the moon instead
+    prepare: (doc) => doc.getRoot().listMaterials().forEach((m) => m.setEmissiveTexture(null).setEmissiveFactor([0, 0, 0])),
+    keepShare: 0.2,
+    error: 0.007,
+    texture: 512,
     dropMaps: ['occlusion', 'metallicRoughness', 'normal'],
   },
 }

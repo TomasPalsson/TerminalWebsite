@@ -44,7 +44,7 @@ and drawn, twice where the moon throws shadows). Both follow what is seen and wh
 - **Shadows** only within 36 m (the moon's shadow square ends there), only while the animal or its shadow can be in
   the picture, and none on `low` and `minimal`, where the moon throws none.
 - **Thinned** on `low` / `minimal` (`thinned`): sheep 8 to 6 / 4, reindeer 6 to 4 / 3, ptarmigans 5 to 4 / 3, puffins 9 to 6 / 5 (never half a pair), eiders
-  6 to 4 / 3. The first of each list stay; the rest are hidden, not unbuilt, so a tier that steps down costs nothing.
+  6 to 4 / 3, swans 3 to 2 / 2. The first of each list stay; the rest are hidden, not unbuilt, so a tier that steps down costs nothing.
   Animals that are touched, play a game or carry a light (horses, dog, cat, fox, ravens, owl, gulls, seals, whale) are
   never thinned.
 - A new animal: build it on `Actor`, make a `Watch` of its root once it is scaled and dressed, and in its frame do
@@ -57,21 +57,41 @@ and drawn, twice where the moon throws shadows). Both follow what is seen and wh
 Things that stand still pay by distance too, and the high tier up close is the measure: nothing below changes what
 is seen from where it matters.
 
-- **The wood** (`places/woodLod.ts`). Every tree has three shapes: in full, lighter (a third of the triangles: fewer,
-  broader boughs) and lightest (an eighth). `REACH` says per tier where one hands over to the next (high 38 and 56 m,
-  minimal 18 and 34 m) and over how many metres. `Thinning.step` deals the trees out again when the walker has gone a
+- **The wood** (`places/woodLod.ts`). Every tree has four shapes: in full, lighter (a third of the triangles: fewer,
+  broader boughs), lightest (an eighth) and sparsest (a twelfth). `REACH` says per tier where one hands over to the
+  next (high 38 and 56 m, minimal 18, 34 and 58 m: only `minimal` ever draws the sparsest) and over how many metres. `Thinning.step` deals the trees out again when the walker has gone a
   metre (`Stand.deal`: a count and a list of matrices per mesh, nothing allocated), and the hand-over is a dither in
   the shader (`FADE` in `woodShader.ts`): through the band the one tree thins out as the other fills in, so nothing
-  pops. Every level keeps a mesh per piece of land so that what is behind the walker is culled. Snow knocked off a
+  pops. Every level keeps a mesh per piece of land so that what is behind the walker is culled; from the lightest on
+  the two halves of the wood share one (`standOf`), since nobody that far off stands between them. Snow knocked off a
   tree is kept per tree (`Loads`) and carried to whichever level draws it. Stumps and prints are let go past `small`.
   Rocks are a mesh per 44 m square.
 - **Cairns** are a mesh each: the stones are hidden past 62 m (40 on `low` / `minimal`), the flame and its glow are
-  what is seen from further and stay.
+  what is seen from further and stay. They thin out pixel by pixel over the ten metres before (`CAIRN_FADE`).
 - **The ice cave**: the vault, the ice and the columns have true bounds and are culled; from further than 46 m (26)
   the floor's stones are hidden and the snow caps are the light ones.
+- **The land** (`landTiles.ts`, `Land.tsx`) is 48 tiles of 36 m (the 16 that lie wholly under the sea are not made).
+  Past 28 m a tile is drawn from a lighter set of triangles over the same corners, which leaves a corner out only
+  where that moves the surface less than 2 cm; past 60 m four tiles are one draw call. The mountains are too rough
+  to lose anything this way: what it saves is the flat land and the draw calls.
+- **Ground cover** (`heath.ts`, `groundCoverSpots.ts`, `groundCoverRing.ts`, `GroundCover.tsx`). `heath()` works out
+  once where the wind keeps the snow thin (slopes that face it, crests; never a yard, the wood or the rim), as a
+  256 x 256 map that the land's shader reads as `uHeath` to paint frozen heath there (ling, moss, straw, lichened
+  stones; flat colour and no lookups under `uThrift`), and that `coverSpots()` reads to stand frosted tufts and dry
+  stalks in it, with lyme grass along the shore and grass in the lee of the wood's rocks and along the fold. Only
+  those round the walker are drawn: `Ring.step` copies the nearest into two instanced meshes when the walker has
+  gone a metre (nothing allocated), and the shader grows each out of the ground over the ring's last metres, so
+  nothing pops. `COVER` is the tier rule: high 30 m and at most 420 tufts + 60 stalks (24k triangles, 2 draw
+  calls), medium 26 m and 300 + 44, low 20 m and 170 + 24 of 55% of the spots, minimal 11 m and 40 tufts of 30%
+  (1.9k triangles). Where the grass is thicker than that the ring draws in rather than leave gaps.
+- **The elf rock** from further than 60 m: a skin of 0.14 m cells instead of 0.09, no frost, and of the village only
+  what is bigger than two pixels (`cornersOfSize`: the parts are sorted by size, so it is a draw range).
+- **The cabin** is two views of the same buffers, the front and the rest (`cabinSides.ts`), each drawn only if its
+  box is in the picture: from the door the house is at the walker's back, and no ball round it could tell.
 - **Shadows** (`shade.ts`). `useNearShadow(x, z, reach, tall)` lets a place cast only while it is near enough for
   its shadow to be seen: within the moon's square (36 m), and for low things within 12 m plus 8 m per metre they
-  stand tall. `bySize(merged, parts, least)` splits what was merged from parts into what casts and what is too small
+  stand tall. A low thing's shadow thins out over its last 7 m (`thinningShadow`, a depth material with holes in
+  it; `useNearShadow` gives it to any plain mesh that is told how tall it is). `bySize(merged, parts, least)` splits what was merged from parts into what casts and what is too small
   to (under 0.4 m: mugs, nails, pebbles, rope), as two views of the same buffers.
 - A new place: cull it (give instanced meshes a bounding sphere after placing them), keep trifles out of the shadow
   pass with `bySize`, and cast through `useNearShadow`.
@@ -130,13 +150,23 @@ not in `PLACES`: there are twelve places and twelve lights to find, one each, an
 them for the map, which names them smaller than the places.
 
 - **Turf church** (`places/Church.tsx`, `church*.ts`), on the knoll west of the cabin. Built in code: one draw call
-  for all that stands still, one for the bell. The bell tolls when its rope is pulled and once when the hour turns
+  for all that stands still, one for the bell. Sod walls faced in herringbone (`churchSods.ts`), the yard wall laid
+  in courses of slabs (`churchWall.ts`). `inChurchyard(x, z)` is what an animal that roams asks to stay out. The bell tolls when its rope is pulled and once when the hour turns
   on the visitor's own clock (the world has none: its night does not move).
-- **Puffin cliff** (`places/Puffins.tsx`, `puffins*.ts`), on the east shore. Basalt columns on a honeycomb, one draw
+- **Puffin cliff** (`places/Puffins.tsx`, `puffins*.ts`), on the east shore. Jointed, leaning basalt columns (`puffinsColumns.ts`) on a honeycomb, one draw
   call; the birds are one scanned mount drawn nine times and bent in the vertex shader, as the ptarmigans are, with
-  the ptarmigans' wings made small and dark. Puffins winter far out at sea and are not on any Icelandic cliff in
+  wings of their own shape beaten by the ptarmigans' wing material. Puffins winter far out at sea and are not on any Icelandic cliff in
   December. This world has elves; it can have puffins.
 - **Fishing boat** (`places/FishingBoat.tsx`, `fishingBoat*.ts`), at anchor east of the pier. The sea is a flat
   plane whose waves are only shaded, so the boat rides a swell of its own (`fishingBoatSwell.ts`) that keeps time
   with the shader's. Her lights are not lamps (`useLamp`): the water mirrors only the first four lamps it is given,
   and those belong to the pier and the lighthouse. She paints her own glow and its road on the water.
+- **Whooper swans** (`places/Swans.tsx`, `swans*.ts`), on the north-east lobe of the lake's ice. One scanned mount
+  (97 kB) drawn three times: a pair and their grey young. The scan has no bones, so `swansRig.ts` gives it eight when
+  it arrives (body, four up the neck, head, two legs) and ties every point of the skin to two of them by where it
+  lies along the neck's middle line; `swansPose.ts` stands the bones (tucked asleep, at ease, calling, preening,
+  walking) and `swansMind.ts` decides which. Each is a skinned mesh with a `Watch`; the young one is left out on
+  `low` and `minimal`.
+- **Eagle's rock** (`places/Eagle.tsx`, `eagle*.ts`), a stack in the fjord west of the seals. A scanned mount of a
+  white-tailed eagle (201 kB), one draw call, its head turned by the shader as the perched owl's is; the rock is a
+  height field coloured as the seals' skerry is, one more. It is out of reach on purpose: the scan cannot fly.

@@ -1,4 +1,5 @@
 import { SEA_LEVEL, WORLD_RADIUS } from '../terrain'
+import { inChurchyard } from './churchLayout'
 import { cycleStep, gaitName } from './foxGait'
 
 export type Pt = { x: number; z: number }
@@ -26,8 +27,8 @@ const wrap = (a: number) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2))
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
 const damp = (a: number, b: number, k: number, dt: number) => a + (b - a) * (1 - Math.exp(-k * dt))
 
-/** Whether feet may go here: dry, and with a little beach to spare */
-export const dry = (ground: FoxWorld['ground'], x: number, z: number) => ground(x, z) > SEA_LEVEL + 0.45 && hyp(x, z) < WORLD_RADIUS - 28
+/** Whether feet may go here: dry, with a little beach to spare, and not in the churchyard, whose wall it does not jump */
+export const dry = (ground: FoxWorld['ground'], x: number, z: number) => ground(x, z) > SEA_LEVEL + 0.45 && hyp(x, z) < WORLD_RADIUS - 28 && !inChurchyard(x, z)
 
 /** Where it first sits: twelve paces ahead of a visitor on the doorstep, on dry ground */
 export function startNear(visitor: Pt, ground: FoxWorld['ground']): Pt {

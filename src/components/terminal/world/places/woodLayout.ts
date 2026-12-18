@@ -76,7 +76,8 @@ export function pathAt(s: number): { x: number; z: number; tx: number; tz: numbe
   return { x: a[0] + tx * left, z: a[1] + tz * left, tx, tz }
 }
 
-const WOOD_AT = { x: 60, z: 51, rx: 27, rz: 29 }
+/** The wood proper: its middle and how far it reaches east and south of it */
+export const WOOD_AT = { x: 60, z: 51, rx: 27, rz: 29 }
 const woodNorm = (x: number, z: number) => Math.hypot((x - WOOD_AT.x) / WOOD_AT.rx, (z - WOOD_AT.z) / WOOD_AT.rz)
 
 class Field {

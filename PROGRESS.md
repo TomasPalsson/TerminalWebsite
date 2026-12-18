@@ -81,6 +81,18 @@ lists the makers (also `public/models/CREDITS.md`, `public/audio/world/CREDITS.m
   Still rough: owl wings droop mid-unfold, the gull has no leg bones, church is a dark lump from behind, the cliff
   columns are plain prisms, puffin wings are the ptarmigan's, animals are not kept out of the churchyard, new
   sounds never heard, door on high went from 133 to 158 draw calls, shadows and cairn stones switch without a fade.
+- **Eighth wave**: ground cover (README has the tier rules): a heath map baked once (`world/heath.ts`) tells both the
+  land shader and a ring of instanced frosted tufts and stalks (`GroundCover.tsx`, at most 24k triangles on high,
+  40 tufts on minimal) where wind has scoured the snow. Door cost: elf rock past 60 m, the cabin's hidden sides and
+  under-sea land tiles are dropped (door on high 546k to 503k triangles, 159 to 147 calls; minimal door 343k to
+  289k). Two more sights: whooper swans on the lake ice (a museum scan given eight bones at load, `places/swans*`;
+  they sleep, wake, call and waddle off) and a white-tailed eagle on a stack west of the seals (head turns only).
+  The church has herringbone turf walls and a coursed yard wall, the puffin cliff jointed columns and bank
+  burrows, cairn stones and shadows fade by dither (`shade.ts` `thinningShadow`), fox and reindeer stay out of the
+  churchyard.
+  Still rough: church back gable is a black plane, swan wings never open, the eagle's rock is nearly black, low
+  and minimal heath is flat streaks, elf rock and far land swap at 60 m without a dither, door on high is 147
+  calls (target was 135), the leak count steps once after the first light is lit and is flat after (not traced).
 - **Before deploying**: nothing left to do by hand. Production still serves glb, mp3 and webp as immutable for a
   year under unhashed names, so every baked file the world fetches is now asked for as `name?v=<hash of its bytes>`
   (`src/utils/assetVersions.ts`; table written by `node scripts/asset-versions.mjs`, which `npm run build` runs first
