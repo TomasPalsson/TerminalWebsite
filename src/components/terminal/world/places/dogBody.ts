@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { Actor } from '../creatures/actor'
 import { snowLit } from '../creatures/models'
-import { boneNamed, legAt, legBeats, turnAbout, type Legs } from '../creatures/quadruped'
+import { boneNamed, dutyFor, legAt, legBeats, reachFor, swingTo, turnAbout, type Legs } from '../creatures/quadruped'
 import { PACE, type DogMind, type Trick } from './dogMind'
 
 type Model = { scene: THREE.Object3D; animations: THREE.AnimationClip[] }
@@ -19,9 +19,13 @@ const LEG_BONES: Legs<string[]> = [
 ]
 /** How far each joint folds at the top of a step, radians: fore legs fold back at the elbow, hind legs at the hock */
 const FOLD: Legs<[number, number]> = [[0.75, 0.45], [0.75, 0.45], [0.38, -0.6], [0.38, -0.6]]
-/** Shoulder or hip to the paw, metres: how much lower the body rides when the legs are spread */
+/** The joint in each paw, in the same order */
+const PAW_BONES: Legs<string> = ['LF_toes_jnt', 'RF_toes_jnt', 'LB_toes_jnt', 'RB_toes_jnt']
+/** Shoulder or hip to the paw, metres, until the model's own legs have been measured */
 const LEG = 0.3
 
+/** The furthest a leg swings either way, radians: wider and the paws would leave the ground at the ends of a step */
+const WIDEST = 0.48
 /** Metres covered in one round of the legs, by pace */
 const strideAt = (speed: number) => 0.34 + 0.2 * Math.min(speed, PACE.run)
 const smoothstep = (lo: number, hi: number, v: number) => {
@@ -44,6 +48,11 @@ export class DogBody {
   /** Every joint that is turned on top of its clip, and where the clip alone last left it */
   private readonly turned: THREE.Object3D[]
   private readonly posed: THREE.Quaternion[]
+  /** Top joint to paw of each leg, metres: how far a swing of the leg carries the paw */
+  private readonly long: Legs<number>
+  /** The shortest and the longest of them */
+  private readonly short: number
+  private readonly tall: number
   /** Where the legs are in their round, in turns; only ever counted up here */
   phase = 0
   private doing = ''
@@ -60,6 +69,13 @@ export class DogBody {
     })
     const find = (start: string) => boneNamed(this.root, start)
     this.legs = LEG_BONES.map((names) => names.map(find)) as Legs<(THREE.Object3D | undefined)[]>
+    this.root.updateMatrixWorld(true)
+    this.long = this.legs.map(([top], leg) => {
+      const paw = find(PAW_BONES[leg])
+      return top && paw ? top.getWorldPosition(new THREE.Vector3()).distanceTo(paw.getWorldPosition(new THREE.Vector3())) : LEG
+    }) as Legs<number>
+    this.short = Math.min(...this.long)
+    this.tall = Math.max(...this.long)
     this.neck = ['neck_base_jnt', 'neck_mid_jnt', 'head_jnt'].map(find)
     this.tail = ['tail_1_jnt', 'tail_2_jnt', 'tail_3_jnt', 'tail_4_jnt'].map(find)
     this.spine = find('spine_1_jnt')
@@ -90,26 +106,29 @@ export class DogBody {
     this.phase += (mind.speed * dt) / strideAt(mind.speed)
     // Nose up on the way uphill, and a little bounce in the trot
     const slope = Math.atan2(floor(mind.x - sin * 0.22, mind.z - cos * 0.22) - floor(mind.x + sin * 0.22, mind.z + cos * 0.22), 0.44)
-    const reach = going * Math.min(0.52, 0.3 + 0.06 * mind.speed)
-    // Legs spread wide reach less far down: the body sinks by as much, and bounces a little in the trot
-    const sink = LEG * (1 - Math.cos(reach)) * 0.8
+    // The paws are down for as much of the step as the legs can cover the ground in, and swing as far as that takes
+    const stride = strideAt(mind.speed)
+    const duty = dutyFor(stride, this.short, WIDEST)
+    // A paw on a swinging leg goes round an arc, lowest under the body: the body rides half the arc lower, so the
+    // paw is as little under the snow in the middle of its step as over it at either end
+    const sink = going * this.tall * (1 - Math.cos(reachFor(stride, duty, this.tall))) * 0.5
     const bounce = going * 0.012 * Math.abs(Math.sin(this.phase * Math.PI * 2))
     this.root.position.set(mind.x, floor(mind.x, mind.z) + bounce - sink, mind.z)
     this.root.rotation.set(slope, mind.heading, 0)
     this.root.updateMatrixWorld(true)
     RIGHT.set(cos, 0, -sin)
-    if (going > 0) this.stride(mind.speed, going, reach)
+    if (going > 0) this.stride(mind.speed, going, stride, duty)
     this.carry(mind, time, going)
   }
 
   /** Swings the four legs for the pace it is going at */
-  private stride(speed: number, going: number, reach: number) {
+  private stride(speed: number, going: number, stride: number, duty: number) {
     const gallop = smoothstep(PACE.trot * 1.5, PACE.run, speed)
     const beats = legBeats(smoothstep(PACE.walk, PACE.trot, speed), gallop)
     this.legs.forEach(([upper, middle, lower], leg) => {
-      const { swing, lift } = legAt(this.phase + beats[leg])
+      const { swing, lift } = legAt(this.phase + beats[leg], duty)
       const [fold, counter] = FOLD[leg]
-      turnAbout(upper, RIGHT, -reach * swing - lift * going * 0.22)
+      turnAbout(upper, RIGHT, -going * swingTo(swing, reachFor(stride, duty, this.long[leg])) - lift * going * 0.22)
       turnAbout(middle, RIGHT, lift * going * fold)
       turnAbout(lower, RIGHT, lift * going * counter)
     })

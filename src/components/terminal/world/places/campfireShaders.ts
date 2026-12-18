@@ -1,8 +1,8 @@
 import * as THREE from 'three'
-import { grainTexture } from '../../room/geometry'
 import { worldUniforms } from '../worldUniforms'
 import { WIND } from './campfireMath'
 import { APEX, SPOUT } from './campfireProps'
+import { dress, type Dressing } from './dressLook'
 
 /** Shared by every shader of the fire; one place writes them each frame (see Campfire) */
 export const fireUniforms = {
@@ -82,9 +82,12 @@ function glowing({ vertexShader, fragmentShader, uniforms = {}, blend = 'add', f
 
 export { glowing }
 
-/** Warms what the fire's light reaches: stones, logs, wool and the snow banked on them. The kettle and chain swing gently. */
-export function heatedMaterial(fireAt: THREE.Vector3): THREE.MeshStandardMaterial {
-  const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, bumpMap: grainTexture(), bumpScale: 0.3, side: THREE.DoubleSide })
+/**
+ * Warms what the fire's light reaches: stones, logs, wool and the snow banked on them. The kettle and chain swing gently.
+ * What each thing is made of is laid on by dressLook.ts; within the fire's reach the snow and rime have thawed off.
+ */
+export function heatedMaterial(fireAt: THREE.Vector3, dressing: Pick<Dressing, 'scans' | 'props'>): THREE.MeshStandardMaterial {
+  const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, side: THREE.DoubleSide })
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uHeat = fireUniforms.uHeat
     shader.uniforms.uSteam = fireUniforms.uSteam
@@ -123,5 +126,5 @@ export function heatedMaterial(fireAt: THREE.Vector3): THREE.MeshStandardMateria
         reflectedLight.indirectDiffuse += diffuseColor.rgb * mix(uAuroraTint, vec3(dot(uAuroraTint, vec3(0.34))), 0.5) * (0.35 + 0.65 * normalize(vWorldN).y) * 0.17;`
       )
   }
-  return material
+  return dress(material, { ...dressing, tint: [0.42, 0.41, 0.42], foot: fireAt.y - 0.4, snow: 0.9, rime: 0.5, thaw: { at: fireAt, reach: 3.1 }, key: 'campfire' })
 }

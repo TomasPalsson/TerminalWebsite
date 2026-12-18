@@ -202,9 +202,14 @@ export class SheepBones {
   /** Puts the whole skeleton in a pose */
   apply(pose: Pose) {
     const u = 1 / this.unit
-    this.legs.forEach((leg, k) => leg.foot.at.copy(leg.foot.restAt).add(V.set(0, pose.feet[k].y * u, pose.feet[k].z * u)))
+    this.legs.forEach((leg, k) => leg.foot.at.copy(leg.foot.restAt).add(V.set(pose.feet[k].x * u, pose.feet[k].y * u, pose.feet[k].z * u)))
     this.trunk(pose)
     this.legs.forEach((leg, k) => this.stride(leg, pose.feet[k].z, pose.feet[k].y))
+  }
+
+  /** Where the four feet rest under the body, [x, z] in metres on the model before it is sized, in the pose's order */
+  footRests(): [number, number][] {
+    return this.legs.map((leg) => [leg.foot.restAt.x * this.unit, leg.foot.restAt.z * this.unit])
   }
 
   /** Where the nostrils are in the world, as of the last picture drawn */

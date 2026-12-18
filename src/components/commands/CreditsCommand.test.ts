@@ -1,6 +1,6 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { creditLine, readCredits, type Credit } from './CreditsCommand'
+import { creditLine, LISTS, readCredits, type Credit } from './CreditsCommand'
 
 const answer = (body: unknown, ok = true) => (async () => ({ ok, json: async () => body })) as unknown as typeof fetch
 
@@ -32,5 +32,20 @@ describe('credits', () => {
       expect(c.title && c.author && c.url.startsWith('https://')).toBeTruthy()
       expect(c.licence).toMatch(/^(CC0|CC BY 4\.0|Public domain)$/)
     }
+  })
+
+  it('has a complete entry for every scan kept by hand', () => {
+    const list: Credit[] = JSON.parse(readFileSync('public/models/world/credits-scans.json', 'utf8'))
+    for (const c of list) {
+      expect(existsSync(`public/${c.file}`), c.file).toBe(true)
+      expect(c.title && c.author && c.url.startsWith('https://polyhaven.com/a/')).toBeTruthy()
+      expect(c.licence).toBe('CC0')
+    }
+  })
+
+  it('leaves no model or recording outside without a credit the command reads', () => {
+    const credited = LISTS.flatMap(([, url]) => (JSON.parse(readFileSync(`public${url}`, 'utf8')) as Credit[]).map((c) => c.file.split('/').pop()))
+    const shipped = [...readdirSync('public/models/world'), ...readdirSync('public/audio/world')].filter((f) => /\.(glb|mp3)$/.test(f))
+    expect(shipped.filter((f) => !credited.includes(f))).toEqual([])
   })
 })

@@ -4,25 +4,31 @@ import React, { useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { mergeParts } from '../../room/geometry'
+import { useCreature } from '../creatures/models'
+import { useScans } from '../scans'
 import { sceneStore } from '../../sceneStore'
 import { Touchable } from '../../touch/Touchable'
 import { useDecks, useSolids, type Solid } from '../colliders'
 import { useLamp, type Lamp } from '../lamps'
 import { seat, sitDown } from '../seat'
 import { flameMaterial } from './springFlame'
-import { grainMaterial } from './springGrain'
-import { snowParts, stoneGeometry } from './springGeo'
+import { stillGeometry } from './springGeo'
 import { candleParts, candlesOn, duckParts, flameGeometry, screenParts, sundryParts } from './springProps'
 import { CENTER, GROUND, SEAT, WATER, poolRadius, polar, ringStones, slabAt, stepDecks, stoneSolids, furnitureSolids, STEPS } from './springShape'
 import { bubbles, drip, splash } from './springSound'
 import { steamGeometry, steamMaterial } from './springSteam'
 import { createWater } from './springWater'
+import { stoneLook } from './stoneLook'
+import { rockPictures } from './stoneSurface'
+import { unitShapes } from './woodStones'
 
 const RING = ringStones()
 const SOLIDS: Solid[] = [...stoneSolids(RING), ...furnitureSolids()]
 const DECKS = stepDecks()
 const CANDLES = candlesOn(RING)
 const [DUCK_X, DUCK_Z] = [0.55, -0.35]
+/** The pale crust the water leaves where it stands against stone and earth */
+const SINTER = { y: WATER, reach: 0.13, tint: [0.5, 0.54, 0.5] as [number, number, number], rough: 0.6 }
 
 /** Somebody sitting in the water hears a drop now and then, and bubbles */
 function useSoundsWhileSitting() {
@@ -100,21 +106,21 @@ function useTouches(water: ReturnType<typeof createWater>) {
 
 /** The hot spring: wet stones, steaming milky water, a changing screen, candles, a duck */
 export function HotSpring() {
-  const stones = useMemo(() => stoneGeometry(), [])
-  const rough = useMemo(() => mergeParts([...snowParts(), ...screenParts(), ...sundryParts(), ...candleParts(CANDLES)]), [])
+  const scans = useScans()
+  const { scene: rocks } = useCreature('rocks')
+  const still = useMemo(() => stillGeometry(unitShapes(rocks), [...screenParts(), ...sundryParts(), ...candleParts(CANDLES)]), [rocks])
+  const look = useMemo(() => stoneLook({ scans, rocks: rockPictures(rocks), line: SINTER, key: 'spring' }), [scans, rocks])
   const flames = useMemo(() => flameGeometry(CANDLES), [])
   const flame = useMemo(() => flameMaterial(), [])
-  const stoneLook = useMemo(() => grainMaterial({ mottle: 0.8, bump: 0.14, roughness: [0.22, 0.6] }), [])
-  const roughLook = useMemo(() => grainMaterial({ mottle: 0.22, bump: 0.08, roughness: [0.8, 0.9] }), [])
   const duck = useMemo(() => mergeParts(duckParts()), [])
   const water = useMemo(() => createWater(WATER), [])
   const steam = useMemo(() => steamGeometry(), [])
   const steamLook = useMemo(() => steamMaterial(), [])
   // Everything made by hand goes back when the spring leaves the stage
   useEffect(() => {
-    const things = [stones, rough, flames, flame, stoneLook, roughLook, duck, water.geometry, water.material, steam, steamLook]
+    const things = [still, look, flames, flame, duck, water.geometry, water.material, steam, steamLook]
     return () => things.forEach((t) => t.dispose())
-  }, [stones, rough, flames, flame, stoneLook, roughLook, duck, water, steam, steamLook])
+  }, [still, look, flames, flame, duck, water, steam, steamLook])
   useSolids(SOLIDS)
   useDecks(DECKS)
   useSoundsWhileSitting()
@@ -125,8 +131,7 @@ export function HotSpring() {
 
   return (
     <group position={[CENTER.x, GROUND, CENTER.z]}>
-      <mesh geometry={stones} material={stoneLook} receiveShadow />
-      <mesh geometry={rough} material={roughLook} receiveShadow />
+      <mesh geometry={still} material={look} receiveShadow />
       <mesh geometry={flames} material={flame} frustumCulled={false} />
       <mesh geometry={water.geometry} material={water.material} />
       <mesh geometry={steam} material={steamLook} frustumCulled={false} />

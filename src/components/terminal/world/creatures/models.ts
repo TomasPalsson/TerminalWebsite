@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { keep } from '../strike'
 
 /** The animals fetched for the world: see scripts/creatures.mjs for where each comes from and how it is baked */
-export const CREATURES = ['whale', 'fox', 'sheep', 'dog', 'seal', 'horse', 'rocks', 'stump', 'owl', 'owlFlying', 'raven', 'gull', 'gullStanding', 'cat', 'eider', 'ptarmigan', 'reindeer', 'rowboat', 'pier'] as const
+export const CREATURES = ['whale', 'fox', 'sheep', 'dog', 'seal', 'horse', 'rocks', 'stump', 'owl', 'owlFlying', 'raven', 'gull', 'gullStanding', 'cat', 'eider', 'ptarmigan', 'reindeer', 'rowboat', 'pier', 'camp'] as const
 export type CreatureName = (typeof CREATURES)[number]
 
 const fileOf = (name: CreatureName) => `/models/world/${name}.glb`

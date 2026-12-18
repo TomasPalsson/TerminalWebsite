@@ -10,15 +10,43 @@ Pictures land in `shots/`. Set `CHROME=/path/to/chrome` if Chrome is not install
 
 | Script | What it does |
 |---|---|
-| `outside.mjs` | A whole visit: door, walk, jump, snowballs, map, sledge, 12 lights, storm, home |
+| `outside.mjs` | A whole visit: door, walk, jump, snowballs, map, 12 lights, storm, sledge, home (`WAIT=ms` a light on a slow machine) |
 | `phoneworld.mjs`, `phonegame.mjs` | Outside and the games on an emulated phone (`SLOW=4` for a slow one) |
 | `film.mjs` | All 20 shots, and how far each is from the beat |
 | `leave.mjs` | Every way back from walking; `unlock` is what Esc does in a real browser |
 | `everything.mjs` | Touches every thing indoors, starts every game |
 | `terminal.mjs`, `touch.mjs`, `sound.mjs` | Terminal, pointer and loudness |
+| `visit.mjs`, `leak.mjs` | Through the real door both ways, Escape; and what each trip outside leaves on the graphics card |
 | `world.mjs a here=x,z,yaw` | Photographs any spot outside |
 | `piece.mjs File Component out.png "x,y,z>tx,ty,tz"` | One place from `world/places` by itself, with its cost |
+| `strip.mjs File Component out.png "x,y,z>tx,ty,tz" [key=value ...]` | One place by itself as a film strip: how its animals move (below) |
 | `game.mjs id out.png` | One game outside the room |
 | `door.mjs`, `worldcost.mjs`, `ms.mjs`, `bytes.mjs` | Time through the door, milliseconds per frame, download size |
 | `loudness.mjs [name ...]` | Each sound outdoors made from noise against its recording, in dB as an ear weighs them (needs no server) |
 | `grid.mjs out.png cols width a.png b.png` | Contact sheet |
+
+## Motion without a GPU: `strip.mjs`
+
+A software renderer draws about a frame a second, so nothing that moves can be judged by watching. `strip.mjs` mounts
+one place as `piece.mjs` does, turns the frame loop off and steps time itself (`dt=` seconds a step; `useFrame` deltas,
+`clock.elapsedTime` and `performance.now()` all follow, and `Math.random` is seeded), then draws every k-th step into
+one contact sheet. The same command gives the same strip on any machine.
+
+```bash
+# The dog fetched at a walk: seen from 3 m off its left side, a frame every third of a second, paw heights to a .json
+node strip.mjs Dog Dog /tmp/dog.png "3,0.6,0>0,0.3,0" follow='named(/^Sketchfab_Scene/)[0]' \
+  walk='20,8>20,30>20,8@1.5' steps=300 every=10 cols=8 size=400,250 \
+  each='named(/toes_jnt/).map(o => at(o)[1] - groundAt(at(o)[0], at(o)[2]))'
+# The owl hooted at half a second in, followed from the side until it lands; and the same as a film
+node strip.mjs Wood Wood /tmp/owl.png "3,0.4,-2.4>0,0.1,0" touch@0.5=owl from=1.7 steps=186 every=4 video=/tmp/owl.mp4 \
+  follow='(() => { let m; s.scene.traverse(x => { if (x.isSkinnedMesh) m = x }); return at(m.parent) })()'
+```
+
+- `walk=x,z>x,z@speed` moves the walker the animals see (through as many points as given); the picture is taken from
+  the view asked for, fixed, or with `follow=` relative to an object (turning with it) or to a point `[x, y, z]`.
+- `touch=label` / `touch@2.5=label` touches a thing by its label, `run=` / `run@2.5=` runs a snippet in the page,
+  `each=` runs one after every step and writes what it returns to `<out>.json`: a hoof's height above `groundAt`, or
+  its place from step to step, which against the body's is how much a planted foot slides.
+- `from=` skips the drawing (not the stepping) of the seconds before, `warm=` steps before time 0, `seed=` the dice.
+- Snippets see `s` (the r3f state), `t`, `groundAt`, `handles`, `perform`, `store`, `named(/re/)` and `at(object)`.
+

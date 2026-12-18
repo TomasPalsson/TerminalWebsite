@@ -62,6 +62,8 @@ const NECK = 0.34
 const UNDER = -0.95
 const SWIM = 2.2
 const CRAWL = 0.75
+/** Radians a second a seal on the rock heaves itself round */
+const TURN = 2.2
 
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
@@ -78,6 +80,19 @@ function lean(x: number, z: number, yaw: number): number {
   const [dx, dz] = [Math.sin(yaw) * 0.4, Math.cos(yaw) * 0.4]
   return Math.atan2(Math.max(rockAt(x + dx, z + dz), 0) - Math.max(rockAt(x - dx, z - dz), 0), 0.8)
 }
+
+/**
+ * How high the rock carries a body lying this way, never lower than `floor`: on its middle where the rock is humped,
+ * and across its chest and hips where it lies over a step, so that it does not drop into every ledge it crawls over
+ */
+export function bed(x: number, z: number, yaw: number, floor: number): number {
+  const [dx, dz] = [Math.sin(yaw) * 0.4, Math.cos(yaw) * 0.4]
+  const at = (px: number, pz: number) => Math.max(rockAt(px, pz), floor)
+  return Math.max(at(x, z), (at(x + dx, z + dz) + at(x - dx, z - dz)) / 2)
+}
+
+/** A seal that is still showing sinks where it is; only once it is under does it go anywhere */
+const SUNK = -0.85
 
 export class Colony {
   readonly seals: Seal[]
@@ -254,7 +269,7 @@ export class Colony {
   private gallop(s: Seal, h: number, speed: number, [gx, gz]: [number, number]) {
     const want = Math.atan2(gx - s.x, gz - s.z)
     const off = wrap(want - s.yaw)
-    s.yaw += clamp(off, -3.2 * h, 3.2 * h)
+    s.yaw += clamp(off, -TURN * h, TURN * h)
     s.stroke += h * 9
     const push = Math.abs(off) < 0.7 ? 0.35 + 0.65 * Math.max(0, Math.sin(s.stroke)) : 0.1
     s.x += Math.sin(s.yaw) * speed * push * h
@@ -270,7 +285,7 @@ export class Colony {
     const there = Math.hypot(s.goal[0] - s.x, s.goal[1] - s.z) < 0.3 || s.t > 9
     // At the edge it waits its turn: never two into the water at once
     if (!there) this.gallop(s, h, CRAWL * 1.6, s.goal)
-    s.y = towards(s.y, Math.max(rockAt(s.x, s.z), 0) + 0.03 * Math.max(0, Math.sin(s.stroke)), h * 8)
+    s.y = towards(s.y, bed(s.x, s.z, s.yaw, 0) + 0.03 * Math.max(0, Math.sin(s.stroke)), h * 8)
     s.pitch = towards(s.pitch, lean(s.x, s.z, s.yaw), h * 5)
     if (!there || this.time - this.lastIn < 0.6) return
     this.lastIn = this.time
@@ -311,7 +326,7 @@ export class Colony {
     const [dx, dz] = [s.goal[0] - s.x, s.goal[1] - s.z]
     const left = Math.hypot(dx, dz)
     s.yaw += wrap(Math.atan2(dx, dz) - s.yaw) * Math.min(1, h * 4)
-    const go = Math.min(left, SWIM * h)
+    const go = Math.min(left, SWIM * h * clamp((SUNK + 0.25 - s.y) / 0.25, 0, 1))
     s.x += (dx / (left || 1)) * go
     s.z += (dz / (left || 1)) * go
     s.y = towards(s.y, UNDER, h * 4)
@@ -359,7 +374,7 @@ export class Colony {
   private haul(s: Seal, h: number) {
     this.gallop(s, h, CRAWL, [s.berth.x, s.berth.z])
     const rock = rockAt(s.x, s.z)
-    s.y = towards(s.y, Math.max(rock, -0.5), h * 5)
+    s.y = towards(s.y, bed(s.x, s.z, s.yaw, -0.5), h * 5)
     s.pitch = towards(s.pitch, rock < 0.1 ? 0.35 : lean(s.x, s.z, s.yaw), h * 4)
     if (s.leaveIn < Infinity && (s.leaveIn -= h) <= 0) return rock > 0.05 ? this.leave(s) : this.surfaceSomewhere(s)
     if (Math.hypot(s.berth.x - s.x, s.berth.z - s.z) > 0.25 && s.t < 14) return

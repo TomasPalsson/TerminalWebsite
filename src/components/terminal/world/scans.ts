@@ -49,6 +49,20 @@ export const SCAN_PARS = /* glsl */ `
   }
 `
 
+/** A scan laid on by a surface's own corners (see places/farmSurface.ts): xyz which way it leans there, in the world; w how light it is */
+export const SCAN_ALONG = /* glsl */ `
+  vec4 scanAlong(sampler2D map, vec2 uv, vec3 at, vec3 n) {
+    vec3 seen = texture2D(map, uv).rgb - 0.5;
+    vec3 q0 = dFdx(at), q1 = dFdy(at);
+    vec2 s0 = dFdx(uv), s1 = dFdy(uv);
+    vec3 across = cross(q1, n), along = cross(n, q0);
+    vec3 t = across * s0.x + along * s1.x, b = across * s0.y + along * s1.y;
+    float size = max(dot(t, t), dot(b, b));
+    float fit = size == 0.0 ? 0.0 : inversesqrt(size);
+    return vec4((t * seen.x + b * seen.y) * fit, seen.z) * 2.0;
+  }
+`
+
 /** Metres one copy of each picture covers */
 const COVER = { snow: 1.5, rock: 1.9, wood: 1.1 } as const
 

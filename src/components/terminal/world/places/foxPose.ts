@@ -110,7 +110,8 @@ export function aim(out: Float32Array, brain: FoxBrain, t: number) {
 
 /** Rates at which each kind of channel catches up: legs at a run, faces and tails more lazily */
 function rate(i: number, moving: boolean): number {
-  if (i <= AT.ankleHR) return moving ? 38 : 9
+  // On the move the legs are where the gait has them, near enough at once: any lag and the paws would not keep their ground
+  if (i <= AT.ankleHR) return moving ? 90 : 9
   if (i === AT.curl || i === AT.lift || i === AT.pitch || i === AT.sit) return 5
   if (i === AT.eyes) return 22
   if (i >= AT.tailRaise) return i === AT.tailSweep ? 14 : 6

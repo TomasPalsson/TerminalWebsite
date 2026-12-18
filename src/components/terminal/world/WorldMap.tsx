@@ -83,7 +83,8 @@ export function WorldMap({ here }: { here: PlaceId | null }) {
   return (
     <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-4">
       <canvas ref={canvas} width={SIZE} height={SIZE} className="max-w-full min-h-0 aspect-square border border-terminal/50 rounded-lg shadow-lg" />
-      <p className="font-mono text-xs text-gray-500">
+      {/* On a plate of its own, or it cannot be read against the snow; narrow on a phone, where the snowball button sits beside it */}
+      <p className="max-w-[64%] sm:max-w-full px-3 py-1.5 font-mono text-xs text-center text-gray-300 bg-black/70 border border-neutral-800 rounded-sm">
         Animals and recordings by other people: type <span className="text-terminal">credits</span> in the terminal
       </p>
     </div>

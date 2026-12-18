@@ -34,7 +34,8 @@ const GAZE = new THREE.Euler(0, 0, 0, 'YXZ')
 /** Lends the scene outdoor fog and eyesight, and gives the room's back on leaving */
 function OutdoorView() {
   const get = useThree((s) => s.get)
-  useEffect(() => {
+  // With the frame below, not after it: a frame drawn before this ran would leave the night's fog to be taken for the room's
+  useLayoutEffect(() => {
     const { scene, camera } = get()
     const fog = scene.fog as THREE.Fog | null
     const lens = camera as THREE.PerspectiveCamera

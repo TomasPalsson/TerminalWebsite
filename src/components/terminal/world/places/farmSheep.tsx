@@ -5,7 +5,9 @@ import { useFrame } from '@react-three/fiber'
 import type * as THREE from 'three'
 import { Touchable } from '../../touch/Touchable'
 import type { Touch } from '../../touch/touches'
+import { sceneStore } from '../../sceneStore'
 import { useCreature } from '../creatures/models'
+import { Pacer, poseEvery } from '../creatures/thrift'
 import { worldUniforms } from '../worldUniforms'
 import { FarmBreath } from './farmBreath'
 import { FX, FZ, ground } from './farmLayout'
@@ -54,14 +56,18 @@ export function FarmSheep({ flock }: { flock: Flock }) {
   const model = useCreature('sheep')
   const rig = useMemo(() => new SheepRig(model.scene), [model])
   useEffect(() => () => rig.dispose(), [rig])
-  useFrame(({ camera }, dt) => {
+  const pacer = useMemo(() => new Pacer(), [])
+  useFrame(({ camera }, delta) => {
     const away = Math.hypot(camera.position.x - FX, camera.position.z - FZ)
     // Asleep, but not before every sheep has once been stood in the fold
     if (away > ASLEEP && rig.posed) return
+    // A phone poses them less often from a little way off
+    const dt = Math.min(pacer.take(delta, rig.posed ? poseEvery(sceneStore.getState().quality, away) : 0), 0.1)
+    if (dt <= 0) return
     VISITOR.x = camera.position.x - FX
     VISITOR.z = camera.position.z - FZ
-    flock.update(Math.min(dt, 0.1), away < NEAR_FOLD ? VISITOR : null)
-    rig.update(flock, worldUniforms.uTime.value, Math.min(dt, 0.1))
+    flock.update(dt, away < NEAR_FOLD ? VISITOR : null)
+    rig.update(flock, worldUniforms.uTime.value, dt)
   })
   return (
     <>

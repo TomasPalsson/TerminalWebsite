@@ -1,12 +1,15 @@
 import type { Part } from '../../room/geometry'
 import type { Solid } from '../colliders'
-import { drapeGeometry, logGeometry, placed, snowGeometry, stoneGeometry, type V3 } from './campfireForms'
+import * as THREE from 'three'
+import { drapeGeometry, placed, sawnLog, snowGeometry, stoneGeometry, type V3 } from './campfireForms'
+import { scannedProp, stony } from './dressLook'
 import { LOG_LENGTH, LOG_RADIUS, seatAt } from './campfireMath'
-import { kettleParts, mugParts, ringParts, stackParts, stickParts, stumpParts, tripodParts, ukuleleParts } from './campfireProps'
+import { hatchetOn, kettleParts, mugParts, stackParts, stickParts, stumpParts, tripodParts, ukuleleParts } from './campfireProps'
 
 const SNOW = '#dfe9f5'
 const WOOL = ['#f6e6c4', '#ebd6aa', '#faefd6']
-const BARK = ['#4d3827', '#44311f', '#523b28']
+const BARK = ['#3d2e22', '#36291d', '#423224']
+const ENDS = ['#b3936a', '#a5855c', '#bd9d74']
 
 /** A spot round the fire: `a` is the angle from due south, `r` how far out */
 export const spot = (a: number, r: number): V3 => [Math.sin(a) * r, 0, Math.cos(a) * r]
@@ -16,7 +19,7 @@ function seatParts(i: number): Part[] {
   const { x, z, turn } = seatAt(i)
   const y = LOG_RADIUS * 0.84
   const local: Part[] = [
-    { shape: logGeometry(LOG_LENGTH, LOG_RADIUS, i * 7 + 1.3, { sides: 20, steps: 7 }), color: BARK[i], at: [0, y, 0] },
+    ...placed(sawnLog(LOG_LENGTH, LOG_RADIUS, i * 7 + 1.3, { sides: 20, steps: 7 }, BARK[i], ENDS[i]), [0, y, 0]),
     { shape: drapeGeometry(0.95, LOG_RADIUS, 1.4, i * 3 + 2), color: WOOL[i], at: [(i - 1) * 0.1, y, 0] },
     { shape: snowGeometry(0.16, 0.14, 0.09, i + 9), color: SNOW, at: [LOG_LENGTH * 0.42, y + 0.15, 0.02] },
     { shape: snowGeometry(0.2, 0.16, 0.07, i + 1), color: SNOW, at: [-LOG_LENGTH * 0.42, y + 0.18, -0.03] },
@@ -44,23 +47,35 @@ function strayStones(): Part[] {
   return at.flatMap(([a, r, s, k]): Part[] => {
     const p = spot(a, r)
     return [
-      { shape: stoneGeometry(s, s * 0.7, s * 0.85, k * 5, 2), color: '#2d2e33', at: [p[0], s * 0.12, p[2]], turn: [0, k, 0] },
+      stony({ shape: stoneGeometry(s, s * 0.7, s * 0.85, k * 5, 2), color: '#2d2e33', at: [p[0], s * 0.12, p[2]], turn: [0, k, 0] }),
       { shape: snowGeometry(s * 0.8, s * 0.7, 0.05, k), color: SNOW, at: [p[0], s * 0.5, p[2]] },
     ]
   })
 }
 
-/** Everything that stays put, in metres from the fire, y up from the ground */
+const STUMP = { at: spot(2.25, 3.1), turn: 2.25 + 2.4 }
+/** The scanned ring of hearth stones is a bowl: this much bigger than it was photographed, sunk until its rim stands on the ground */
+const PIT = { scale: 1.3, sink: 0.16 }
+
+/** The photographed things: the ring of stones round the fire and the hatchet in the stump */
+export function scannedParts(model: THREE.Object3D): THREE.BufferGeometry[] {
+  const own = hatchetOn()
+  const [c, s] = [Math.cos(STUMP.turn), Math.sin(STUMP.turn)]
+  const [x, y, z] = own.at
+  const hatchet = scannedProp(model, 'hatchet', { ...own, at: [STUMP.at[0] + x * c + z * s, y, STUMP.at[2] - x * s + z * c], turn: [own.turn?.[0] ?? 0, STUMP.turn, 0] })
+  return [scannedProp(model, 'pit', { at: [0, -PIT.sink * PIT.scale, 0], turn: [0, 0.6, 0], scale: PIT.scale }), hatchet]
+}
+
+/** Everything that stays put and is made in code, in metres from the fire, y up from the ground */
 export function staticParts(): Part[] {
-  const [stackAt, stumpAt, sticksAt, mugAt] = [spot(-2.38, 3.05), spot(2.25, 3.1), spot(0.6, 1.75), spot(-0.92, 1.62)]
+  const [stackAt, stumpAt, sticksAt, mugAt] = [spot(-2.38, 3.05), STUMP.at, spot(0.6, 1.75), spot(-0.92, 1.62)]
   return [
-    ...ringParts(),
     ...tripodParts(),
     ...kettleParts(),
     ...[0, 1, 2].flatMap(seatParts),
     ...leaningUkulele(),
     ...placed(stackParts(3), stackAt, [0, -2.38, 0]),
-    ...placed(stumpParts(), stumpAt, [0, 2.25 + 2.4, 0]),
+    ...placed(stumpParts(), stumpAt, [0, STUMP.turn, 0]),
     ...placed(stickParts(), sticksAt, [0, 0.6, 0]),
     ...placed(mugParts(), mugAt),
     ...strayStones(),

@@ -22,6 +22,8 @@ export const ravenClips = (take: THREE.AnimationClip) => slices(take, TAKES)
 const FLEE = 2.3
 const CRUISE = 8.5
 const HOP = 0.3
+/** Seconds more a hop takes for every radian it turns the bird: right round is two or three hops' worth, not one */
+const HOP_TURN = 0.2
 type Events = { aloft: (up: boolean) => void; landed: (roost: number) => void }
 type Doing = 'stand' | 'peck' | 'look' | 'caw' | 'hop'
 
@@ -43,7 +45,7 @@ export class Raven {
   private doing: Doing = 'stand'
   private until = 2
   private yaw: number
-  private readonly hop = { t: 1, x0: 0, z0: 0, yaw0: 0, x1: 0, z1: 0, yaw1: 0 }
+  private readonly hop = { t: 1, dur: HOP, x0: 0, z0: 0, yaw0: 0, x1: 0, z1: 0, yaw1: 0 }
   private gaze = 0
   private gazeGoal = 0
   private gazeIn = 0
@@ -121,18 +123,20 @@ export class Raven {
     Object.assign(h, { t: 0, x0: p.x, z0: p.z, yaw0: this.yaw, x1: roost.x + Math.sin(way) * reach, z1: roost.z + Math.cos(way) * reach })
     // It turns to face the way it jumps; on a gable it only swings a little either side of where it looks out
     h.yaw1 = roost.room > 0 && reach > 0.15 ? Math.atan2(h.x1 - h.x0, h.z1 - h.z0) : roost.face + (this.random() - 0.5) * 1.6
+    h.dur = HOP + Math.abs(wrap(h.yaw1 - h.yaw0)) * HOP_TURN
     this.actor.play('stand')
   }
 
   private hopping(dt: number) {
     const h = this.hop
     if (h.t >= 1) return
-    h.t = Math.min(1, h.t + dt / HOP)
+    h.t = Math.min(1, h.t + dt / h.dur)
     const roost = this.roosts[this.at]
     const [x, z] = [h.x0 + (h.x1 - h.x0) * h.t, h.z0 + (h.z1 - h.z0) * h.t]
     const floor = roost.room > 0 ? groundAt(x, z) : roost.y
     this.yaw = h.yaw0 + wrap(h.yaw1 - h.yaw0) * h.t
-    this.root.position.set(x, floor + Math.sin(h.t * Math.PI) * 0.09, z)
+    // A long turn is done in several bounces
+    this.root.position.set(x, floor + Math.abs(Math.sin(h.t * Math.PI * Math.round(h.dur / HOP))) * 0.09, z)
     this.root.rotation.set(0, this.yaw, 0)
   }
 
@@ -163,7 +167,7 @@ export class Raven {
 
   private next() {
     const roll = this.random()
-    if (roll < 0.3) this.act('hop', HOP + 0.5 + this.random())
+    if (roll < 0.3) this.act('hop', HOP + 0.8 + this.random())
     else if (roll < 0.5) this.act('peck', 2.1)
     else if (roll < 0.68) this.act('look', 0.9)
     else this.act('stand', 1.2 + this.random() * 2.5)
@@ -173,7 +177,10 @@ export class Raven {
     const p = this.root.position
     this.to = chooseRoost(this.roosts, this.at, mate, camera, this.random())
     const from = { x: p.x, y: p.y, z: p.z, face: this.yaw }
-    this.route = new Route(perchToPerch(from, this.roosts[this.to], groundAt, this.random() < 0.5 ? 1 : -1, 5 + this.random() * 3))
+    const [side, height] = [this.random() < 0.5 ? 1 : -1, 5 + this.random() * 3]
+    const [one, other] = [side, -side].map((way) => new Route(perchToPerch(from, this.roosts[this.to], groundAt, way, height)))
+    // Either way round, unless that way is a great deal further
+    this.route = one.length > other.length * 1.5 ? other : one
     this.dur = this.route.length / CRUISE + 1.4
     this.t = 0
     this.hop.t = 1

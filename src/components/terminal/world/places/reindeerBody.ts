@@ -1,9 +1,9 @@
 import * as THREE from 'three'
 import { Actor, slices } from '../creatures/actor'
-import { boneNamed, legBeats, turnAbout, type Legs } from '../creatures/quadruped'
+import { boneNamed, legBeats, swingTo, turnAbout, type Legs } from '../creatures/quadruped'
 import { footing, type Footing } from './horsesStance'
 import { dress, undress, type Dressed, type Look } from './reindeerCoat'
-import { GRAZE, LEG, dutyOf, legAt, neckFor, reachOf, scrapeAt, strideOf, trotOf } from './reindeerGait'
+import { GRAZE, HIND_LEG, LEG, SPAN, dropOf, dutyOf, legAt, neckFor, reachOf, scrapeAt, strideOf, trotOf } from './reindeerGait'
 import type { Deer } from './reindeerHerd'
 
 type Model = { scene: THREE.Object3D; animations: THREE.AnimationClip[] }
@@ -58,6 +58,8 @@ export class ReindeerBody {
   private readonly posed: THREE.Quaternion[]
   private readonly ground: Footing = { y: 0, pitch: 0, roll: 0 }
   private readonly steps: Legs<number> = [0, 0, 0, 0]
+  /** How much lower the shoulders and the hips ride than over straight legs, as a share of the fore leg and the hind */
+  private readonly ride = { fore: 0, hind: 0 }
   /** Where the legs are in their round, in turns */
   phase: number
 
@@ -92,19 +94,25 @@ export class ReindeerBody {
     const pace = Math.max(deer.speed, Math.abs(deer.turn) * 0.45)
     const going = smooth(pace, 0.05, 0.4)
     const trot = trotOf(deer.speed, size)
+    // Fore and hind legs are not the same length: each swings as far as carries its own hoof over the ground covered
     const reach = Math.max(reachOf(deer.speed, size), 0.05) * going
+    const hindReach = Math.max(reachOf(deer.speed, size, HIND_LEG), 0.05) * going
     const neck = neckFor(deer.head)
     const down = ((neck.stretch - 1) / GRAZE.stretch) * (1 - going)
     this.phase += (pace * dt) / strideOf(pace, size)
     const { y, pitch, roll } = footing(deer.x, deer.z, deer.heading, this.ground)
-    // Legs spread reach less far down, and a trot has a spring in it
-    const sink = LEG * size * (1 - Math.cos(reach)) * 0.8 + down * DIP * 0.6 * size
+    // The shoulders ride over the fore legs and the hips over the hind: up over a planted leg, down between steps
+    const [beats, duty, ease] = [legBeats(trot), dutyOf(deer.speed, size), Math.min(1, dt * 25)]
+    this.ride.fore += (dropOf(this.phase + beats[0], this.phase + beats[1], duty, reach, this.ride.fore) - this.ride.fore) * ease
+    this.ride.hind += (dropOf(this.phase + beats[2], this.phase + beats[3], duty, hindReach, this.ride.hind) - this.ride.hind) * ease
+    const [fore, hind] = [this.ride.fore * LEG, this.ride.hind * HIND_LEG]
+    const sink = ((fore + hind) / 2) * size + down * DIP * 0.6 * size
     const spring = trot * going * 0.025 * size * (0.5 - 0.5 * Math.cos(this.phase * Math.PI * 4))
     this.root.position.set(deer.x, y - SUNK - sink + spring, deer.z)
-    this.root.rotation.set(THREE.MathUtils.clamp(pitch, -0.5, 0.5) + down * DIP, deer.heading, THREE.MathUtils.clamp(roll, -0.3, 0.3) - Math.atan((deer.speed * deer.turn) / 9.81) * 0.6)
+    this.root.rotation.set(THREE.MathUtils.clamp(pitch, -0.5, 0.5) + down * DIP + Math.atan2(fore - hind, SPAN), deer.heading, THREE.MathUtils.clamp(roll, -0.3, 0.3) - Math.atan((deer.speed * deer.turn) / 9.81) * 0.6)
     this.root.updateMatrixWorld(true)
     ACROSS.set(Math.cos(deer.heading), 0, -Math.sin(deer.heading))
-    this.stride(deer, going, reach, down, time)
+    this.stride(deer, going, reach, hindReach, down, time)
     this.carry(deer, neck, going * (1 - trot), time)
     this.root.updateMatrixWorld(true)
     this.tread(deer, going)
@@ -115,7 +123,7 @@ export class ReindeerBody {
   }
 
   /** Swings the four legs for the pace; a grazing animal stands with one fore leg forward, and scrapes with it */
-  private stride(deer: Deer, going: number, reach: number, down: number, time: number) {
+  private stride(deer: Deer, going: number, reach: number, hindReach: number, down: number, time: number) {
     const size = this.look.size
     const beats = legBeats(trotOf(deer.speed, size))
     const duty = dutyOf(deer.speed, size)
@@ -124,7 +132,8 @@ export class ReindeerBody {
     this.legs.forEach(([upper, middle, lower], leg) => {
       const { swing, lift } = legAt(this.phase + beats[leg], duty)
       const [fold, counter] = FOLD[leg]
-      let top = going * (-reach * swing - lift * (leg < 2 ? 0.2 : 0.12))
+      // `reach` already has `going` in it; the turn is the one that carries the hoof back at an even pace
+      let top = -swingTo(swing, leg < 2 ? reach : hindReach) - going * lift * (leg < 2 ? 0.2 : 0.12)
       let [knee, pastern] = [going * lift * fold, going * lift * counter]
       if (leg < 2) {
         const scraping = leg === scraper ? deer.scrape * (1 - going) : 0

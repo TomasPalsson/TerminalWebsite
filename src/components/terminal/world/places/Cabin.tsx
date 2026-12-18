@@ -6,13 +6,17 @@ import { mergeParts, type Part } from '../../room/geometry'
 import { takeDoor } from '../place'
 import { sitDown } from '../seat'
 import { useSolids, type Solid } from '../colliders'
+import { useCreature } from '../creatures/models'
+import { useScans } from '../scans'
 import { Touchable } from '../../touch/Touchable'
 import type { Touch } from '../../touch/touches'
 import { doorParts, DOOR_CENTRE } from './cabinDoor'
 import { DOOR, X_OUT, Z_MID, Z_NORTH, Z_SOUTH } from './cabinDims'
 import { pillow } from './cabinGeo'
 import { CabinGlow } from './CabinGlow'
-import { grainMap, snowCoat, timberMaterial } from './cabinMaterials'
+import { snowCoat, timberMaterial } from './cabinMaterials'
+import { hatchetAt } from './cabinWoodpile'
+import { dressedWith, propPictures, scannedProp, sleek } from './dressLook'
 import { BENCH, SNOW, propKit } from './cabinProps'
 import { chimneyParts, chimneySnow, icicleParts, roofParts, roofSnow } from './cabinRoof'
 import { cordParts } from './cabinBulbs'
@@ -37,15 +41,16 @@ const sillSnow = (): Part => ({ shape: pillow(4.5, 0.24, 0.1, 61, 3, 14), color:
 
 /** The shell of the room people have just stepped out of: black timber, a steel roof under snow, a lit window */
 export function Cabin() {
+  const scans = useScans()
+  const { scene: camp } = useCreature('camp')
   const built = useMemo(() => {
     const kit = propKit()
-    const timber = mergeParts([...wallParts(), ...doorParts(), ...roofParts(), ...chimneyParts(), ...kit.timber, ...cordParts()])
-    const snow = mergeParts([{ shape: roofSnow(), color: SNOW }, ...chimneySnow(), ...kit.snow, sillSnow(), ...icicleParts()])
-    const grain = grainMap()
+    const timber = dressedWith([...wallParts(), ...doorParts(), ...roofParts(), ...chimneyParts(), ...kit.timber, ...sleek(cordParts()), ...icicleParts()], [scannedProp(camp, 'hatchet', hatchetAt())])
+    const snow = mergeParts([{ shape: roofSnow(), color: SNOW }, ...chimneySnow(), ...kit.snow, sillSnow()])
     // Invisible stand-in that casts the moon's shadow, so the timber's many triangles are not drawn twice
     const caster = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide })
-    return { timber, snow, grain, caster, shadow: shadowCaster(), wood: timberMaterial(grain), coat: snowCoat() }
-  }, [])
+    return { timber, snow, caster, shadow: shadowCaster(), wood: timberMaterial({ scans, props: propPictures(camp) }), coat: snowCoat() }
+  }, [scans, camp])
   useEffect(() => () => Object.values(built).forEach((r) => r.dispose()), [built])
   useSolids(SOLIDS)
   return (

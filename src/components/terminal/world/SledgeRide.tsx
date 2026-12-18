@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { solid } from '../room/Solid'
@@ -53,7 +53,8 @@ function useRide(sledge: React.RefObject<Sledge | null>, group: React.RefObject<
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera
   const lens = useRef(camera.fov)
   const get = useThree((s) => s.get)
-  useEffect(() => {
+  // Before the first frame of the ride, which already widens the view: later, the widened view would be taken for the walker's own
+  useLayoutEffect(() => {
     if (!riding) return
     const view = get().camera as THREE.PerspectiveCamera
     lens.current = view.fov

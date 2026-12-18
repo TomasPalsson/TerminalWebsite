@@ -26,6 +26,18 @@ describe('actor', () => {
     expect(stand.tracks[0].values[1]).toBeCloseTo(2, 2)
   })
 
+  it('keeps a bone that has no key inside a piece where the take has it', () => {
+    const still = new THREE.QuaternionKeyframeTrack('spine.quaternion', [0, 4], [0, 0, 0, 1, 0, 1, 0, 0])
+    const [piece] = slices(new THREE.AnimationClip('take', 4, [still]), { middle: [1, 3] })
+    expect(piece.duration).toBeCloseTo(2, 5)
+    expect(Array.from(piece.tracks[0].times)).toEqual([0, 2])
+    const a = new Actor(model(), [piece]).play('middle', { fade: 0 })
+    a.update(0)
+    expect(spine(a).quaternion.angleTo(new THREE.Quaternion(0, 0, 0, 1))).toBeCloseTo(Math.PI / 4, 2)
+    a.update(1.999)
+    expect(spine(a).quaternion.angleTo(new THREE.Quaternion(0, 0, 0, 1))).toBeCloseTo((Math.PI * 3) / 4, 2)
+  })
+
   it('gives every actor its own bones', () => {
     const m = model()
     const [a, b] = [new Actor(m), new Actor(m)]
@@ -42,6 +54,9 @@ describe('actor', () => {
     a.play('take', { fade: 0 }).pace(2).update(1)
     expect(a.playing).toBe('take')
     expect(a.progress).toBeCloseTo(0.5, 2)
+    expect(a.phaseOf('take')).toBeCloseTo(0.5, 2)
+    expect(a.weightOf('take')).toBe(1)
+    expect([a.phaseOf('gallop'), a.weightOf('gallop')]).toEqual([0, 0])
     expect(a.has('gallop')).toBe(false)
     a.play('gallop')
     expect(a.playing).toBe('take')

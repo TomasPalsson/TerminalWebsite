@@ -58,6 +58,39 @@ export function pillow(w: number, d: number, h: number, seed = 0, edge = 3, step
   return g
 }
 
+/**
+ * Snow the wind has packed against a wall: the wall runs along x at z = 0, the bank is highest there and runs out
+ * thin towards +z, its crest wandering and its two ends tapering away
+ */
+export function drift(len: number, reach: number, h: number, seed = 0, along = 40, across = 9): THREE.BufferGeometry {
+  const pos: number[] = []
+  const index: number[] = []
+  const row = across + 1
+  for (let i = 0; i <= along; i++) {
+    const x = (i / along - 0.5) * len
+    const ends = Math.sin((i / along) * Math.PI) ** 0.55
+    const crest = h * ends * (0.62 + 0.76 * noise2(x * 0.8 + seed * 3.7, seed * 1.3))
+    const out = reach * (0.35 + 0.65 * ends) * (0.75 + 0.5 * noise2(x * 0.6 - seed, seed * 5.1 + 4))
+    for (let j = 0; j <= across; j++) {
+      const v = j / across
+      // Scooped: steep under the wall, a long thin toe, and the wind's ripples across it
+      const ripple = 1 + 0.16 * (noise2(x * 2.6 + seed, v * 4 + seed) - 0.5) * 2 * Math.sin(v * Math.PI)
+      pos.push(x, crest * (1 - v) ** 1.7 * ripple, v * out)
+    }
+  }
+  for (let i = 0; i < along; i++) {
+    for (let j = 0; j < across; j++) {
+      const k = i * row + j
+      index.push(k, k + 1, k + row, k + 1, k + row + 1, k + row)
+    }
+  }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+  g.setIndex(index)
+  g.computeVertexNormals()
+  return g
+}
+
 /** Roofing sheet with ridges running along z, from z = 0 to `dir * length` */
 export function corrugated(width: number, length: number, dir: 1 | -1, pitch = 0.076, depth = 0.016): THREE.BufferGeometry {
   const cols = Math.round(width / pitch) * 3

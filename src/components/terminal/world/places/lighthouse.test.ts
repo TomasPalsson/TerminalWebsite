@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { PLACES, YARD } from '../terrain'
+import * as THREE from 'three'
+import { PLACES, SEA_LEVEL, YARD } from '../terrain'
+import { LOOK } from './farmSurface'
 import { PERIOD, angleAt, lensFacing, lightState, pulseAt, settle, throughPoint } from './lighthouseBehaviour'
+import { put, stones, weather } from './lighthouseGeometry'
 import { GROUND, LAMP_Y, RAIL_R, SITE, YAW, FLOOR, gallerySeat, toWorld } from './lighthouseLayout'
+import { KIND, mergeKinds } from './stoneSurface'
 
 const cabin = { dx: PLACES.cabin.x - SITE.x, dy: YARD + 1.62 - (GROUND + LAMP_Y), dz: PLACES.cabin.z - SITE.z }
 
@@ -60,21 +64,66 @@ describe('the place', () => {
   })
 })
 
+/** Stand-ins for the scanned rocks, which the tests do not download: as many triangles each, welded and unwrapped as those are */
+const ROCKS = [0.8, 1.2].map((tall) => {
+  const g = new THREE.IcosahedronGeometry(1, 3).scale(1, tall, 1)
+  g.setIndex(Array.from({ length: g.attributes.position.count }, (_, i) => i))
+  return g
+})
+
+async function built() {
+  const { towerParts } = await import('./lighthouseTower')
+  const { hutParts } = await import('./lighthouseHut')
+  const { doorParts, hornParts, poleParts } = await import('./lighthouseYard')
+  const { wallLayout, strewnParts, rimParts, mooringParts, driftParts } = await import('./lighthouseShore')
+  const wall = wallLayout()
+  return {
+    standing: mergeKinds([...towerParts(), ...hutParts(), ...doorParts(), ...hornParts(), ...poleParts(ROCKS)]),
+    lying: mergeKinds([...stones(ROCKS, wall.laid), ...wall.snow, ...strewnParts(ROCKS), ...rimParts(ROCKS), ...mooringParts(), ...driftParts()]),
+  }
+}
+
 describe('the budget', () => {
   it('keeps what stands up, and so casts a shadow, small', async () => {
-    const { mergeParts } = await import('../../room/geometry')
-    const { towerParts } = await import('./lighthouseTower')
-    const { hutParts } = await import('./lighthouseHut')
-    const { doorParts, hornParts, poleParts } = await import('./lighthouseYard')
-    const g = mergeParts([...towerParts(), ...hutParts(), ...doorParts(), ...hornParts(), ...poleParts()])
-    expect(g.attributes.position.count / 3).toBeLessThan(18000)
+    expect((await built()).standing.attributes.position.count / 3).toBeLessThan(21000)
   })
 
   it('keeps what only lies on the ground small', async () => {
-    const { mergeParts } = await import('../../room/geometry')
-    const { wallParts, strewnParts, rimParts, mooringParts, driftParts } = await import('./lighthouseShore')
-    const g = mergeParts([...wallParts().parts, ...strewnParts(), ...rimParts(), ...mooringParts(), ...driftParts()])
-    expect(g.attributes.position.count / 3).toBeLessThan(28000)
+    expect((await built()).lying.attributes.position.count / 3).toBeLessThan(40000)
+  })
+})
+
+describe('what it is made of', () => {
+  it('says of every corner what it is and what lies on it', async () => {
+    const { standing } = await built()
+    const { aLook, aCoat, position } = weather(standing).attributes
+    expect(aLook.count).toBe(position.count)
+    expect(aCoat.count).toBe(position.count)
+    const kinds = new Set(Array.from({ length: aLook.count }, (_, i) => aLook.getZ(i)))
+    for (const name of ['plaster', 'iron', 'room', 'rock'] as const) expect(kinds.has(KIND[name])).toBe(true)
+    for (const name of ['plain', 'wood', 'paint', 'smooth'] as const) expect(kinds.has(LOOK[name])).toBe(true)
+  })
+
+  it('turns a part the way a builder says it: about the upright first', () => {
+    const part = put(new THREE.BoxGeometry(1, 1, 1), '#ffffff', [0, 0, 0], [0.3, 1.1, 0])
+    const said = new THREE.Vector3(0, 0, 1).applyEuler(new THREE.Euler(0.3, 1.1, 0, 'YXZ'))
+    const done = new THREE.Vector3(0, 0, 1).applyEuler(new THREE.Euler(...(part.turn as [number, number, number])))
+    expect(done.distanceTo(said)).toBeLessThan(1e-6)
+  })
+
+  it('keeps the shore wet and bare of snow where the sea reaches, and lets the lamps glow', async () => {
+    const { lying, standing } = await built()
+    const { position, aCoat } = weather(lying).attributes
+    const sea = SEA_LEVEL - GROUND
+    let washed = 0
+    for (let i = 0; i < position.count; i++) {
+      if (position.getY(i) > sea + 0.4) continue
+      washed++
+      expect(aCoat.getY(i)).toBe(0)
+    }
+    expect(washed).toBeGreaterThan(100)
+    const glow = weather(standing).attributes.aCoat
+    expect(Math.max(...Array.from({ length: glow.count }, (_, i) => glow.getX(i)))).toBeGreaterThan(5)
   })
 })
 

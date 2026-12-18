@@ -39,6 +39,15 @@ lists the makers (also `public/models/CREDITS.md`, `public/audio/world/CREDITS.m
   (`places/farmMaterial.ts`: boards, straw bales, turf, lit rooms behind the windows), the pier with a scanned
   rowing boat (donnichols), barrel, chest and lifebuoy (`scripts/bake-pier.mjs`). `world/strike.ts` frees the
   world's shapes and textures on the way home (counts are flat from the second visit on).
+- **Fourth wave**: cabin, campfire, lighthouse and hot spring repainted from scans like the farm
+  (`places/dressLook.ts`, `stoneLook.ts`); `recheck/strip.mjs` steps time so motion can be judged without a GPU, and
+  with it planted feet were made to stay put on every animal; a whole-visit regression (`recheck/outside.mjs`,
+  `visit.mjs`, `leak.mjs`, `phoneworld.mjs`) passes; far herds are posed less often on low quality
+  (`creatures/thrift.ts`). A first visit outside downloads about 9.3 MB (models 4.0, music 2.2, scans 1.6,
+  recordings 1.0, code 0.6).
+- **Before deploying**: production serves glb, mp3 and webp as immutable for a year under unhashed names, so a
+  later re-bake of any `/models/world`, `/audio/world` or `/textures/scan-*` file will not reach returning visitors.
+  Version the URLs or shorten that policy.
 - **Known rough edges**: horses' fore hooves still step about 29% short at the tolt (hind are close now); the cat's
   sit is only passable from the side and its walk and leap were never seen moving; ptarmigan wings are flat sheets;
   the flying owl keeps its cartoon eyes. dog.glb was 830 kB and is 449 kB: `slack` and `packing` in its recipe

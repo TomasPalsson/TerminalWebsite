@@ -3,10 +3,12 @@
  * a hoof on the ground stays where it was put while the body passes over it.
  */
 
-/** Shoulder to fore hoof of the model at the size it is baked, metres */
+/** Shoulder to fore hoof of the model at the size it is baked, metres; hip to hind hoof, which is shorter; shoulder to hip */
 export const LEG = 0.78
+export const HIND_LEG = 0.675
+export const SPAN = 0.79
 /** A leg swings no further from straight down than this, radians */
-const FULL_REACH = 0.7
+const FULL_REACH = 0.78
 
 const smooth = (lo: number, hi: number, v: number) => {
   const k = Math.min(1, Math.max(0, (v - lo) / (hi - lo)))
@@ -28,10 +30,27 @@ export const dutyOf = (speed: number, size = 1) => 0.62 - 0.24 * trotOf(speed, s
  * How far forward and back of straight down a leg swings, radians, so that a hoof on the ground moves back exactly
  * as fast as the body moves forward: the ground a hoof covers while down is the leg's swing, both ways.
  */
-export function reachOf(speed: number, size = 1): number {
+export function reachOf(speed: number, size = 1, leg = LEG): number {
   if (speed <= 0) return 0
   const covered = strideOf(speed, size) * dutyOf(speed, size)
-  return Math.asin(Math.min(Math.sin(FULL_REACH), covered / (2 * LEG * size)))
+  return Math.asin(Math.min(Math.sin(FULL_REACH), covered / (2 * leg * size)))
+}
+
+/**
+ * How much lower the top of a leg rides than it would over a leg straight down, as a share of the leg: a swung leg
+ * reaches less far down. For a pair of legs (the two fore, or the two hind) at `a` and `b` in their rounds: the
+ * mean of those that are down, or `was` while both are in the air. The body is carried at this height over each
+ * pair, so it rises over a planted leg and sinks between steps, and no hoof is pressed into the ground or held off it.
+ */
+export function dropOf(a: number, b: number, duty: number, reach: number, was: number): number {
+  let [sum, down] = [0, 0]
+  for (const phase of [a, b]) {
+    const { swing, lift } = legAt(phase, duty)
+    if (lift > 0) continue
+    sum += 1 - Math.sqrt(1 - (swing * Math.sin(reach)) ** 2)
+    down += 1
+  }
+  return down ? sum / down : was
 }
 
 /**

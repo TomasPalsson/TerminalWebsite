@@ -50,6 +50,19 @@ describe('a flight from perch to perch', () => {
     expect(turning).toBeGreaterThan(5)
   })
 
+  it('never turns tighter than a bird at speed can, whichever way round and wherever the other perch is', () => {
+    const behind: Perch = { x: -2, y: A.y, z: -6, face: A.face }
+    for (const [to, side] of [[B, 1], [B, -1], [behind, 1], [behind, -1]] as const) {
+      const way = new Route(perchToPerch(A, to, hill, side, 6))
+      let was = way.at(0, 8, newPose()).heading
+      for (let s = 0.5; s <= way.length; s += 0.5) {
+        const heading = way.at(s, 8, newPose()).heading
+        expect(Math.abs(wrap(heading - was)) / 0.5).toBeLessThan(0.3)
+        was = heading
+      }
+    }
+  })
+
   it('goes round the other way when told to', () => {
     const other = new Route(perchToPerch(A, B, hill, -1, 6))
     const [one, two] = [route.at(route.length / 2, 8, newPose()), other.at(other.length / 2, 8, newPose())]

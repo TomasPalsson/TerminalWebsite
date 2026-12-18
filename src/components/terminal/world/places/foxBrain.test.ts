@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { SEA_LEVEL, groundAt } from '../terrain'
 import { DISTANCE, FoxBrain, dry, startNear, type FoxWorld, type Pt } from './foxBrain'
-import { gaitName, stride, newStride, touchdowns } from './foxGait'
+import { LEG, cycleStep, gaitName, stride, newStride, touchdowns } from './foxGait'
 
 const FLAT: FoxWorld['ground'] = () => 0
 const seeded = (seed: number) => () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646
@@ -148,6 +148,21 @@ describe('gait', () => {
     expect(Math.sign(a.hip[1])).toBe(Math.sign(a.hip[2]))
     expect(Math.sign(a.hip[0])).not.toBe(Math.sign(a.hip[1]))
     expect(b.knee.every((k) => Number.isFinite(k))).toBe(true)
+  })
+
+  it.each([0.8, 1.6, 3, 4.8, 7])('keeps a planted paw where it was put at %f m/s', (speed) => {
+    // A step of the fox forward, and how far a fore paw that is down goes back under the body meanwhile
+    const metres = 0.002
+    const turn = cycleStep(speed, metres)
+    let checked = 0
+    for (let phase = 0; phase < 1; phase += 0.01) {
+      const [a, b] = [stride(newStride(), phase, speed), stride(newStride(), phase + turn, speed)]
+      // Down: the knee is not folded, and the leg is on its way back
+      if (a.knee[0] > 0.2 || b.knee[0] > 0.2 || b.hip[0] < a.hip[0]) continue
+      expect(LEG.fore * (Math.sin(b.hip[0]) - Math.sin(a.hip[0]))).toBeCloseTo(metres, 5)
+      checked++
+    }
+    expect(checked).toBeGreaterThan(10)
   })
 
   it('puts each foot down once a cycle', () => {

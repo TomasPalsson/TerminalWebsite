@@ -1,0 +1,118 @@
+[
+  {
+    "file": "models/world/rocks.glb",
+    "title": "Rock Moss Set 01",
+    "author": "Kless Gyzen (Poly Haven)",
+    "licence": "CC0",
+    "url": "https://polyhaven.com/a/rock_moss_set_01",
+    "urls": [
+      "https://polyhaven.com/a/rock_moss_set_01"
+    ]
+  },
+  {
+    "file": "models/world/stump.glb",
+    "title": "Tree Stump 01",
+    "author": "Rob Tuytel (Poly Haven)",
+    "licence": "CC0",
+    "url": "https://polyhaven.com/a/tree_stump_01",
+    "urls": [
+      "https://polyhaven.com/a/tree_stump_01"
+    ]
+  },
+  {
+    "file": "models/world/pier.glb",
+    "title": "Wooden Barrels 01, Wooden Crate 01, Lifebuoy, Rusty Metal 04, Wood Planks Grey",
+    "author": "James Ray Cock, Hank Kaamura, Amal Kumar, Rob Tuytel (Poly Haven)",
+    "licence": "CC0",
+    "url": "https://polyhaven.com/a/wooden_barrels_01",
+    "urls": [
+      "https://polyhaven.com/a/wooden_barrels_01",
+      "https://polyhaven.com/a/wooden_crate_01",
+      "https://polyhaven.com/a/lifebuoy",
+      "https://polyhaven.com/a/rusty_metal_04",
+      "https://polyhaven.com/a/wood_planks_grey"
+    ]
+  },
+  {
+    "file": "models/world/camp.glb",
+    "title": "Stone Fire Pit, Hatchet, Burned Ground 01",
+    "author": "Sebastian Platen, James Ray Cock, Ulan Cabanilla, Rob Tuytel (Poly Haven)",
+    "licence": "CC0",
+    "url": "https://polyhaven.com/a/stone_fire_pit",
+    "urls": [
+      "https://polyhaven.com/a/stone_fire_pit",
+      "https://polyhaven.com/a/hatchet",
+      "https://polyhaven.com/a/burned_ground_01"
+    ]
+  },
+  {
+    "file": "textures/scan-snow.webp",
+    "title": "Snow 02",
+    "author": "Rob Tuytel (Poly Haven)",
+    "licence": "CC0",
+    "url": "https://polyhaven.com/a/snow_02",
+    "urls": [
+      "https://polyhaven.com/a/snow_02"
+    ]
+  },
+  {
+    "file": "textures/scan-rock.webp",
+    "title": "Dark Rock 02",
+    "author": "Amal Kumar (Poly Haven)",
+    "licence": "CC0",
+    "url": "https://polyhaven.com/a/dark_rock_02",
+    "urls": [
+      "https://polyhaven.com/a/dark_rock_02"
+    ]
+  },
+  {
+    "file": "textures/scan-wood.webp",
+    "title": "Rough Wood",
+    "author": "Rob Tuytel (Poly Haven)",
+    "licence": "CC0",
+    "url": "https://polyhaven.com/a/rough_wood",
+    "urls": [
+      "https://polyhaven.com/a/rough_wood"
+    ]
+  },
+  {
+    "file": "textures/scan-bark.webp",
+    "title": "Pine Bark",
+    "author": "Dimitrios Savva (Poly Haven)",
+    "licence": "CC0",
+    "url": "https://polyhaven.com/a/pine_bark",
+    "urls": [
+      "https://polyhaven.com/a/pine_bark"
+    ]
+  },
+  {
+    "file": "textures/scan-hay.webp",
+    "title": "Reed Roof 04",
+    "author": "Rob Tuytel (Poly Haven)",
+    "licence": "CC0",
+    "url": "https://polyhaven.com/a/reed_roof_04",
+    "urls": [
+      "https://polyhaven.com/a/reed_roof_04"
+    ]
+  },
+  {
+    "file": "textures/scan-turf.webp",
+    "title": "Grass Ground",
+    "author": "Charlotte Baglioni (Poly Haven)",
+    "licence": "CC0",
+    "url": "https://polyhaven.com/a/grass_ground",
+    "urls": [
+      "https://polyhaven.com/a/grass_ground"
+    ]
+  },
+  {
+    "file": "textures/scan-needles.webp",
+    "title": "Fir Tree 01",
+    "author": "Rob Tuytel, Rico Cilliers (Poly Haven)",
+    "licence": "CC0",
+    "url": "https://polyhaven.com/a/fir_tree_01",
+    "urls": [
+      "https://polyhaven.com/a/fir_tree_01"
+    ]
+  }
+]

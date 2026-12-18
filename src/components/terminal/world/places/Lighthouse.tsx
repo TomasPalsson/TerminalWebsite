@@ -2,34 +2,44 @@
 
 import React, { useEffect, useMemo, useState } from 'react'
 import * as THREE from 'three'
-import { grainTexture, mergeParts } from '../../room/geometry'
+import { mergeParts } from '../../room/geometry'
 import { sceneStore } from '../../sceneStore'
 import { Touchable } from '../../touch/Touchable'
 import type { Touch } from '../../touch/touches'
 import { useDecks, useSolids, type Deck, type Solid } from '../colliders'
+import { useCreature } from '../creatures/models'
 import { useLamp, type Lamp } from '../lamps'
+import { useScans } from '../scans'
 import { sitDown } from '../seat'
+import { SEA_LEVEL } from '../terrain'
 import { lightState } from './lighthouseBehaviour'
 import { volumeGeometry, volumeMaterial } from './lighthouseBeam'
 import { flagGeometry, flagMaterial } from './lighthouseFlag'
-import { weather } from './lighthouseGeometry'
+import { stones, weather } from './lighthouseGeometry'
 import { playHorn } from './lighthouseHorn'
 import { GROUND, LAMP_Y, SITE, YAW, gallerySeat, toWorld } from './lighthouseLayout'
+import { lensParts } from './lighthouseLens'
 import { HUT_SOLID, WINDOW_AT, hutParts } from './lighthouseHut'
-import { selfLit } from './lighthouseMaterial'
 import { useRig } from './lighthouseRig'
-import { driftParts, mooringParts, rimParts, strewnParts, wallParts } from './lighthouseShore'
-import { lensParts, towerParts } from './lighthouseTower'
+import { driftParts, mooringParts, rimParts, strewnParts, wallLayout } from './lighthouseShore'
+import { towerParts } from './lighthouseTower'
 import { DOOR_AT, FLAG_AT, HORN, STEPS, SWITCH_AT, doorParts, hornParts, poleParts } from './lighthouseYard'
+import { stoneLook } from './stoneLook'
+import { mergeKinds, rockPictures } from './stoneSurface'
+import { unitShapes } from './woodStones'
 
-const WALL = wallParts()
+const WALL = wallLayout()
 const LAMP_AT: [number, number, number] = [SITE.x, GROUND + LAMP_Y, SITE.z]
 const FOOT_AT: [number, number, number] = [SITE.x, GROUND, SITE.z]
 const NOTHING = () => null
 
 /** What stands up and throws a shadow, and what only lies on the ground: shadows cost every triangle twice */
-const buildings = (): THREE.BufferGeometry => weather(mergeParts([...towerParts(), ...hutParts(), ...doorParts(), ...hornParts(), ...poleParts()]))
-const ground = (): THREE.BufferGeometry => weather(mergeParts([...WALL.parts, ...strewnParts(), ...rimParts(), ...mooringParts(), ...driftParts()]))
+const buildings = (rocks: THREE.BufferGeometry[]): THREE.BufferGeometry => weather(mergeKinds([...towerParts(), ...hutParts(), ...doorParts(), ...hornParts(), ...poleParts(rocks)]))
+const ground = (rocks: THREE.BufferGeometry[]): THREE.BufferGeometry =>
+  weather(mergeKinds([...stones(rocks, WALL.laid), ...WALL.snow, ...strewnParts(rocks), ...rimParts(rocks), ...mooringParts(), ...driftParts()]))
+
+/** Dark wrack where the sea washes the rocks of the shore, a hand or two up from the water */
+const TIDE = { y: SEA_LEVEL - GROUND - 0.1, reach: 0.75, tint: [0.035, 0.03, 0.012] as [number, number, number], rough: 0.3 }
 
 /** Solids for tower, hut, wall, horn and pole, in the world's own coordinates */
 function useBlocks() {
@@ -75,19 +85,21 @@ const [DOOR_BOX, SWITCH_BOX, HORN_BOX]: [number, number, number][] = [[1.3, 2.4,
 
 /** A proper lighthouse on its headland, turning its two beams over the fjord and the snow */
 export function Lighthouse() {
-  const standing = useMemo(() => buildings(), [])
-  const lying = useMemo(() => ground(), [])
+  const scans = useScans()
+  const { scene: rocks } = useCreature('rocks')
+  const standing = useMemo(() => buildings(unitShapes(rocks)), [rocks])
+  const lying = useMemo(() => ground(unitShapes(rocks)), [rocks])
   const lensGeometry = useMemo(() => mergeParts(lensParts()), [])
   const volume = useMemo(() => volumeGeometry(), [])
   const flag = useMemo(() => flagGeometry(), [])
   const mats = useMemo(
     () => ({
-      stone: selfLit(grainTexture()),
+      stone: stoneLook({ scans, rocks: rockPictures(rocks), line: TIDE, key: 'lighthouse' }),
       lens: new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }),
       volume: volumeMaterial(),
       flag: flagMaterial(),
     }),
-    []
+    [scans, rocks]
   )
   const [on, setOn] = useState(true)
   const switchTouch = useMemo<Touch>(

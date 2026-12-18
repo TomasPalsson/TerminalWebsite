@@ -48,49 +48,86 @@ export class Route {
 }
 
 /**
- * Share of a journey done at share `u` of its time, for something that gathers speed over the first `edge` of the
- * time and loses it over the last: it arrives standing still, which is what keeps a landing from sliding.
+ * Share of a journey done at share `u` of its time, for something that comes up to its full speed over the first
+ * `edge` of the time and loses it over the last. It sets out at `from` and arrives at `to`, both as shares of that
+ * full speed: 0 is standing still, which is what keeps a landing from sliding.
  */
-export function eased(u: number, edge = 0.22): number {
+export function paced(u: number, from = 0, to = 0, edge = 0.22): number {
   const t = clamp(u, 0, 1)
-  const top = 1 / (1 - edge)
-  if (t < edge) return (top * t * t) / (2 * edge)
-  if (t > 1 - edge) return 1 - (top * (1 - t) * (1 - t)) / (2 * edge)
-  return top * (t - edge / 2)
+  const whole = 1 - (edge * (2 - from - to)) / 2
+  const [up, down] = [Math.min(t, edge), Math.max(0, t - (1 - edge))]
+  const rising = from * up + ((1 - from) * up * up) / (2 * edge)
+  const falling = down - ((1 - to) * down * down) / (2 * edge)
+  return (rising + clamp(t - edge, 0, 1 - 2 * edge) + falling) / whole
 }
 
-/** How fast `eased` is going at `u`, as a share of the journey's average speed */
-export function easedSpeed(u: number, edge = 0.22): number {
+/** How fast `paced` is going at `u`, as a share of the journey's average speed */
+export function pacedSpeed(u: number, from = 0, to = 0, edge = 0.22): number {
   const t = clamp(u, 0, 1)
-  return (Math.min(t, edge, 1 - t) / edge) / (1 - edge)
+  const whole = 1 - (edge * (2 - from - to)) / 2
+  if (t < edge) return (from + ((1 - from) * t) / edge) / whole
+  if (t > 1 - edge) return (to + ((1 - to) * (1 - t)) / edge) / whole
+  return 1 / whole
+}
+
+/** A journey that starts and ends at rest */
+export const eased = (u: number, edge = 0.22) => paced(u, 0, 0, edge)
+export const easedSpeed = (u: number, edge = 0.22) => pacedSpeed(u, 0, 0, edge)
+
+/** How far out from a perch its turns begin and end, and the radius of them: as tight as a raven at speed goes round */
+const LEAVE = 5
+const ARRIVE = 6
+const RADIUS = 7
+const FULL = Math.PI * 2
+/** A turn so nearly all the way round that it is really no turn at all */
+const sweepOf = (a: number) => (((a % FULL) + FULL) % FULL > FULL - 0.05 ? 0 : ((a % FULL) + FULL) % FULL)
+
+type Spot = { x: number; z: number }
+/** The middle of the circle a bird at `p` heading `heading` goes round when it turns to `side` */
+const hub = (p: Spot, heading: number, side: number): Spot => ({ x: p.x + Math.sin(heading + (side * Math.PI) / 2) * RADIUS, z: p.z + Math.cos(heading + (side * Math.PI) / 2) * RADIUS })
+
+/** Adds the points of a turn round `c` from one heading through `sweep` radians, an eighth of a circle apart */
+function arc(out: Spot[], c: Spot, heading: number, sweep: number, side: number) {
+  const steps = Math.ceil(sweep / (Math.PI / 4))
+  for (let i = 0; i <= steps; i++) {
+    const a = heading + side * sweep * (steps ? i / steps : 0) + (side * Math.PI) / 2
+    const spot = { x: c.x - Math.sin(a) * RADIUS, z: c.z - Math.cos(a) * RADIUS }
+    const last = out[out.length - 1]
+    if (!last || Math.hypot(spot.x - last.x, spot.z - last.z) > 1.5) out.push(spot)
+  }
+}
+
+/** The way over the ground from `from` heading one way to `to` heading another: a turn, a straight, a turn the same way */
+export function turns(from: Spot, leaving: number, to: Spot, arriving: number, side: number): Spot[] {
+  const [first, second] = [hub(from, leaving, side), hub(to, arriving, side)]
+  const apart = Math.hypot(second.x - first.x, second.z - first.z)
+  const across = apart > 0.5 ? Math.atan2(second.x - first.x, second.z - first.z) : leaving
+  const out: Spot[] = []
+  arc(out, first, leaving, sweepOf((across - leaving) * side), side)
+  arc(out, second, across, sweepOf((arriving - across) * side), side)
+  return out
 }
 
 /**
- * From one perch up into a wide turn over the land and down onto another. The bird leaves the way it faces, climbs,
- * swings round a point beside the straight line between the two, and comes in low from behind where it will stand.
- * `side` is which way the turn goes (1 or -1), `height` how far above the higher perch it tops out.
+ * From one perch up over the land and down onto another. The bird leaves the way it faces, turns onto a straight
+ * line for the other, and turns again to come in over its own tail, so that it lands facing the way the perch faces;
+ * no turn is tighter than it can fly. `side` is which way it turns (1 or -1), `height` how far it tops out above
+ * the perches.
  */
 export function perchToPerch(from: Perch, to: Perch, ground: Ground, side = 1, height = 7): THREE.Vector3[] {
-  const [dx, dz] = [to.x - from.x, to.z - from.z]
-  const far = Math.max(Math.hypot(dx, dz), 1)
-  const [ux, uz] = [dx / far, dz / far]
-  const radius = clamp(far * 0.5, 5, 11)
-  // The middle of the turn stands off to one side of the way across
-  const [cx, cz] = [(from.x + to.x) / 2 - uz * side * radius * 0.7, (from.z + to.z) / 2 + ux * side * radius * 0.7]
-  const start = Math.atan2(from.x + Math.sin(from.face) * 3 - cx, from.z + Math.cos(from.face) * 3 - cz)
-  const points = [new THREE.Vector3(from.x, from.y, from.z), new THREE.Vector3(from.x + Math.sin(from.face) * 1.6, from.y + 0.7, from.z + Math.cos(from.face) * 1.6)]
-  const steps = 5
-  for (let i = 0; i <= steps; i++) {
-    const a = start + side * (i / steps) * Math.PI * 1.5
-    const rise = Math.sin(((i + 1) / (steps + 2)) * Math.PI)
-    points.push(new THREE.Vector3(cx + Math.sin(a) * radius, Math.max(from.y, to.y) + 2 + (height - 2) * rise, cz + Math.cos(a) * radius))
-  }
-  // In over its own tail, so that it lands facing the way the perch faces
-  points.push(new THREE.Vector3(to.x - Math.sin(to.face) * 3.2, to.y + 1.5, to.z - Math.cos(to.face) * 3.2))
-  points.push(new THREE.Vector3(to.x - Math.sin(to.face) * 0.9, to.y + 0.38, to.z - Math.cos(to.face) * 0.9))
+  const [fx, fz, gx, gz] = [Math.sin(from.face), Math.cos(from.face), Math.sin(to.face), Math.cos(to.face)]
+  const way = turns({ x: from.x + fx * LEAVE, z: from.z + fz * LEAVE }, from.face, { x: to.x - gx * ARRIVE, z: to.z - gz * ARRIVE }, to.face, side)
+  const points = [new THREE.Vector3(from.x, from.y, from.z), new THREE.Vector3(from.x + fx * 1.6, from.y + 0.7, from.z + fz * 1.6)]
+  way.forEach((spot, i) => {
+    const k = way.length > 1 ? i / (way.length - 1) : 0.5
+    const over = from.y + (to.y - from.y) * k + 2.4 + (height - 2.4) * Math.sin(k * Math.PI)
+    // Nothing in between may be under the snow, or skim it or a roof; at either end it is still on its way up or down
+    const clear = ground(spot.x, spot.z) + (i === 0 || i === way.length - 1 ? 2.4 : 4.5)
+    points.push(new THREE.Vector3(spot.x, Math.max(over, clear), spot.z))
+  })
+  points.push(new THREE.Vector3(to.x - gx * 3.2, to.y + 1.5, to.z - gz * 3.2))
+  points.push(new THREE.Vector3(to.x - gx * 0.9, to.y + 0.38, to.z - gz * 0.9))
   points.push(new THREE.Vector3(to.x, to.y, to.z))
-  // Nothing in between may be under the snow, or skim it or a roof
-  for (let i = 2; i < points.length - 2; i++) points[i].y = Math.max(points[i].y, ground(points[i].x, points[i].z) + 4.5)
   return points
 }
 

@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
-import { boneNamed, legAt, legBeats, turnAbout } from './quadruped'
+import { boneNamed, dutyFor, legAt, legBeats, reachFor, swingTo, turnAbout } from './quadruped'
 
 describe('a leg through its step', () => {
   it('pushes back on the ground and comes forward through the air', () => {
@@ -54,3 +54,34 @@ describe('turning a bone about an axis of the world', () => {
     expect(boneNamed(parent, 'R_knee')).toBeUndefined()
   })
 })
+
+describe('feet that keep their ground', () => {
+  it('swings the leg as far as carries a planted foot back by the ground the body covers meanwhile', () => {
+    for (const stride of [0.4, 0.9, 1.6]) {
+      const duty = dutyFor(stride, 0.33, 0.5)
+      const reach = reachFor(stride, duty, 0.33)
+      expect(2 * 0.33 * Math.sin(reach)).toBeCloseTo(stride * duty, 9)
+      expect(reach).toBeLessThanOrEqual(0.5 + 1e-9)
+    }
+  })
+
+  it('has the feet down for less of a long stride, and never for more than a walk has them', () => {
+    expect(dutyFor(0.3, 0.33)).toBeCloseTo(legAtDuty(), 2)
+    expect(dutyFor(1.6, 0.33)).toBeLessThan(dutyFor(0.9, 0.33))
+  })
+
+  it('carries the foot back at an even pace, and lifts it only once its share of the step is over', () => {
+    const [reach, duty] = [0.5, 0.4]
+    const at = [0.1, 0.2, 0.3].map((p) => Math.sin(swingTo(legAt(p, duty).swing, reach)))
+    expect(at[0] - at[1]).toBeCloseTo(at[1] - at[2], 9)
+    expect(legAt(0.39, duty).lift).toBe(0)
+    expect(legAt(0.7, duty).lift).toBeCloseTo(1, 6)
+  })
+})
+
+/** The share of a step a walking foot is down for: what a short stride gets */
+function legAtDuty(): number {
+  let down = 0
+  for (let i = 0; i < 1000; i++) if (legAt(i / 1000).lift === 0) down++
+  return down / 1000
+}

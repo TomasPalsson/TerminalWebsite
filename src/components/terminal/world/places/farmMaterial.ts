@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { SCAN_PARS, type Scans } from '../scans'
+import { SCAN_ALONG, SCAN_PARS, type Scans } from '../scans'
 import { Y0 } from './farmParts'
 import { LOOK } from './farmSurface'
 
@@ -7,17 +7,7 @@ const PARS = /* glsl */ `
   uniform sampler2D uScanSnow, uScanRock, uScanWood, uScanHay, uScanTurf;
   varying vec3 vLook;
   ${SCAN_PARS}
-  /** A scan laid on by its own corners: xyz which way the surface leans there, in the world; w how light it is */
-  vec4 scanAlong(sampler2D map, vec2 uv, vec3 at, vec3 n) {
-    vec3 seen = texture2D(map, uv).rgb - 0.5;
-    vec3 q0 = dFdx(at), q1 = dFdy(at);
-    vec2 s0 = dFdx(uv), s1 = dFdy(uv);
-    vec3 across = cross(q1, n), along = cross(n, q0);
-    vec3 t = across * s0.x + along * s1.x, b = across * s0.y + along * s1.y;
-    float size = max(dot(t, t), dot(b, b));
-    float fit = size == 0.0 ? 0.0 : inversesqrt(size);
-    return vec4((t * seen.x + b * seen.y) * fit, seen.z) * 2.0;
-  }
+  ${SCAN_ALONG}
 `
 
 /** Snow, stone and turf, told apart by colour and looked up from three sides, as scans.ts does for the other places */

@@ -2,10 +2,19 @@ import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { mergeParts } from '../../room/geometry'
 import { candleParts, candlesOn, duckParts, flameGeometry, screenParts, sundryParts } from './springProps'
-import { snowParts, stoneGeometry } from './springGeo'
+import { groundHeight, meltEdge, stillGeometry } from './springGeo'
 import { PUFFS, steamGeometry } from './springSteam'
 import { apart, outerStones, poolRadius, ringStones, CENTER, GROUND, SEAT, STEPS, stepDecks, stoneSolids, WATER } from './springShape'
 import { createWater, waterSheet } from './springWater'
+import { KIND } from './stoneSurface'
+
+/** Stand-ins for the scanned rocks, which the tests do not download: as many triangles each, welded and unwrapped as those are */
+const ROCKS = [0.9, 1.3].map((tall) => {
+  const g = new THREE.IcosahedronGeometry(1, 3).scale(1, tall, 1)
+  g.setIndex(Array.from({ length: g.attributes.position.count }, (_, i) => i))
+  return g
+})
+const still = () => stillGeometry(ROCKS, [...screenParts(), ...sundryParts(), ...candleParts(candlesOn())])
 
 const tris = (g: THREE.BufferGeometry) => (g.index ? g.index.count : g.attributes.position.count) / 3
 
@@ -48,11 +57,8 @@ describe('stones', () => {
 
 describe('cost', () => {
   it('stays inside the triangle budget', () => {
-    const candles = candlesOn()
-    const stone = tris(stoneGeometry())
-    const rough = tris(mergeParts([...snowParts(), ...screenParts(), ...sundryParts(), ...candleParts(candles)]))
-    const rest = tris(mergeParts(duckParts())) + tris(flameGeometry(candles)) + tris(waterSheet(0)) + PUFFS * 2
-    expect(stone + rough + rest).toBeLessThan(50000)
+    const rest = tris(mergeParts(duckParts())) + tris(flameGeometry(candlesOn())) + tris(waterSheet(0)) + PUFFS * 2
+    expect(tris(still()) + rest).toBeLessThan(50000)
   })
   it('has one steam instance a puff', () => {
     expect(steamGeometry().instanceCount).toBe(PUFFS)
@@ -77,5 +83,52 @@ describe('steam', () => {
       const [x, z] = [at.getX(i), at.getY(i)]
       expect(Math.hypot(x, z)).toBeLessThan(poolRadius(Math.atan2(z, x)))
     }
+  })
+})
+
+describe('what the ground and the stones are covered with', () => {
+  it('keeps the ground bare as far as the warmth reaches, and further where the steps come in', () => {
+    for (let a = -3; a < 3; a += 0.3) {
+      expect(meltEdge(a)).toBeGreaterThan(0.55)
+      expect(meltEdge(a)).toBeLessThan(2.3)
+    }
+    expect(meltEdge(STEPS)).toBeGreaterThan(meltEdge(STEPS + 1.5))
+  })
+
+  it('holds the water in with a rim higher than it stands, and sinks under the land at its edge', () => {
+    for (let a = -3; a < 3; a += 0.5) {
+      expect(groundHeight(0.12, a)).toBeGreaterThan(WATER)
+      expect(groundHeight(0.9, a)).toBeLessThan(WATER)
+      expect(groundHeight(3.6, a)).toBeLessThan(0)
+    }
+  })
+
+  it('lays snow only beyond the melt, and wets the stone by the water', () => {
+    const g = still()
+    const { position, aCoat, aLook } = g.attributes
+    let [snowed, wet] = [0, 0]
+    for (let i = 0; i < position.count; i++) {
+      const [x, z] = [position.getX(i), position.getZ(i)]
+      const a = Math.atan2(z, x)
+      const d = Math.hypot(x, z) - poolRadius(a)
+      if (aCoat.getY(i) > 0.5) {
+        snowed++
+        expect(d).toBeGreaterThan(meltEdge(a) - 0.31)
+      }
+      if (aLook.getZ(i) === KIND.rock && d < 0.25) {
+        wet++
+        expect(aCoat.getZ(i)).toBeGreaterThan(0.9)
+      }
+    }
+    expect(snowed).toBeGreaterThan(200)
+    expect(wet).toBeGreaterThan(200)
+  })
+
+  it('gives every corner what the shader reads', () => {
+    const g = still()
+    for (const name of ['position', 'normal', 'color', 'aLook', 'aCoat']) expect(g.attributes[name].count).toBe(g.attributes.position.count)
+    const kinds = new Set(Array.from({ length: g.attributes.aLook.count }, (_, i) => g.attributes.aLook.getZ(i)))
+    expect(kinds.has(KIND.rock)).toBe(true)
+    expect(kinds.has(KIND.cloth)).toBe(true)
   })
 })

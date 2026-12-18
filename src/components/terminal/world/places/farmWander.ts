@@ -196,7 +196,8 @@ export class Flock {
     if (!this.blocked(nx, nz) && this.clear(s, nx, nz)) {
       s.x = nx
       s.z = nz
-      s.gait += dt * GAIT_RATE
+      // The legs go round by the ground covered, not by the clock: slower while it is still turning to its way
+      s.gait += (reach / SPEED) * GAIT_RATE
       s.blocked = 0
       return
     }

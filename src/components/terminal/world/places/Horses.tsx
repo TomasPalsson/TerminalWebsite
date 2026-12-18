@@ -12,7 +12,7 @@ import { useCreature } from '../creatures/models'
 import { COATS, dress, undress } from './horsesCoat'
 import { HorseRig, type Carriage } from './horsesRig'
 import { playHorse } from './horsesSound'
-import { REACH_SINKS, bank, clipFor, collected, footing, paceFor, reachFor, smooth, type Footing } from './horsesStance'
+import { REACH_SINKS, WALK_COVERS, bank, clipFor, collected, footing, paceFor, reachFor, smooth, type Footing } from './horsesStance'
 import { Steam, SteamSim, type Breather } from './horsesSteam'
 import { Stride } from './horsesStride'
 import { HorseTouch, type Act } from './horsesTouch'
@@ -35,7 +35,7 @@ const APPLE = mergeParts([
 ])
 
 /** One horse on stage: the model's copy, the bones moved by hand, and what it keeps between frames */
-type Horse = { actor: Actor; rig: HorseRig; stride: Stride; size: number; ground: Footing; carriage: Carriage; breather: Breather; skins: THREE.MeshStandardMaterial[] }
+type Horse = { actor: Actor; rig: HorseRig; stride: Stride; size: number; covers: number; startAt: number; ground: Footing; carriage: Carriage; breather: Breather; skins: THREE.MeshStandardMaterial[] }
 
 type Model = ConstructorParameters<typeof Actor>[0]
 
@@ -50,12 +50,15 @@ function createHorse(model: Model, i: number): Horse {
   stride.learn((u) => actor.mixer.setTime(u * (walk?.duration ?? 1)))
   actor.mixer.setTime(0)
   actor.play('stand', { fade: 0 })
+  actor.update(0)
   const rig = new HorseRig(actor.root)
   return {
     actor,
     rig,
     stride,
     size: SIZES[i],
+    covers: stride.length / (walk?.duration ?? 1) || WALK_COVERS,
+    startAt: stride.nearest(),
     ground: { y: 0, pitch: 0, roll: 0 },
     carriage: { swish: 0, lift: 0, breath: 0, collect: 0 },
     breather: { nose: rig.nose, ahead: rig.ahead, speed: 0 },
@@ -90,9 +93,10 @@ function poseHorse(h: Horse, w: Wanderer, i: number, t: number, dt: number) {
   const reach = clip === 'walk' ? reachFor(w.speed, h.size) : 1
   h.actor.root.position.set(w.x, y - SUNK - (reach - 1) * REACH_SINKS * h.size, w.z)
   h.actor.root.rotation.set(pitch, w.heading, roll - bank(w.speed, w.turn) + sway)
-  h.actor.play(clip, { fade: 0.4 }).pace(clip === 'walk' ? paceFor(w.speed, h.size) : 1)
+  // It sets off from the moment of the walk that is most like the way it stands, and takes a little longer to come to rest
+  h.actor.play(clip, clip === 'walk' ? { fade: 0.4, from: h.startAt } : { fade: 0.6 }).pace(clip === 'walk' ? paceFor(w.speed, h.size, h.covers) : 1)
   h.actor.update(dt)
-  h.stride.reach(reach)
+  h.stride.reach(reach, h.actor.phaseOf('walk'), h.actor.weightOf('walk'))
   h.carriage.swish = 0.2 * Math.sin(t * 1.3 + i) * (1 - run) + 0.12 * run * Math.sin(t * 7 + i)
   h.carriage.lift = 0.04 + 0.1 * moving + 0.5 * run
   h.carriage.breath = Math.sin(t * (1.6 + 2.4 * run) + i * 1.9)

@@ -7,8 +7,10 @@ import type { Part } from '../../room/geometry'
  * reads it from `aLook`: x and y the place on the picture, in copies of it, z the number below.
  * plain: snow, stone and turf, told apart by colour and looked up from three sides. wood: bare timber, the grain along
  * the piece. paint: painted boards, the paint peeling. hay: a rolled bale. smooth: ice, glass and iron.
+ * The cabin and the campfire (dressLook.ts) add: bark, a log's skin; end, where it was sawn through, in rings;
+ * scan, a photographed thing that brings its own picture.
  */
-export const LOOK = { plain: 0, wood: 1, paint: 2, hay: 3, smooth: 4 } as const
+export const LOOK = { plain: 0, wood: 1, paint: 2, hay: 3, smooth: 4, bark: 5, end: 6, scan: 7 } as const
 export type Look = keyof typeof LOOK
 
 /** Metres one copy of the wood picture covers */
@@ -103,7 +105,7 @@ export function dressed(part: Part, shift = 0): THREE.BufferGeometry {
   const look = lookOf(part)
   const out = new Float32Array(g.attributes.position.count * 3)
   if (look === 'hay') unwrapTurned(g, out, true, shift)
-  else if (look === 'wood' || look === 'paint') {
+  else if (look === 'wood' || look === 'paint' || look === 'bark' || look === 'end') {
     if (part.shape.userData.sawn) unwrapSawn(g, out, shift)
     else unwrapTurned(g, out, false, shift)
   }

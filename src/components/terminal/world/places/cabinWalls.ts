@@ -3,6 +3,7 @@ import type { Part } from '../../room/geometry'
 import { box } from '../../room/geometry'
 import { seededRandom } from '../../random'
 import { board } from './cabinGeo'
+import { painted, sleek, stony, timber } from './dressLook'
 import { DOOR, FLOOR, GROUND, PITCH, RIDGE_Y, WALL_TOP, WINDOW, X_OUT, Z_MID, Z_NORTH, Z_SOUTH } from './cabinDims'
 
 /** An opening in a wall, in the face's own u (along) and y */
@@ -61,12 +62,15 @@ function faceBoards(face: Face, seed: number): Part[] {
       })
     }
   }
-  return parts
+  return timber(parts)
 }
+
+/** White paint on the casings, as on every black house up here; it has had many winters */
+const CASING = '#e2ded2'
 
 /** Posts at the corners, the window's and the door's casings, the sill and the doorstep stone */
 function trims(): Part[] {
-  const dark = '#17181b'
+  const dark = CASING
   const corners = [[-1, Z_NORTH], [1, Z_NORTH], [-1, Z_SOUTH], [1, Z_SOUTH]].map(
     ([sx, z]): Part => ({ shape: box(0.2, WALL_TOP - GROUND + 0.25, 0.2, 0.02), color: '#1b1c1f', at: [sx * X_OUT, (WALL_TOP + GROUND) / 2 + 0.1, z] })
   )
@@ -88,7 +92,9 @@ function trims(): Part[] {
     { shape: new THREE.TorusGeometry(0.21, 0.03, 6, 20), color: '#2a2c31', at: [sx * (X_OUT + 0.02), ATTIC_Y, Z_MID], turn: [0, Math.PI / 2, 0] },
     { shape: new THREE.CircleGeometry(0.19, 20), color: '#0c0c0e', at: [sx * (X_OUT + 0.004), ATTIC_Y, Z_MID], turn: [0, sx * (Math.PI / 2), 0] },
   ])
-  return [...corners, ...window, ...door, ...attic]
+  const step = door.pop() as Part
+  const sill = window.pop() as Part
+  return [...timber([...corners, sill]), ...painted([...window, ...door]), stony(step), ...sleek(attic)]
 }
 
 /** Steel bars at the window's quarters, set in the middle of the wall's thickness */
@@ -102,7 +108,7 @@ function mullions(): Part[] {
     { shape: box(0.05, WINDOW.h, 0.06, 0.004), color: steel, at: [WINDOW.w / 2, WINDOW.y, WINDOW.z] },
     { shape: box(WINDOW.w, 0.04, 0.06, 0.004), color: steel, at: [WINDOW.x, WINDOW.y + 0.31, WINDOW.z] },
   ]
-  return [...bars, ...frame]
+  return sleek([...bars, ...frame])
 }
 
 /** The walls, standing round the room */

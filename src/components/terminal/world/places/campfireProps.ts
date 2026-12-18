@@ -1,7 +1,9 @@
 import * as THREE from 'three'
 import { box, lathe, rod, tube, type Part } from '../../room/geometry'
 import { seededRandom } from '../../random'
-import { logGeometry, placed, rodBetween, snowGeometry, stoneGeometry, type V3 } from './campfireForms'
+import { placed, rodBetween, sawnLog, snowGeometry, type V3 } from './campfireForms'
+import { sleek, type Standing } from './dressLook'
+import { billet, laid } from './firewood'
 
 const SNOW = '#dfe9f5'
 const IRON = '#17181b'
@@ -21,11 +23,11 @@ export function tripodParts(): Part[] {
   // Hemp lashing at the join
   parts.push({ shape: rod(0.056, 0.05, 10), color: '#6d5a3c', at: [APEX[0], APEX[1] + 0.02, 0] })
   const link = new THREE.TorusGeometry(0.018, 0.0048, 5, 8).scale(1, 1.6, 1)
-  for (let i = 0; i < 14; i++) parts.push({ shape: link, color: IRON, at: [APEX[0], APEX[1] - 0.1 - i * 0.052, 0], turn: [0, i % 2 ? Math.PI / 2 : 0, 0] })
+  for (let i = 0; i < 14; i++) parts.push(sleek({ shape: link, color: IRON, at: [APEX[0], APEX[1] - 0.1 - i * 0.052, 0], turn: [0, i % 2 ? Math.PI / 2 : 0, 0] }))
   return parts
 }
 
-/** A blue enamel camp kettle gone black on the bottom, with a bent wire handle and a long spout */
+/** A cast-iron camp kettle, sooted black from the bottom up, with a bent wire handle and a long spout */
 export function kettleParts(): Part[] {
   const body = lathe([[0.001, 0], [0.12, 0], [0.145, 0.025], [0.16, 0.09], [0.148, 0.17], [0.112, 0.215], [0.09, 0.225], [0.001, 0.225]], 22)
   const soot = lathe([[0.001, -0.002], [0.124, -0.002], [0.149, 0.026], [0.157, 0.062], [0.001, 0.062]], 22)
@@ -35,18 +37,18 @@ export function kettleParts(): Part[] {
     return [Math.cos(a) * 0.16, 0.2 + Math.sin(a) * 0.21, 0]
   })
   const parts: Part[] = [
-    { shape: body, color: '#27424d' },
-    { shape: soot, color: '#0d0e10' },
-    { shape: lid, color: '#2b4752' },
+    { shape: body, color: '#17181a' },
+    { shape: soot, color: '#050506' },
+    { shape: lid, color: '#1c1d20' },
     { shape: new THREE.SphereGeometry(0.02, 10, 8), color: IRON, at: [0, 0.26, 0] },
     { shape: tube(handle, 0.0062, 6, 26), color: IRON },
-    rodBetween([0.13, 0.06, 0], [0.31, 0.205, 0], 0.036, '#27424d', 0.016, 12),
+    rodBetween([0.13, 0.06, 0], [0.31, 0.205, 0], 0.036, '#17181a', 0.016, 12),
     { shape: new THREE.TorusGeometry(0.018, 0.005, 6, 10).scale(1, 1.4, 1), color: IRON, at: [0, 0.415, 0], turn: [0, Math.PI / 2, 0] },
     { shape: new THREE.TorusGeometry(0.016, 0.0045, 6, 10), color: IRON, at: [-0.158, 0.215, 0], turn: [Math.PI / 2, 0, 0] },
   ]
   // A dent and a worn patch: it has been hung on this fire many nights
-  parts.push({ shape: new THREE.SphereGeometry(0.03, 8, 6).scale(1, 0.4, 1), color: '#1a2d35', at: [0.02, 0.12, 0.156] })
-  return placed(parts, [KETTLE_AT[0], KETTLE_AT[1] - 0.12, 0], [0, 0.12, 0])
+  parts.push({ shape: new THREE.SphereGeometry(0.03, 8, 6).scale(1, 0.4, 1), color: '#111214', at: [0.02, 0.12, 0.156] })
+  return placed(sleek(parts), [KETTLE_AT[0], KETTLE_AT[1] - 0.12, 0], [0, 0.12, 0])
 }
 
 /** A little concert ukulele standing on its end, waist and hole and strings; built upright, face toward +z */
@@ -63,11 +65,14 @@ export function ukuleleParts(): Part[] {
   ]
   for (let i = 0; i < 4; i++) {
     const x = (i - 1.5) * 0.0085
-    parts.push(rodBetween([x, 0.05, 0.04], [x, 0.47, 0.016], 0.0008, '#b9b8ae', 0.0008, 4))
+    parts.push(sleek(rodBetween([x, 0.05, 0.04], [x, 0.47, 0.016], 0.0008, '#b9b8ae', 0.0008, 4)))
     parts.push({ shape: new THREE.SphereGeometry(0.0085, 6, 5), color: '#a69c7e', at: [(i < 2 ? -0.03 : 0.03), 0.49 + (i % 2) * 0.024, -0.006] })
   }
   return parts
 }
+
+const BARKS = ['#3b2a1d', '#45321f', '#322418', '#4a3824']
+const SAWN = ['#c9a472', '#b08a5a', '#d8b888', '#9c7a50']
 
 /** Split firewood stacked in rows along x, ends toward -z and +z; snow lying on top */
 export function stackParts(seed: number): Part[] {
@@ -78,29 +83,33 @@ export function stackParts(seed: number): Part[] {
     for (let i = 0; i < count; i++) {
       const r = 0.058 + random() * 0.022
       const x = (i - (count - 1) / 2) * 0.158 + (random() - 0.5) * 0.02
-      const wood = ['#3b2a1d', '#45321f', '#322418', '#4a3824'][Math.floor(random() * 4)]
-      const len = 0.5 + random() * 0.12
-      const at: V3 = [x, 0.07 + layer * 0.128, (random() - 0.5) * 0.06]
-      const turn: V3 = [0, Math.PI / 2 + (random() - 0.5) * 0.12, 0]
-      parts.push({ shape: logGeometry(len, r, random() * 50, { sides: 8, steps: 1, ends: 0.3 }), color: wood, at, turn })
-      // Pale split faces at both ends: what makes a woodpile read as one
-      parts.push(...placed([0.5, -0.5].map((side): Part => ({ shape: rod(r * 0.82, 0.012, 8), color: random() > 0.5 ? '#a98558' : '#94724a', at: [side * (len - 0.012), 0, 0], turn: [0, 0, Math.PI / 2] })), at, turn))
+      const cut = random()
+      // Halves and wedges come off thicker logs, so they fill the same room in the stack
+      const [share, grow] = cut < 0.35 ? [1, 1] : cut < 0.8 ? [0.5, 1.3] : [0.36, 1.45]
+      const piece = billet(r * grow, 0.5 + random() * 0.12, share, BARKS[Math.floor(random() * 4)], SAWN[Math.floor(random() * 4)])
+      parts.push(...laid(piece, [x, 0.07 + layer * 0.128, (random() - 0.5) * 0.06], [Math.PI / 2 + (random() - 0.5) * 0.08, 0, (random() - 0.5) * 0.12], random() * Math.PI * 2))
     }
   })
-  parts.push({ shape: snowGeometry(0.62, 0.34, 0.1, 3 + seed, 4), color: SNOW, at: [0, 0.82, 0] })
-  parts.push({ shape: snowGeometry(0.3, 0.2, 0.06, 7 + seed), color: SNOW, at: [0.38, 0.7, 0.05] })
+  parts.push({ shape: snowGeometry(0.62, 0.34, 0.1, 3 + seed, 4), color: SNOW, at: [0, 0.765, 0] })
+  parts.push({ shape: snowGeometry(0.3, 0.2, 0.06, 7 + seed), color: SNOW, at: [0.38, 0.655, 0.05] })
   parts.push({ shape: snowGeometry(0.9, 0.5, 0.12, 9 + seed, 4), color: SNOW, at: [0, 0.0, 0] })
   return parts
 }
 
-/** A tree stump for chopping with an axe left in it, its head dulled, its helve pale from hands */
+/** A tree stump for chopping: bark round it, its top sawn flat and scarred, snow on the side the hatchet is not */
 export function stumpParts(): Part[] {
   return [
-    { shape: logGeometry(0.42, 0.22, 4, { sides: 16, steps: 6 }), color: '#3a2b1e', at: [0, 0.21, 0], turn: [0, 0, Math.PI / 2] },
-    { shape: snowGeometry(0.17, 0.17, 0.045, 2), color: SNOW, at: [-0.04, 0.42, 0.03] },
-    { shape: box(0.13, 0.085, 0.02, 0.006), color: '#303338', at: [0.0, 0.445, 0], turn: [0, 0, 0.5] },
-    rodBetween([-0.02, 0.46, 0], [-0.24, 0.95, 0], 0.017, '#6d4f32', 0.012, 8),
+    ...placed(sawnLog(0.42, 0.22, 4, { sides: 16, steps: 6 }, '#3a2b1e', '#a88a60'), [0, 0.21, 0], [0, 0, Math.PI / 2]),
+    { shape: snowGeometry(0.13, 0.13, 0.04, 2), color: SNOW, at: [-0.07, 0.42, 0.06] },
   ]
+}
+
+/** Where the scanned hatchet stands on that stump, in the stump's own metres: struck into its top, helve up and out */
+export function hatchetOn(): Standing {
+  const [lean, scale] = [2.2, 1.75]
+  // The bit's edge, in the hatchet's own metres, is what meets the wood
+  const [y, z] = [0.23 * scale, 0.048 * scale]
+  return { at: [0.03, 0.39 - (y * Math.cos(lean) - z * Math.sin(lean)), -(y * Math.sin(lean) + z * Math.cos(lean))], turn: [lean, 0, 0], scale }
 }
 
 /** Three sticks pushed into the snow, leaning toward the fire, a marshmallow on each; one toasted, one burnt */
@@ -118,24 +127,10 @@ export function stickParts(): Part[] {
 /** A tin mug and a few stones' worth of small things for the log's end; stood on the ground */
 export function mugParts(): Part[] {
   return [
-    { shape: lathe([[0.001, 0], [0.04, 0], [0.043, 0.01], [0.047, 0.09], [0.044, 0.095], [0.04, 0.09], [0.001, 0.02]], 16), color: '#8a8f94' },
-    { shape: new THREE.TorusGeometry(0.025, 0.005, 6, 12, Math.PI), color: '#8a8f94', at: [0.045, 0.05, 0], turn: [0, 0, -Math.PI / 2] },
+    ...sleek([
+      { shape: lathe([[0.001, 0], [0.04, 0], [0.043, 0.01], [0.047, 0.09], [0.044, 0.095], [0.04, 0.09], [0.001, 0.02]], 16), color: '#8a8f94' },
+      { shape: new THREE.TorusGeometry(0.025, 0.005, 6, 12, Math.PI), color: '#8a8f94', at: [0.045, 0.05, 0], turn: [0, 0, -Math.PI / 2] },
+    ]),
     { shape: snowGeometry(0.036, 0.036, 0.01, 1), color: '#4a2f1d', at: [0, 0.082, 0] },
   ]
-}
-
-/** Stones with soot-blackened inside faces ringed round the fire; the outer ones wearing snow */
-export function ringParts(): Part[] {
-  const random = seededRandom(51)
-  const count = 12
-  const parts: Part[] = []
-  for (let i = 0; i < count; i++) {
-    const a = (i / count) * Math.PI * 2 + (random() - 0.5) * 0.2
-    const r = 0.86 + (random() - 0.5) * 0.12
-    const [w, h, d] = [0.17 + random() * 0.07, 0.11 + random() * 0.07, 0.15 + random() * 0.05]
-    const at: V3 = [Math.sin(a) * r, h * 0.28, Math.cos(a) * r]
-    parts.push({ shape: stoneGeometry(w, h, d, i * 3.1, 3), color: ['#3a3b40', '#4a4b50', '#2c2d31', '#54555a', '#403f3e'][i % 5], at, turn: [0, a + random(), 0] })
-    if (i % 3 !== 0) parts.push({ shape: snowGeometry(w * 0.62, d * 0.62, 0.04, i), color: SNOW, at: [at[0] + Math.sin(a) * 0.03, at[1] + h * 0.55, at[2] + Math.cos(a) * 0.03] })
-  }
-  return parts
 }

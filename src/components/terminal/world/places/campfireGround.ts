@@ -23,6 +23,7 @@ const FRAG = /* glsl */ `
   uniform float uTime;
   uniform float uHeat;
   uniform vec3 uAuroraTint;
+  uniform sampler2D uBurnt;
   varying vec2 vL;
   ${NOISE}
   ${FOG_PARS}
@@ -35,8 +36,10 @@ const FRAG = /* glsl */ `
     float bare = 1.0 - smoothstep(reach - 0.8, reach, edge);
     float slush = smoothstep(0.35, 0.95, 1.0 - bare);
     float grain = fbm(vL * 6.0);
-    vec3 mud = vec3(0.032, 0.024, 0.02) * (0.5 + 1.2 * grain);
-    vec3 ash = vec3(0.04, 0.038, 0.036) * (0.5 + 0.9 * fbm(vL * 9.0));
+    // Photographed burnt ground: charred twigs, cinders and scorched earth, twice over so its repeat does not show
+    vec3 burnt = mix(texture2D(uBurnt, vL * 0.62).rgb, texture2D(uBurnt, vec2(vL.y, -vL.x) * 0.27 + 0.4).rgb, 0.35);
+    vec3 mud = burnt * burnt * 0.9 * (0.6 + 0.8 * grain);
+    vec3 ash = (vec3(0.012) + burnt * 0.12) * (0.5 + 0.9 * fbm(vL * 9.0));
     vec3 col = mix(mud, ash, 1.0 - smoothstep(0.7, 1.35, d));
     // Wet, half-frozen slush at the edge where snow melted and set again
     vec3 ice = vec3(0.42, 0.5, 0.58) * (0.5 + 0.5 * fbm(vL * 4.0 + 9.0));
@@ -64,12 +67,12 @@ const FRAG = /* glsl */ `
 `
 
 /** Trodden earth and slush with the fire's glow on the snow around it, premultiplied so one pass does both */
-export const groundMaterial = () => {
+export const groundMaterial = (burnt: THREE.Texture) => {
   const material = glowing({
     vertexShader: VERT,
     fragmentShader: FRAG,
     blend: 'normal',
-    uniforms: { uHeat: fireUniforms.uHeat, uAuroraTint: worldUniforms.uAuroraTint },
+    uniforms: { uHeat: fireUniforms.uHeat, uAuroraTint: worldUniforms.uAuroraTint, uBurnt: { value: burnt } },
   })
   material.premultipliedAlpha = true
   material.polygonOffset = true

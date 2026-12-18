@@ -62,23 +62,6 @@ export function outerStones(): Stone[] {
   return list
 }
 
-export type Lip = { x: number; z: number; sx: number; sy: number; sz: number; turn: number; seed: number }
-
-/** Snow that has melted back from the water in soft rounded lips */
-export function snowLips(): Lip[] {
-  const random = seededRandom(5)
-  const list: Lip[] = []
-  const count = 46
-  for (let i = 0; i < count; i++) {
-    const a = (i / count) * Math.PI * 2 - Math.PI + (random() - 0.5) * 0.12
-    if (apart(a, STEPS) < 0.5) continue
-    const sx = 0.4 + random() * 0.38
-    const [x, z] = polar(a, poolRadius(a) + 1.2 + random() * 0.45)
-    list.push({ x, z, sx, sy: 0.06 + random() * 0.06, sz: sx * (0.5 + random() * 0.3), turn: a + Math.PI / 2 + (random() - 0.5) * 0.6, seed: 90 + i })
-  }
-  return list
-}
-
 /** World-space circles for the larger stones only */
 export const stoneSolids = (stones: Stone[]): Solid[] =>
   stones.filter((s) => s.big).map((s) => ({ x: CENTER.x + s.x, z: CENTER.z + s.z, r: s.sx * 0.8 }))

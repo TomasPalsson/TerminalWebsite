@@ -16,6 +16,9 @@ describe('how a horse stands and goes', () => {
     expect(paceFor(0.5) * WALK_COVERS).toBeCloseTo(0.5, 5)
     // A smaller horse takes more steps over the same ground
     expect(paceFor(WALK_SPEED, 0.9)).toBeGreaterThan(paceFor(WALK_SPEED, 1))
+    // A stride measured longer than the usual one is stepped more slowly, and a horse that barely moves barely steps
+    expect(paceFor(WALK_SPEED, 1, 1.1) * 1.1).toBeCloseTo(WALK_SPEED, 5)
+    expect(paceFor(0.05)).toBeLessThan(0.1)
   })
 
   it('tolts with quicker steps than the walk, but not a blur of them', () => {

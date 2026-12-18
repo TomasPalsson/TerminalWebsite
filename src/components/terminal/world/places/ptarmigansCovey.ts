@@ -17,6 +17,8 @@ export const SPREAD = 2.2
 export const SPEED = 10
 export const BEATS = 13
 const WALK = 0.3
+/** Radians a second a bird in the air can swing its body round */
+const SWING = 18
 
 type Doing = 'stand' | 'peck' | 'look' | 'walk'
 type Flight = { x0: number; z0: number; y0: number; x1: number; z1: number; y1: number; t: number; dur: number; high: number; bow: number }
@@ -57,11 +59,16 @@ const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
 const towards = (from: number, to: number, k: number) => from + (to - from) * Math.min(1, k)
 
-/** How far along its flight a bird is after a share `u` of the time: up to speed in a few wingbeats, then slowing all the way in */
+/** The share of a flight spent getting up to speed */
+const SPRING = 0.1
+/**
+ * How far along its flight a bird is after a share `u` of the time: up to speed in a few wingbeats, then slowing all
+ * the way in. The start only stretches time, so the bird is never faster than it would be had it left at full speed.
+ */
 export function along(u: number): number {
   const t = clamp(u, 0, 1)
-  const start = Math.min(1, t / 0.18)
-  return (1 - (1 - t) ** 1.6) * start * start * (3 - 2 * start)
+  const begun = ((1 + SPRING * SPRING) * t ** 3) / (t * t + SPRING * SPRING)
+  return 1 - (1 - begun) ** 1.6
 }
 /** How high above the snow, 0..1, at a share `s` of the way: up steeply, the top a third of the way, then a long slant down */
 export const rise = (s: number) => Math.sin(Math.PI * clamp(s, 0, 1) ** 0.7)
@@ -175,7 +182,6 @@ export class Covey {
     }
     b.aloft = true
     b.leaveIn = Infinity
-    b.yaw = Math.atan2(x1 - b.x, z1 - b.z)
     if (this.flying === 1) this.emit('whirr', i)
   }
 
@@ -193,8 +199,10 @@ export class Covey {
     const y = Math.max(this.ground.height(x, z), f.y0 + (f.y1 - f.y0) * s) + f.high * rise(s)
     const run = Math.hypot(x - b.x, z - b.z)
     if (run > 1e-5) {
-      b.bank = towards(b.bank, clamp(wrap(Math.atan2(x - b.x, z - b.z) - b.yaw) / h, -1, 1) * -0.5, h * 6)
-      b.yaw = Math.atan2(x - b.x, z - b.z)
+      const turn = wrap(Math.atan2(x - b.x, z - b.z) - b.yaw)
+      b.bank = towards(b.bank, clamp(turn / h, -1, 1) * -0.5, h * 6)
+      // Follows its way exactly once it is going; coming off the snow it swings round to it in a wingbeat or two
+      b.yaw += clamp(turn, -SWING * h, SWING * h)
       b.pitch = towards(b.pitch, clamp(Math.atan2(y - b.y, run), -0.5, 0.75), h * 9)
     }
     Object.assign(b, { x, y, z })

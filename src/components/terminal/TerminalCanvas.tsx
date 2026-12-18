@@ -40,11 +40,13 @@ function LoadingOverlay({ progress }: { progress: number }) {
 /** Offered once the lightest setting still crawls, e.g. without any graphics card */
 function SlowHint() {
   const tooSlow = useSceneStore((s) => s.quality === 'minimal' && s.fps > 0 && s.fps < 15)
+  // Outdoors the top row is the lights, the map and the way back to the terminal: on a phone this would lie over them
+  const outdoors = useSceneStore((s) => s.place === 'world')
   if (!tooSlow) return null
   return (
     <a
       href="/terminal"
-      className="absolute top-3 right-3 z-20 px-3 py-1.5 font-mono text-xs rounded-sm bg-black/80 border border-terminal/50 text-terminal transition hover:bg-terminal hover:text-black"
+      className={`absolute right-3 z-20 px-3 py-1.5 font-mono text-xs rounded-sm bg-black/80 border border-terminal/50 text-terminal transition hover:bg-terminal hover:text-black ${outdoors ? 'top-14' : 'top-3'}`}
     >
       Running slowly? Open the 2D terminal
     </a>

@@ -40,6 +40,7 @@ export class OwlRig {
   private dur = 2.6
   private to: number
   private readonly from = new THREE.Vector3()
+  private fromYaw = 0
   private gaze = 0
   private gazeGoal = 0
   private gazeIn = 0
@@ -112,6 +113,7 @@ export class OwlRig {
     const others = this.perches.map((_, i) => i).filter((i) => i !== this.at)
     this.to = others[Math.floor(Math.random() * others.length)]
     this.from.copy(this.root.position)
+    this.fromYaw = this.root.rotation.y
     const goal = this.perches[this.to]
     this.dur = 2.2 + Math.hypot(goal.x - this.from.x, goal.z - this.from.z) * 0.07
     this.phase = 'fly'
@@ -133,7 +135,9 @@ export class OwlRig {
     const arch = Math.sin(Math.PI * u) * (1.2 + Math.hypot(dx, dz) * 0.05) - Math.sin(Math.min(1, u * 5) * Math.PI) * 0.45
     this.root.position.set(lerp(this.from.x, dest.x, e), lerp(this.from.y, dest.y, e) + arch, lerp(this.from.z, dest.z, e))
     const heading = Math.atan2(dx, dz)
-    this.root.rotation.y = heading + wrap(dest.face - heading) * ease(clamp01((u - 0.82) / 0.18))
+    // It swings round to its way as it drops off the branch, and round to face out again as it flares
+    const swung = this.fromYaw + wrap(heading - this.fromYaw) * ease(clamp01(u / 0.16))
+    this.root.rotation.y = swung + wrap(dest.face - heading) * ease(clamp01((u - 0.82) / 0.18))
     // In the middle it glides: the beat is all but stopped while the wings are level
     const level = Math.abs(flying.progress - 0.36) < 0.06
     flying.pace(u > 0.4 && u < 0.62 && level ? 0.06 : 1.5)

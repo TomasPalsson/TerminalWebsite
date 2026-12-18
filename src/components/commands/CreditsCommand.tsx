@@ -3,9 +3,13 @@ import Command from './Command'
 
 export type Credit = { file: string; title: string; author: string; licence: string; url: string; note?: string }
 
-/** Written by scripts/bake-creatures.mjs and scripts/bake-sounds.mjs: one entry for each thing that is somebody else's work */
-const LISTS: [string, string][] = [
+/**
+ * One entry for each thing that is somebody else's work. The first and the last are written by scripts/bake-creatures.mjs
+ * and scripts/bake-sounds.mjs; the scans are kept by hand (their bake scripts name the Poly Haven asset behind each file).
+ */
+export const LISTS: [string, string][] = [
   ['Models in the world outside', '/models/world/credits.json'],
+  ['Scanned props and surfaces outside', '/models/world/credits-scans.json'],
   ['Recordings', '/audio/world/credits.json'],
 ]
 

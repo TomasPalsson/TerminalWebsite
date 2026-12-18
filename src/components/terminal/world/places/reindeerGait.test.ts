@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { GRAZE, LEG, dutyOf, legAt, neckFor, reachOf, scrapeAt, strideOf, trotOf } from './reindeerGait'
+import { GRAZE, HIND_LEG, LEG, dropOf, dutyOf, legAt, neckFor, reachOf, scrapeAt, strideOf, trotOf } from './reindeerGait'
 import { TROT, WALK } from './reindeerHerd'
 
 describe('a reindeer\'s gaits', () => {
@@ -19,10 +19,23 @@ describe('a reindeer\'s gaits', () => {
     // While down, a hoof moves back under the body by the leg's whole swing: that has to be the ground covered
     const covered = strideOf(speed) * dutyOf(speed)
     expect(2 * LEG * Math.sin(reachOf(speed))).toBeCloseTo(covered, 5)
+    // The hind legs are shorter and swing further to cover the same ground
+    expect(2 * HIND_LEG * Math.sin(reachOf(speed, 1, HIND_LEG))).toBeCloseTo(covered, 5)
+  })
+
+  it('carries the body as high as the planted leg of a pair lets it, and where it was while both are in the air', () => {
+    const [duty, reach] = [0.6, 0.5]
+    // One leg straight down under the body, the other in the air: nothing to give
+    expect(dropOf(duty / 2, duty + 0.2, duty, reach, 9)).toBeCloseTo(0, 9)
+    // One just set down at full reach: as much lower as a leg at that slant stands
+    expect(dropOf(0, duty + 0.2, duty, reach, 9)).toBeCloseTo(1 - Math.cos(reach), 9)
+    // Both down, one coming and one going: the mean of the two
+    expect(dropOf(0, duty / 2, duty, reach, 9)).toBeCloseTo((1 - Math.cos(reach)) / 2, 9)
+    expect(dropOf(0.7, 0.8, 0.4, reach, 0.123)).toBe(0.123)
   })
 
   it('reaches no further than a leg can', () => {
-    expect(reachOf(9)).toBeLessThanOrEqual(0.7)
+    expect(reachOf(9)).toBeLessThanOrEqual(0.78)
     expect(reachOf(0)).toBe(0)
   })
 

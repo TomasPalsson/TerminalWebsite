@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
-import { mergeParts } from '../../room/geometry'
 import { SEAT_ANGLES, crackleGain, fireState, flareEnvelope, flicker, HEARD, nextCrackleDelay, panOf, seatAt, steamLevel } from './campfireMath'
+import { sawnLog } from './campfireForms'
+import { hatchetOn, stackParts } from './campfireProps'
 import { staticParts, solidsAround } from './campfireSet'
+import { lookOf, mergeDressed } from './farmSurface'
 import { coalsGeometry, sparkGeometry, AMBIENT_SPARKS, BURST_SPARKS } from './campfireEmbers'
 import { flameGeometry } from './campfireFlame'
 import { smokeGeometry, SMOKE_PUFFS, STEAM_PUFFS } from './campfireSmoke'
@@ -79,12 +81,37 @@ describe('the camp', () => {
   })
 
   it('stays inside the budget with its shadows', () => {
-    const statics = tris(mergeParts(staticParts()))
+    // The scanned ring of stones and the hatchet come to 4400 more
+    const statics = tris(mergeDressed(staticParts())) + 4400
     expect(statics).toBeLessThan(29000)
     expect(statics + tris(coalsGeometry()) + tris(flameGeometry())).toBeLessThan(33000)
   })
 })
 
+describe('what lies about', () => {
+  it('saws a log square: bark round it and rings at both ends, lying along x', () => {
+    const parts = sawnLog(1.4, 0.2, 3, { sides: 12, steps: 4 }, '#3d2e22', '#b3936a')
+    expect(parts.map(lookOf)).toEqual(['bark', 'end', 'end'])
+    const g = mergeDressed(parts)
+    g.computeBoundingBox()
+    expect(g.boundingBox!.max.x - g.boundingBox!.min.x).toBeGreaterThan(1.4)
+    expect(g.boundingBox!.max.x - g.boundingBox!.min.x).toBeLessThan(1.42)
+    expect(g.boundingBox!.max.y).toBeLessThan(0.26)
+  })
+  it('stacks split firewood that shows its ends, under snow that lies on it', () => {
+    const parts = stackParts(3)
+    expect(parts.filter((p) => lookOf(p) === 'end')).toHaveLength(64)
+    expect(parts.filter((p) => lookOf(p) === 'bark')).toHaveLength(32)
+    const top = Math.max(...parts.filter((p) => lookOf(p) === 'bark').map((p) => p.at?.[1] ?? 0))
+    const snow = parts.filter((p) => lookOf(p) === 'plain').map((p) => p.at?.[1] ?? 0)
+    expect(Math.max(...snow) - top).toBeLessThan(0.08)
+  })
+  it('strikes the hatchet into the top of the stump', () => {
+    const { at, scale = 1 } = hatchetOn()
+    expect(Math.hypot(at[0], at[2])).toBeLessThan(0.3 * scale)
+    expect(at[1]).toBeGreaterThan(0)
+  })
+})
 describe('the effects', () => {
   it('moves sparks by seed alone, on the GPU', () => {
     const g = sparkGeometry()

@@ -3,11 +3,12 @@
 import React, { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
-import { mergeParts } from '../../room/geometry'
 import { sceneStore } from '../../sceneStore'
 import { Touchable } from '../../touch/Touchable'
 import type { Touch } from '../../touch/touches'
 import { useSolids } from '../colliders'
+import { meshesOf, useCreature } from '../creatures/models'
+import { useScans } from '../scans'
 import { useLamp, type Lamp } from '../lamps'
 import { seat, sitDown } from '../seat'
 import { levelOf } from '../terrain'
@@ -19,7 +20,8 @@ import {
   FIRE, HEARD, LOG_LENGTH, SEAT_EYES, crackleGain, fireLevel, fireState, flareEnvelope, nextCrackleDelay, panOf, seatAt, steamLevel,
 } from './campfireMath'
 import { KETTLE_AT } from './campfireProps'
-import { solidsAround, spot, staticParts, ukuleleBase } from './campfireSet'
+import { scannedParts, solidsAround, spot, staticParts, ukuleleBase } from './campfireSet'
+import { dressedWith, propPictures } from './dressLook'
 import { fireUniforms, heatedMaterial } from './campfireShaders'
 import { crackle } from './campfireSound'
 import { smokeGeometry, smokeMaterial } from './campfireSmoke'
@@ -28,14 +30,19 @@ const [FX, FZ] = [FIRE.x, FIRE.z]
 const GROUND = levelOf('campfire')
 const SOLIDS = solidsAround(FX, FZ)
 
+/** The photograph of burnt ground, as camp.glb carries it on a square of its own */
+const burntPicture = (model: THREE.Object3D) => ((meshesOf(model).find((mesh) => mesh.name === 'ground') as THREE.Mesh).material as THREE.MeshStandardMaterial).map as THREE.Texture
+
 /** Everything drawn, built once: six meshes */
 function useFireParts() {
+  const scans = useScans()
+  const { scene: camp } = useCreature('camp')
   const parts = useMemo(
     () => ({
-      statics: mergeParts(staticParts()),
-      heated: heatedMaterial(new THREE.Vector3(FX, GROUND + 0.4, FZ)),
+      statics: dressedWith(staticParts(), scannedParts(camp)),
+      heated: heatedMaterial(new THREE.Vector3(FX, GROUND + 0.4, FZ), { scans, props: propPictures(camp) }),
       ground: groundGeometry(),
-      groundMaterial: groundMaterial(),
+      groundMaterial: groundMaterial(burntPicture(camp)),
       coals: coalsGeometry(),
       coalsMaterial: coalsMaterial(),
       flames: flameGeometry(),
@@ -45,7 +52,7 @@ function useFireParts() {
       smoke: smokeGeometry(),
       smokeMaterial: smokeMaterial(),
     }),
-    []
+    [scans, camp]
   )
   useEffect(
     () => () => Object.values(parts).forEach((p) => (p as THREE.BufferGeometry | THREE.Material).dispose()),

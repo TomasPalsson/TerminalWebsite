@@ -1,8 +1,8 @@
 import * as THREE from 'three'
 import { Actor } from '../creatures/actor'
 import { snowLit } from '../creatures/models'
-import { boneNamed, legAt, legBeats, turnAbout, type Legs } from '../creatures/quadruped'
-import { STROLL, type CatState } from './catMind'
+import { boneNamed, dutyFor, legAt, legBeats, reachFor, swingTo, turnAbout, type Legs } from '../creatures/quadruped'
+import type { CatState } from './catMind'
 
 type Model = { scene: THREE.Object3D; animations: THREE.AnimationClip[] }
 type Bone = THREE.Object3D | undefined
@@ -21,8 +21,8 @@ const LEG_BONES: Legs<string[]> = [
 const FOLD: Legs<[number, number]> = [[0.7, 0.4], [0.7, 0.4], [0.35, -0.55], [0.35, -0.55]]
 /** Metres covered in one round of the legs */
 const STRIDE = 0.34
-/** How far the legs swing at a stroll, radians */
-const REACH = 0.3
+/** The furthest a leg swings either way, radians, and hip to paw in metres until the model's own legs have been measured */
+const [WIDEST, LEG] = [0.48, 0.2]
 
 /**
  * Sitting down, as turns about the axis across the body, radians (positive tips the nose down): the hips drop and
@@ -52,6 +52,10 @@ export class CatBody {
   private readonly coats: THREE.Material[] = []
   /** Every bone that is turned here, with how the clip last held it */
   private readonly rest: [THREE.Object3D, THREE.Quaternion][] = []
+  /** Top joint to paw of each leg, metres: how far a swing of the leg carries the paw */
+  private readonly long: Legs<number>
+  /** The shortest of them */
+  private readonly short: number
   /** Where the legs are in their round, in turns */
   phase = 0
 
@@ -71,6 +75,9 @@ export class CatBody {
     this.coats.push(...lit.values())
     const find = (start: string) => boneNamed(this.root, start)
     this.legs = LEG_BONES.map((names) => names.map(find)) as Legs<Bone[]>
+    this.root.updateMatrixWorld(true)
+    this.long = this.legs.map(([top, , , paw]) => (top && paw ? top.getWorldPosition(new THREE.Vector3()).distanceTo(paw.getWorldPosition(new THREE.Vector3())) : LEG)) as Legs<number>
+    this.short = Math.min(...this.long)
     this.pelvis = find('Wolf_ROOTSHJnt')
     this.spine = ['Wolf_Spine_01SHJnt', 'Wolf_Spine_02SHJnt', 'Wolf_Spine_03SHJnt', 'Wolf_Spine_04SHJnt'].map(find)
     this.neck = ['Wolf_Neck_01SHJnt', 'Wolf_Neck_02SHJnt', 'Wolf_Neck_TopSHJnt'].map(find)
@@ -90,7 +97,7 @@ export class CatBody {
     this.root.rotation.set(-cat.pitch, cat.heading, 0)
     this.root.updateMatrixWorld(true)
     RIGHT.set(cos, 0, -sin)
-    if (going > 0) this.stride(going * Math.min(1, cat.speed / STROLL + 0.3))
+    if (going > 0) this.stride(going)
     if (cat.air > 0) this.stretch(cat.air)
     if (cat.sit > 0) this.settle(smoothstep(0, 1, cat.sit))
     if (cat.arch > 0) this.pushUp(cat.arch, cat.sit, time)
@@ -109,13 +116,18 @@ export class CatBody {
     for (const [bone, held] of this.rest) if (!bone.quaternion.equals(held)) held.copy(bone.quaternion)
   }
 
-  /** Swings the four legs, each on its own beat */
+  /**
+   * Swings the four legs, each on its own beat. The paws are down for as much of the step as the legs can cover the
+   * ground in, and each leg swings as far as carries its paw back by the ground the cat covers meanwhile: the legs
+   * go round by the distance walked, so a paw that is down stays where it was put.
+   */
   private stride(going: number) {
     const beats = legBeats(0)
+    const duty = dutyFor(STRIDE, this.short, WIDEST)
     this.legs.forEach(([upper, middle, lower], leg) => {
-      const { swing, lift } = legAt(this.phase + beats[leg])
+      const { swing, lift } = legAt(this.phase + beats[leg], duty)
       const [fold, counter] = FOLD[leg]
-      turnAbout(upper, RIGHT, -REACH * going * swing - lift * going * 0.2)
+      turnAbout(upper, RIGHT, -going * swingTo(swing, reachFor(STRIDE, duty, this.long[leg])) - lift * going * 0.2)
       turnAbout(middle, RIGHT, lift * going * fold)
       turnAbout(lower, RIGHT, lift * going * counter)
     })
@@ -179,9 +191,11 @@ export class CatBody {
     this.legs.forEach((leg, i) => {
       const paw = leg[3]?.getWorldPosition(AT)
       if (!paw) return
-      const along = (paw.x - this.root.position.x) * sin + (paw.z - this.root.position.z) * cos
-      if (i < 2 && paw.y - SOLE < fore) [fore, ahead] = [paw.y - SOLE, along]
-      if (i >= 2 && paw.y - SOLE < hind) [hind, behind] = [paw.y - SOLE, along]
+      // How far along the body a pair of paws is, is the middle of the two: taking it from whichever happens to be
+      // the lower would tip the cat to and fro as they change places by a hair
+      const along = ((paw.x - this.root.position.x) * sin + (paw.z - this.root.position.z) * cos) / 2
+      if (i < 2) [fore, ahead] = [Math.min(fore, paw.y - SOLE), ahead + along]
+      else [hind, behind] = [Math.min(hind, paw.y - SOLE), behind + along]
     })
     // A cat on its feet has its rump high in the air: only one sat down rests on it
     const rump = this.pelvis ? this.pelvis.getWorldPosition(AT).y - RUMP + (1 - sit) * 0.2 : Infinity

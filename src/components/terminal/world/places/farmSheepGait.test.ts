@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
-import { BREEDS, DUTY, LANDS, STRIDE, bend, cycleOf, poseOf, restPose, step, type Step } from './farmSheepGait'
+import { BREEDS, DUTY, LANDS, STRIDE, astride, bend, cycleOf, newTread, poseOf, restPose, step, tread, type Step } from './farmSheepGait'
 import { Flock, GAIT_RATE, SPEED, type Sheep } from './farmWander'
 
 const standing = (over: Partial<Sheep> = {}): Sheep => ({ ...new Flock({ x0: -5, x1: 5, z0: -5, z1: 5 }, 1, 1).sheep[0], gait: 0, walk: 0, look: 0, pitch: 0, chew: 0, shake: 0, ...over })
@@ -99,5 +99,49 @@ describe('a pose', () => {
     const rolls = [0, 0.03, 0.06, 0.09, 0.12, 0.15, 0.18, 0.21].map((t) => poseOf(standing({ shake: 1 }), t, 0.4, 1, 0, 0, restPose()).roll)
     expect(Math.max(...rolls)).toBeGreaterThan(0.1)
     expect(Math.min(...rolls)).toBeLessThan(-0.1)
+  })
+})
+
+describe('feet that hold their ground', () => {
+  const RESTS = [[0.1, -0.25], [0.1, 0.25], [-0.1, -0.25], [-0.1, 0.25]] as const
+
+  it('leaves a planted foot behind by as far as the body goes on, and steps it half a stride ahead again', () => {
+    const [feet, pose] = [newTread(), restPose()]
+    let worst = 0
+    let furthest = 0
+    for (let i = 1; i <= 400; i++) {
+      const before = [...feet.z]
+      const cycle = cycleOf(i * GAIT_RATE * 0.01, 1)
+      tread(feet, cycle, 1, SPEED * 0.01, 0, RESTS, pose)
+      LANDS.forEach((lands, k) => {
+        // After the first round every planted foot goes back under the body exactly as fast as the body goes forward
+        if (i > 150 && at(cycle, lands).lift === 0 && at(cycle - 0.02, lands).lift === 0) worst = Math.max(worst, Math.abs(before[k] - feet.z[k] - SPEED * 0.01))
+        furthest = Math.max(furthest, Math.abs(feet.z[k]))
+      })
+    }
+    expect(worst).toBeLessThan(1e-9)
+    expect(furthest).toBeGreaterThan(STRIDE * 0.45)
+    expect(furthest).toBeLessThanOrEqual(STRIDE * 0.75 + 1e-9)
+    expect(pose.feet[0].z).toBe(feet.z[0])
+  })
+
+  it('stands still on the snow while the body turns over it', () => {
+    const [feet, pose] = [newTread(), restPose()]
+    // All four are down at the start of a round of a sheep that is not stepping: turn a little to the left
+    tread(feet, 0.3, 0, 0, 0.1, RESTS, pose)
+    const k = LANDS.findIndex((lands) => at(0.3, lands).lift === 0)
+    const [x, z] = [RESTS[k][0] + feet.x[k], RESTS[k][1] + feet.z[k]]
+    // Turned back by as much, it is where it rested
+    expect(x * Math.cos(-0.1) - z * Math.sin(-0.1)).toBeCloseTo(RESTS[k][0], 6)
+    expect(x * Math.sin(-0.1) + z * Math.cos(-0.1)).toBeCloseTo(RESTS[k][1], 6)
+    expect(astride(feet)).toBe(true)
+  })
+
+  it('steps back under the body once it has stopped', () => {
+    const [feet, pose] = [newTread(), restPose()]
+    for (let i = 1; i <= 200; i++) tread(feet, cycleOf(i * GAIT_RATE * 0.01, 1), 1, SPEED * 0.01, 0, RESTS, pose)
+    expect(astride(feet)).toBe(true)
+    for (let i = 201; i <= 400 && astride(feet); i++) tread(feet, cycleOf(i * GAIT_RATE * 0.01, 1), 0, 0, 0, RESTS, pose)
+    expect(astride(feet)).toBe(false)
   })
 })

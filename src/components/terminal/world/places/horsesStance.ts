@@ -1,7 +1,7 @@
 import { groundAt } from '../terrain'
 import { TOLT_SPEED } from './horsesWander'
 
-/** Metres a second the model's walk covers when its clip runs at its own speed, at the size it is baked */
+/** Metres a second the model's walk covers when its clip runs at its own speed, at the size it is baked: what is used until a horse's own stride has been measured (horsesStride.ts) */
 export const WALK_COVERS = 0.9
 /** Above this the clip no longer keeps up stride for stride: a tolting horse reaches further, it does not only step faster */
 const FULL_PACE = 1.4
@@ -20,10 +20,10 @@ export function clipFor(speed: number, playing: string | null): 'stand' | 'walk'
 }
 
 /** How fast the walk clip runs for a speed over the ground and a horse of this size, so the hooves hold their ground */
-export function paceFor(speed: number, scale = 1): number {
+export function paceFor(speed: number, scale = 1, covers = WALK_COVERS): number {
   const v = Math.max(0, speed) / scale
   const strides = v <= FULL_PACE ? v : FULL_PACE + (v - FULL_PACE) * 0.6
-  return Math.max(0.35, strides / WALK_COVERS)
+  return strides / covers
 }
 
 /**
@@ -32,7 +32,7 @@ export function paceFor(speed: number, scale = 1): number {
  */
 export function reachFor(speed: number, scale = 1): number {
   const v = Math.max(0, speed) / scale
-  return v <= FULL_PACE ? 1 : v / (paceFor(speed, scale) * WALK_COVERS)
+  return v <= FULL_PACE ? 1 : v / (FULL_PACE + (v - FULL_PACE) * 0.6)
 }
 
 /** How far the body sinks as the legs reach: a leg swung further from the vertical stands lower, by so much a unit of reach */

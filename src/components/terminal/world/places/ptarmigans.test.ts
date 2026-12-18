@@ -203,6 +203,29 @@ describe('the shape of a flight', () => {
     expect(along(0.25)).toBeGreaterThan(0.3)
     for (let u = 0; u < 1; u += 0.01) expect(along(u + 0.01)).toBeGreaterThanOrEqual(along(u))
     expect(along(1) - along(0.95)).toBeLessThan(0.02)
+  })
+
+  it('never lurches: no hundredth of a flight is flown at twice the speed of the whole', () => {
+    for (let u = 0; u < 1; u += 0.01) expect(along(u + 0.01) - along(u)).toBeLessThan(0.02)
+  })
+
+  it('swings round to its way as it comes off the snow, and does not jump to it', () => {
+    const covey = new Covey(3, 4, PLAIN, { x: 0, z: 0 })
+    covey.startle()
+    const was = covey.birds.map((b) => b.yaw)
+    let most = 0
+    for (let k = 0; k < 40; k++) {
+      covey.step(0.02, FAR)
+      covey.birds.forEach((b, i) => {
+        most = Math.max(most, Math.abs(Math.atan2(Math.sin(b.yaw - was[i]), Math.cos(b.yaw - was[i]))))
+        was[i] = b.yaw
+      })
+    }
+    expect(covey.flying).toBe(4)
+    expect(most).toBeLessThan(0.4)
+  })
+
+  it('goes up early and comes down slowly', () => {
     expect(rise(0)).toBeCloseTo(0, 6)
     expect(rise(1)).toBeCloseTo(0, 6)
     let best = 0

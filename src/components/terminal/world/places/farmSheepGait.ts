@@ -50,6 +50,44 @@ export function step(cycle: number, lands: number, out: Step): Step {
   return out
 }
 
+/** Where each foot of one sheep stands, kept from frame to frame: metres aside and ahead of where it rests, and where it last left the ground */
+export type Tread = { x: number[]; z: number[]; fromX: number[]; fromZ: number[] }
+export const newTread = (): Tread => ({ x: [0, 0, 0, 0], z: [0, 0, 0, 0], fromX: [0, 0, 0, 0], fromZ: [0, 0, 0, 0] })
+/** A planted foot is never left further than this from where it rests, in strides */
+const TETHER = 0.75
+const tether = (v: number) => Math.max(-TETHER * STRIDE, Math.min(TETHER * STRIDE, v))
+const TREAD: Step = { along: 0, lift: 0 }
+
+/**
+ * Feet that hold the ground they were put down on. A planted foot is left behind by exactly as far as the body has
+ * gone on since the last frame (`moved`, metres on the model before it is sized) and stays where it is while the
+ * body turns over it (`turned`, radians to the left; `rests` are where the feet rest under the body, [x, z]). A foot
+ * in the air goes from where it lifted to where its next step begins: half a stride ahead for a sheep that is
+ * `going` (0..1), under the body for one that is coming to rest. So setting off, turning and stopping are stepped,
+ * not slid.
+ */
+export function tread(feet: Tread, cycle: number, going: number, moved: number, turned: number, rests: readonly (readonly [number, number])[], out: Pose) {
+  const [sin, cos] = [Math.sin(turned), Math.cos(turned)]
+  LANDS.forEach((lands, k) => {
+    step(cycle, lands, TREAD)
+    const [rx, rz] = rests[k]
+    if (TREAD.lift === 0) {
+      const [x, z] = [rx + feet.x[k], rz + feet.z[k]]
+      feet.x[k] = feet.fromX[k] = tether(x * cos - z * sin - rx)
+      feet.z[k] = feet.fromZ[k] = tether(x * sin + z * cos - moved - rz)
+    } else {
+      const through = TREAD.along + 0.5
+      feet.x[k] = feet.fromX[k] * (1 - through)
+      feet.z[k] = feet.fromZ[k] + (0.5 * STRIDE * going - feet.fromZ[k]) * through
+    }
+    out.feet[k].x = feet.x[k]
+    out.feet[k].z = feet.z[k]
+  })
+}
+
+/** True while some foot still stands away from where it rests: a sheep that has stopped steps until none does */
+export const astride = (feet: Tread) => feet.z.some((z, k) => Math.abs(z) + Math.abs(feet.x[k]) > 0.008)
+
 const [ALONG, SIDE] = [new THREE.Vector3(), new THREE.Vector3()]
 
 /**
@@ -68,8 +106,8 @@ export function bend(root: THREE.Vector3, target: THREE.Vector3, upper: number, 
 
 /** Everything a sheep's bones are told in one frame. Lengths in metres on the model before it is sized, angles in radians. */
 export type Pose = {
-  /** Left hind, left fore, right hind, right fore: metres ahead of where it stands, metres off the ground */
-  feet: { z: number; y: number }[]
+  /** Left hind, left fore, right hind, right fore: metres aside and ahead of where it stands, metres off the ground */
+  feet: { x: number; z: number; y: number }[]
   /** The trunk: sideways, rolled about its length, twisted further along the spine */
   sway: number
   roll: number
@@ -87,7 +125,7 @@ export type Pose = {
 }
 
 export function restPose(): Pose {
-  const feet = LANDS.map(() => ({ z: 0, y: 0 }))
+  const feet = LANDS.map(() => ({ x: 0, z: 0, y: 0 }))
   return { feet, sway: 0, roll: 0, twist: 0, yaw: 0, pitch: 0, headRoll: 0, tail: 0, jaw: 0, blink: 0, ears: [0, 0], breath: 0 }
 }
 

@@ -12,14 +12,33 @@ const smooth = (t: number) => t * t * (3 - 2 * t)
 
 /**
  * Where a leg is in its step. `swing` runs from +1 (reaching forward) back to −1 while the foot is down and pushes,
- * then forward again through the air; `lift` is 0 on the ground and rises to 1 in the middle of the swing.
+ * then forward again through the air; `lift` is 0 on the ground and rises to 1 in the middle of the swing. `duty` is
+ * the share of the step the foot is down for.
  */
-export function legAt(phase: number): { swing: number; lift: number } {
+export function legAt(phase: number, duty = DUTY): { swing: number; lift: number } {
   const p = phase - Math.floor(phase)
-  if (p < DUTY) return { swing: 1 - (2 * p) / DUTY, lift: 0 }
-  const t = (p - DUTY) / (1 - DUTY)
+  if (p < duty) return { swing: 1 - (2 * p) / duty, lift: 0 }
+  const t = (p - duty) / (1 - duty)
   return { swing: -1 + 2 * smooth(t), lift: Math.sin(Math.PI * t) }
 }
+
+/**
+ * Feet that keep their ground. While a foot is down the body goes on by `stride * duty`, and a leg `long` swung
+ * from its top by `reach` either way carries its foot `2 * long * sin(reach)`: the two have to be the same or the
+ * foot skates. A short leg cannot reach far (`widest`, radians), so at a long stride the feet are down for less of
+ * the step, as they are on anything that runs. This is the share of the step they are down for.
+ */
+export function dutyFor(stride: number, long: number, widest = 0.6): number {
+  return Math.min(DUTY, (2 * long * Math.sin(widest)) / stride)
+}
+
+/** How far the leg swings either way, radians, for its foot to keep its ground */
+export function reachFor(stride: number, duty: number, long: number): number {
+  return Math.asin(Math.min(1, (stride * duty) / (2 * long)))
+}
+
+/** The turn of a leg at `swing` of the way (−1..1) through a `reach`: the one that carries the foot back at an even pace, not the leg round at one */
+export const swingTo = (swing: number, reach: number) => Math.asin(swing * Math.sin(reach))
 
 /** Order of the legs everywhere here: left fore, right fore, left hind, right hind */
 export type Legs<T> = [T, T, T, T]

@@ -2,8 +2,10 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { box, lathe, rod, type Part } from '../../room/geometry'
 import { seededRandom } from '../../random'
+import { made } from './farmSurface'
 import { SNOW, lumpy } from './springGeo'
 import { SCREEN, candleStones, facing, polar, ringStones, type Stone } from './springShape'
+import { glowing, kind } from './stoneSurface'
 
 /** Moves parts built round the origin, facing +z, to a spot and a yaw (parts here are only ever turned about y) */
 export function placed(parts: Part[], [ox, oy, oz]: [number, number, number], yaw: number): Part[] {
@@ -40,7 +42,7 @@ function panel(seed: number, w: number, h: number): Part[] {
 
 /** Robe on a peg: wine red, a pale collar, sleeves hanging a little apart */
 function robe(): Part[] {
-  return [
+  return kind('cloth', [
     { shape: box(0.38, 0.95, 0.075, 0.02), color: '#b0364a', at: [0, -0.5, 0.02] },
     { shape: box(0.1, 0.8, 0.02, 0.004), color: '#e3dccd', at: [0.05, -0.45, 0.065] },
     { shape: box(0.1, 0.8, 0.02, 0.004), color: '#e3dccd', at: [-0.05, -0.45, 0.065], turn: [0, 0, -0.1] },
@@ -48,15 +50,16 @@ function robe(): Part[] {
     { shape: box(0.13, 0.62, 0.08, 0.02), color: '#9a2d40', at: [-0.24, -0.4, 0.03], turn: [0, 0, -0.1] },
     { shape: box(0.4, 0.05, 0.085, 0.02), color: '#7a2233', at: [0, -0.58, 0.025] },
     { shape: lumpy(4, 0.15, 0.1, 0.1), color: '#b84457', at: [0, -0.04, -0.01] },
-  ]
+  ])
 }
 
 /** Towel over a peg with two stripes */
-const towel = (color: string, stripe: string, len: number, tilt: number): Part[] => [
-  { shape: box(0.3, len, 0.05, 0.02), color, at: [0, -len / 2 - 0.02, 0.025], turn: [0, 0, tilt] },
-  { shape: box(0.31, 0.035, 0.055, 0), color: stripe, at: [Math.sin(tilt) * 0.1, -len + 0.13, 0.026], turn: [0, 0, tilt] },
-  { shape: box(0.31, 0.035, 0.055, 0), color: stripe, at: [Math.sin(tilt) * 0.1, -len + 0.2, 0.026], turn: [0, 0, tilt] },
-]
+const towel = (color: string, stripe: string, len: number, tilt: number): Part[] =>
+  kind('cloth', [
+    { shape: box(0.3, len, 0.05, 0.02), color, at: [0, -len / 2 - 0.02, 0.025], turn: [0, 0, tilt] },
+    { shape: box(0.31, 0.035, 0.055, 0), color: stripe, at: [Math.sin(tilt) * 0.1, -len + 0.13, 0.026], turn: [0, 0, tilt] },
+    { shape: box(0.31, 0.035, 0.055, 0), color: stripe, at: [Math.sin(tilt) * 0.1, -len + 0.2, 0.026], turn: [0, 0, tilt] },
+  ])
 
 /** The wooden changing screen: three panels bent into an arc, pegs on the middle one, robe and towels hanging */
 export function screenParts(): Part[] {
@@ -80,6 +83,14 @@ export function screenParts(): Part[] {
   return placed([...parts, ...rail, ...hung], [at[0], 0, at[1]], yaw)
 }
 
+/** Slats on two runners, laid before the screen to stand on out of the snow */
+function duckboard(): Part[] {
+  const [x, z] = polar(SCREEN, 3.25)
+  const slats: Part[] = [0, 1, 2, 3, 4, 5].map((i) => ({ shape: box(0.8, 0.022, 0.085, 0.004), color: WOODS[(i * 3) % WOODS.length], at: [0, 0.075, -0.26 + i * 0.105], turn: [0, (i % 3) * 0.012, 0] }))
+  const runners: Part[] = [-0.3, 0.3].map((dx) => ({ shape: box(0.05, 0.05, 0.62, 0.004), color: '#2a2019', at: [dx, 0.04, 0] }))
+  return placed([...slats, ...runners], [x, 0.03, z], facing(SCREEN))
+}
+
 /** Bench with a folded towel and a thermos, bucket with its ladle, slippers left by the steps */
 export function sundryParts(): Part[] {
   const [bx, bz] = polar(0.5, 3.7)
@@ -88,8 +99,8 @@ export function sundryParts(): Part[] {
     { shape: box(0.07, 0.42, 0.28, 0.004), color: '#352820', at: [-0.45, 0.21, 0] },
     { shape: box(0.07, 0.42, 0.28, 0.004), color: '#352820', at: [0.45, 0.21, 0] },
     { shape: lumpy(3, 0.5, 0.04, 0.14), color: SNOW, at: [0.25, 0.47, 0] },
-    { shape: box(0.3, 0.07, 0.22, 0.004), color: '#b9632f', at: [-0.3, 0.495, 0.02], turn: [0, 0.2, 0] },
-    { shape: rod(0.035, 0.2, 14, 0.035), color: '#8a98a3', at: [-0.02, 0.56, 0.02] },
+    kind('cloth', { shape: box(0.3, 0.07, 0.22, 0.004), color: '#b9632f', at: [-0.3, 0.495, 0.02], turn: [0, 0.2, 0] }),
+    made('smooth', { shape: rod(0.035, 0.2, 14, 0.035), color: '#8a98a3', at: [-0.02, 0.56, 0.02] }),
   ]
   const [kx, kz] = polar(2.0, 3.4)
   const bucket: Part[] = [
@@ -97,11 +108,9 @@ export function sundryParts(): Part[] {
     { shape: rod(0.012, 0.42, 8), color: '#7a6a5a', at: [0.09, 0.33, 0.05], turn: [0.2, 0, -0.9] },
     { shape: lumpy(8, 0.2, 0.025, 0.2), color: SNOW, at: [0, 0.29, 0] },
   ]
-  const slip = (x: number, z: number, t: number): Part[] => [
-    { shape: lumpy(t, 0.07, 0.03, 0.15), color: '#a63a45', at: [x, 0.03, z], turn: [0, t, 0] },
-  ]
+  const slip = (x: number, z: number, t: number): Part => kind('cloth', { shape: lumpy(t, 0.07, 0.03, 0.15), color: '#a63a45', at: [x, 0.06, z], turn: [0, t, 0] })
   const [sx, sz] = polar(2.95, 3.35)
-  return [...placed(bench, [bx, 0, bz], facing(0.5)), ...placed(bucket, [kx, 0, kz], 0), ...slip(sx, sz, 0.3), ...slip(sx + 0.17, sz + 0.05, 0.5)]
+  return [...placed(bench, [bx, 0, bz], facing(0.5)), ...placed(bucket, [kx, 0, kz], 0), slip(sx, sz, 0.3), slip(sx + 0.17, sz + 0.05, 0.5), ...duckboard()]
 }
 
 const CANDLE = ['#efe3c4', '#e7d9b3', '#f4ead2']
@@ -117,11 +126,12 @@ export function candlesOn(stones: Stone[] = ringStones()): Candle[] {
   })
 }
 
+/** Wax lets a little of its flame through. Each candle goes a hand down into its stone, so none stands in the air on a rock that is not round */
 export const candleParts = (candles: Candle[]): Part[] =>
-  candles.flatMap((c, i): Part[] => [
-    { shape: rod(0.026, c.h, 10, 0.024), color: CANDLE[i % 3], at: [c.x, c.y + c.h / 2 - 0.01, c.z] },
-    { shape: lumpy(i, 0.03, 0.012, 0.03), color: CANDLE[(i + 1) % 3], at: [c.x + 0.01, c.y + 0.005, c.z] },
-  ])
+  glowing(
+    1.6,
+    candles.map((c, i): Part => made('plain', { shape: rod(0.034, c.h + 0.11, 10, 0.024), color: CANDLE[i % 3], at: [c.x, c.y + c.h / 2 - 0.065, c.z] }))
+  )
 
 const FLAME = lathe([[0, 0], [0.011, 0.012], [0.013, 0.03], [0.008, 0.052], [0, 0.078]], 8)
 

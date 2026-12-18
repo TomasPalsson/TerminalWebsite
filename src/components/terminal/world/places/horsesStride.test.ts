@@ -35,56 +35,80 @@ function horse(heading = 0) {
   return { root, legs, pose, hoofAt, stride: new Stride(root) }
 }
 
+/** How far a hoof is ahead of its top joint */
+const ahead = (h: ReturnType<typeof horse>, leg: number) => h.hoofAt(leg).z - h.legs[leg].top.position.z
+
 describe('a horse\u2019s stride', () => {
-  it('leaves the clip alone at a walk', () => {
-    const h = horse(0.7)
+  it('measures the ground one round of the walk covers: the hoof\u2019s way back, over the share of the round it is down for', () => {
+    const h = horse()
     h.stride.learn(h.pose)
-    h.pose(0.25)
-    const before = h.hoofAt(0).clone()
-    h.stride.reach(1)
-    expect(h.hoofAt(0).distanceTo(before)).toBeLessThan(1e-6)
+    expect(h.stride.length).toBeCloseTo((2 * Math.sin(0.3)) / 0.5, 3)
   })
 
-  it('reaches further forward and further back at speed, whichever way the horse faces and the bones lie', () => {
+  it('carries a planted hoof back in a straight line at one even speed, whichever way the horse faces and the bones lie', () => {
     for (const heading of [0, 2.1]) {
       const h = horse(heading)
       h.stride.learn(h.pose)
-      for (const [u, way] of [[0.25, 1], [0.75, -1]]) {
+      // Down from a quarter to three quarters of the way through: the sine it swings by would hurry in the middle
+      const at = [0.3, 0.4, 0.5, 0.6, 0.7].map((u) => {
         h.pose(u)
-        h.stride.reach(1.3)
-        for (let leg = 0; leg < 4; leg++) {
-          const at = h.hoofAt(leg)
-          const lean = Math.atan2(at.z - h.legs[leg].top.position.z, LEG - at.y)
-          expect(lean).toBeCloseTo(way * 0.3 * 1.3, 4)
-          expect(Math.abs(at.x)).toBeCloseTo(0.15, 4)
-        }
+        h.stride.reach(1, u)
+        return [0, 1, 2, 3].map((leg) => ahead(h, leg))
+      })
+      for (let i = 1; i < at.length; i++) {
+        for (let leg = 0; leg < 4; leg++) expect(at[i - 1][leg] - at[i][leg]).toBeCloseTo(h.stride.length * 0.1, 3)
       }
+      expect(Math.abs(h.hoofAt(1).x)).toBeCloseTo(0.15, 4)
     }
   })
 
-  it('swings about where the leg hangs in the middle of its own stride, not about straight down', () => {
+  it('reaches further forward and further back at speed, by as much as it is asked', () => {
     const h = horse()
-    // A leg that works ahead of the vertical: between 0.1 and 0.5 radians forward
-    const ahead = (u: number) => h.legs[0].top.quaternion.copy(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -(0.3 + 0.2 * Math.sin(u * Math.PI * 2)))).multiply(h.legs[0].rest)
-    h.stride.learn(ahead)
-    ahead(0)
+    h.stride.learn(h.pose)
+    const span = (gain: number) => {
+      const [front, rear] = [0.25, 0.75].map((u) => {
+        h.pose(u)
+        h.stride.reach(gain, u)
+        return ahead(h, 0)
+      })
+      return front - rear
+    }
+    expect(span(1)).toBeCloseTo(2 * Math.sin(0.3), 3)
+    expect(span(1.3)).toBeCloseTo(2 * Math.sin(0.3) * 1.3, 3)
+  })
+
+  it('leaves the swing through the air to the clip, and all of the pose to a clip that is not the walk', () => {
+    const h = horse()
+    h.stride.learn(h.pose)
+    h.pose(0)
     const before = h.hoofAt(0).clone()
-    h.stride.reach(1.5)
+    h.stride.reach(1, 0)
     expect(h.hoofAt(0).distanceTo(before)).toBeLessThan(1e-3)
+    h.pose(0.4)
+    const clip = h.hoofAt(0).clone()
+    h.stride.reach(1.3, 0.4, 0)
+    expect(h.hoofAt(0).distanceTo(clip)).toBeLessThan(1e-6)
+  })
+
+  it('knows the moment of the walk most like the way it stands', () => {
+    const h = horse()
+    h.stride.learn(h.pose)
+    h.pose(0.25)
+    expect(h.stride.nearest()).toBeCloseTo(0.25, 1)
   })
 
   it('does not wind a leg up when the mixer leaves its bone unwritten from one frame to the next', () => {
     const h = horse()
     h.stride.learn(h.pose)
-    h.pose(0.25)
-    h.stride.reach(1.3)
+    h.pose(0.3)
+    h.stride.reach(1.3, 0.3)
     const once = h.hoofAt(2).clone()
-    for (let frame = 0; frame < 5; frame++) h.stride.reach(1.3)
+    for (let frame = 0; frame < 5; frame++) h.stride.reach(1.3, 0.3)
     expect(h.hoofAt(2).distanceTo(once)).toBeLessThan(1e-6)
-    h.stride.reach(1)
-    h.pose(0.25)
+    h.stride.reach(1, 0.3, 0)
+    h.pose(0.3)
     const clip = h.hoofAt(2).clone()
-    h.stride.reach(1)
+    h.stride.reach(1, 0.3, 0)
     expect(h.hoofAt(2).distanceTo(clip)).toBeLessThan(1e-6)
   })
 })

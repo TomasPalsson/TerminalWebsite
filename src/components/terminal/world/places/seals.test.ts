@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import { SEA_LEVEL, groundAt, shoreAt } from '../terrain'
 import { BOAT, HALF, PX } from './pierLayout'
-import { CALM, Colony, FLEE, QUIET, rest, type SealEvent } from './sealsBehaviour'
+import { CALM, Colony, FLEE, QUIET, bed, rest, type SealEvent } from './sealsBehaviour'
 import { BERTHS, SKERRY, afloat, edgeFrom, rockAt } from './sealsLayout'
 import { GIRTH, dressSeal, flipperShare } from './sealsShape'
 import { coat, skerryGeometry } from './sealsSkerry'
@@ -241,3 +241,36 @@ describe('the rock and the body', () => {
     for (let i = 0; i < n.count; i++) expect(Math.hypot(n.getX(i), n.getY(i), n.getZ(i))).toBeCloseTo(1)
   })
 })
+
+describe('a seal that keeps to the rock and the water', () => {
+  it('is carried by what is under its middle or across its chest and hips, whichever is higher', () => {
+    for (const berth of BERTHS) {
+      for (const yaw of [0, 1, 2.5, 4]) {
+        const [dx, dz] = [Math.sin(yaw) * 0.4, Math.cos(yaw) * 0.4]
+        const ends = (Math.max(rockAt(berth.x + dx, berth.z + dz), -0.5) + Math.max(rockAt(berth.x - dx, berth.z - dz), -0.5)) / 2
+        expect(bed(berth.x, berth.z, yaw, -0.5)).toBeCloseTo(Math.max(rockAt(berth.x, berth.z), ends), 9)
+      }
+    }
+  })
+
+  it('sinks where it is before it swims off: a head that is showing never slides across the water', () => {
+    const colony = new Colony()
+    const near = { x: SKERRY.x, z: SKERRY.z + 8 }
+    const far = { x: SKERRY.x, z: SKERRY.z + 60 }
+    let [swam, slid] = [0, 0]
+    for (let i = 0; i < 1400; i++) {
+      const was = colony.seals.map((s) => ({ x: s.x, z: s.z }))
+      colony.step(0.05, i < 200 ? near : far)
+      colony.seals.forEach((s, k) => {
+        if (s.mode !== 'under' && s.mode !== 'home') return
+        const moved = Math.hypot(s.x - was[k].x, s.z - was[k].z)
+        swam = Math.max(swam, moved)
+        if (s.y > -0.6) slid = Math.max(slid, moved)
+      })
+    }
+    expect(swam).toBeGreaterThan(0.08)
+    expect(slid).toBeLessThan(1e-6)
+    expect(colony.hauled).toBe(colony.seals.length)
+  })
+})
+

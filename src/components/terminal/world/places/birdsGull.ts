@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { Actor, slices } from '../creatures/actor'
-import { Route, newPose, onLane, rowing, type Lane, type Perch } from './birdsFlight'
+import { Route, newPose, onLane, paced, pacedSpeed, rowing, turns, type Lane, type Perch } from './birdsFlight'
 import type { Head } from './birdsLook'
 import { gullCry } from './birdsSound'
 
@@ -10,8 +10,14 @@ export const gullClips = (take: THREE.AnimationClip) => slices(take, TAKES)
 
 /** How much of the clip's beat is laid over the glide: the clip claps its wings together, which is too much for a gull crossing the sky */
 const BEAT = 0.5
-/** Metres a second on the way down to a post and back up from it */
-const SPEED = 6.5
+/** Metres a second on the way down to a post and back up from it, and what it springs off the post at */
+const SPEED = 5.5
+const SPRING = 1.8
+/** How far behind a post it lines up to come in, and how far in front of it it is clear to turn away */
+const GATE = 6
+const CLEAR = 5
+/** A way through the air: where it starts and ends, the headings there, and points to fly through before and after */
+type Leg = { from: Perch; to: Perch; lead: THREE.Vector3[]; tail: THREE.Vector3[] }
 type Mode = 'soar' | 'down' | 'stand' | 'up'
 /** What the one gull that comes down needs: where it may stand, and the standing bird it turns into while it does */
 export type Visits = { stands: Perch[]; still: THREE.Object3D; head: Head }
@@ -31,6 +37,8 @@ export class Gull {
   private route: Route | null = null
   private t = 0
   private dur = 1
+  /** The speed it sets out and arrives at, as shares of SPEED */
+  private ends = [0, 0]
   private stand = 0
   private visitIn: number
   private cryIn: number
@@ -64,7 +72,7 @@ export class Gull {
     if (this.mode === 'soar') {
       this.soar(dt, time)
       // One of them comes down to the pier now and then
-      if (this.visits && (this.visitIn -= dt) < 0) this.comeDown(camera)
+      if (this.visits && (this.visitIn -= dt) < 0) this.comeDown(camera, time)
     } else if (this.mode === 'stand') this.standing(dt, time, camera)
     else this.between(dt, time)
     this.row.setEffectiveWeight(this.beat * BEAT)
@@ -90,8 +98,31 @@ export class Gull {
     this.place()
   }
 
-  /** Picks a post nobody is standing by, and a way down to it that comes in over the water */
-  private comeDown(camera: THREE.Vector3) {
+  /** Whichever way round is shorter: turning to one side or the other, levelling off from the one height to the other */
+  private way({ from, to, lead, tail }: Leg): Route {
+    const [one, other] = [1, -1].map((side) => {
+      const flat = turns(from, from.face, to, to.face, side)
+      const middle = flat.map((spot, i) => new THREE.Vector3(spot.x, from.y + (to.y - from.y) * THREE.MathUtils.smoothstep(i / Math.max(1, flat.length - 1), 0, 1), spot.z))
+      return new Route([...lead, ...middle, ...tail])
+    })
+    return one.length < other.length ? one : other
+  }
+
+  /** How fast it goes round its lane at `time`, as a share of SPEED */
+  private laneSpeed(time: number): number {
+    const [a, b] = [onLane(this.lane, time - 0.25, newPose()), onLane(this.lane, time + 0.25, newPose())]
+    return Math.min(1, Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) / 0.5 / SPEED)
+  }
+
+  private setOut(route: Route, from: number, to: number) {
+    this.route = route
+    this.ends = [from, to]
+    this.dur = route.length / (SPEED * (1 - (0.22 * (2 - from - to)) / 2))
+    this.t = 0
+  }
+
+  /** Picks a post nobody is standing by, and a way down to it that turns in behind it and comes in over its tail */
+  private comeDown(camera: THREE.Vector3, time: number) {
     const { stands } = this.visits as Visits
     const free = stands.map((_, i) => i).filter((i) => Math.hypot(stands[i].x - camera.x, stands[i].z - camera.z) > 6)
     if (!free.length) {
@@ -99,14 +130,11 @@ export class Gull {
       return
     }
     this.stand = free[Math.floor(this.random() * free.length)]
-    const [to, from] = [stands[this.stand], this.pose]
-    const points = [new THREE.Vector3(from.x, from.y, from.z), ahead(from, from.heading, 5, -0.3)]
-    const gate = ahead(to, to.face + Math.PI, 9, 2.6)
-    points.push(new THREE.Vector3((points[1].x + gate.x) / 2, (from.y + gate.y) / 2 + 1, (points[1].z + gate.z) / 2), gate, ahead(to, to.face + Math.PI, 1.6, 0.5), new THREE.Vector3(to.x, to.y, to.z))
-    this.route = new Route(points)
+    const [to, now] = [stands[this.stand], this.pose]
+    const gate = ahead(to, to.face + Math.PI, GATE, 2.2)
+    const leg = { from: { ...now, face: now.heading }, to: { x: gate.x, y: gate.y, z: gate.z, face: to.face }, lead: [], tail: [ahead(to, to.face + Math.PI, 1.6, 0.5), new THREE.Vector3(to.x, to.y, to.z)] }
     // It starts at the speed it was soaring at and has none left when its feet touch
-    this.dur = (2 * this.route.length) / SPEED
-    this.t = 0
+    this.setOut(this.way(leg), this.laneSpeed(time), 0)
     this.mode = 'down'
   }
 
@@ -117,9 +145,8 @@ export class Gull {
     this.t += dt
     const u = Math.min(1, this.t / this.dur)
     const down = this.mode === 'down'
-    const done = down ? 1 - (1 - u) * (1 - u) : u * u
-    const speed = ((2 * route.length) / this.dur) * (down ? 1 - u : u)
-    route.at(route.length * done, speed, this.pose)
+    const [from, to] = this.ends
+    route.at(route.length * paced(u, from, to), (route.length / this.dur) * pacedSpeed(u, from, to), this.pose)
     const close = down ? THREE.MathUtils.smoothstep(u, 0.72, 0.97) : 1 - THREE.MathUtils.smoothstep(u, 0.05, 0.5)
     this.beat = THREE.MathUtils.damp(this.beat, close > 0.1 || !down ? 1.6 : 0, 5, dt)
     this.place(close * 0.55)
@@ -165,15 +192,19 @@ export class Gull {
   private leave(time: number) {
     const { stands, still } = this.visits as Visits
     const from = { ...stands[this.stand], face: still.rotation.y }
-    // Where its lane will be by the time it is back up there: guessed, measured, and guessed again
+    const post = new THREE.Vector3(from.x, from.y, from.z)
+    const clear = ahead(from, from.face, CLEAR, 2)
+    // Where its lane will be by the time it is back up there: guessed, measured, and guessed again. It joins the
+    // lane going the lane's way at the lane's speed, so nobody can tell where the one flight became the other.
     let seconds = 9
-    for (let pass = 0; pass < 3; pass++) {
-      const [join, before] = [onLane(this.lane, time + seconds, newPose()), onLane(this.lane, time + seconds - 0.8, newPose())]
-      this.route = new Route([new THREE.Vector3(from.x, from.y, from.z), ahead(from, from.face, 1.8, 0.7), ahead(from, from.face, 7, 3.2), new THREE.Vector3(before.x, before.y, before.z), new THREE.Vector3(join.x, join.y, join.z)])
-      if (pass < 2) seconds = (2 * this.route.length) / SPEED
+    for (let pass = 0; pass < 4; pass++) {
+      const join = onLane(this.lane, time + seconds, newPose())
+      const leg = { from: { x: clear.x, y: clear.y, z: clear.z, face: from.face }, to: { ...join, face: join.heading }, lead: [post, ahead(from, from.face, 1.6, 0.6)], tail: [] }
+      this.setOut(this.way(leg), SPRING / SPEED, this.laneSpeed(time + seconds))
+      // The last guess stands: it is there when the lane is, a shade faster or slower than it meant to be
+      if (pass < 3) seconds = this.dur
+      else this.dur = seconds
     }
-    this.dur = seconds
-    this.t = 0
     this.mode = 'up'
     this.visitIn = 45 + this.random() * 45
     still.visible = false

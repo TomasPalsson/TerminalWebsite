@@ -3,15 +3,34 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 
 type Model = { scene: THREE.Object3D; animations: THREE.AnimationClip[] }
 
-/** Frames a second that clip slices are cut on; baked clips are resampled, so any rate lands between keys */
-const RATE = 30
+/** One track between two moments of a take, with a key of its own at each end whatever keys the take has there */
+function cut(track: THREE.KeyframeTrack, from: number, to: number): THREE.KeyframeTrack {
+  const size = track.getValueSize()
+  // Read straight across the gap between the take's keys; a stepped track keeps its steps
+  const reader = track.getInterpolation() === THREE.InterpolateDiscrete ? track.InterpolantFactoryMethodDiscrete() : track.InterpolantFactoryMethodLinear()
+  const times = [0]
+  const values = Array.from(reader.evaluate(from) as ArrayLike<number>)
+  track.times.forEach((t, i) => {
+    if (t <= from + 1e-4 || t >= to - 1e-4) return
+    times.push(t - from)
+    for (let k = 0; k < size; k++) values.push(track.values[i * size + k])
+  })
+  times.push(to - from)
+  values.push(...Array.from(reader.evaluate(to) as ArrayLike<number>))
+  const piece = track.clone()
+  piece.times = Float32Array.from(times)
+  piece.values = Float32Array.from(values)
+  return piece
+}
 
 /**
  * Cuts named pieces out of one long take: models often come with a single clip in which the animal walks, then
- * stands, then eats. `pieces` gives each a name and its start and end in seconds.
+ * stands, then eats. `pieces` gives each a name and its start and end in seconds. A bone that holds still has few
+ * keys in a thinned take, perhaps none inside a piece, so each end of every track is read off the take itself:
+ * without that the bone falls back to how the model was drawn, a standing bird with its wings out.
  */
 export function slices(take: THREE.AnimationClip, pieces: Record<string, [number, number]>): THREE.AnimationClip[] {
-  return Object.entries(pieces).map(([name, [from, to]]) => THREE.AnimationUtils.subclip(take, name, Math.round(from * RATE), Math.round(to * RATE) + 1, RATE))
+  return Object.entries(pieces).map(([name, [from, to]]) => new THREE.AnimationClip(name, to - from, take.tracks.map((track) => cut(track, from, to))))
 }
 
 /**
@@ -66,6 +85,18 @@ export class Actor {
   /** 0..1 through the clip now playing */
   get progress(): number {
     return this.now ? this.now.time / this.now.getClip().duration : 0
+  }
+
+  /** 0..1 through a clip by name, whether it is the one playing or one still fading out */
+  phaseOf(name: string): number {
+    const action = this.actions.get(name)
+    return action ? action.time / action.getClip().duration : 0
+  }
+
+  /** How much of the pose is this clip's right now, 0..1: less than all of it while it fades in or out */
+  weightOf(name: string): number {
+    const action = this.actions.get(name)
+    return action?.isRunning() ? action.getEffectiveWeight() : 0
   }
 
   update(dt: number) {

@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import type { Part } from '../../room/geometry'
 import { noise2 } from '../terrain'
+import { made } from './farmSurface'
 
 export type V3 = [number, number, number]
 
@@ -125,6 +126,17 @@ export function drapeGeometry(len: number, r: number, spread: number, seed: numb
   g.setIndex(index)
   g.computeVertexNormals()
   return g
+}
+
+/**
+ * A log along x sawn square at both ends: bark round it, the wood showing its rings where the saw went through.
+ * It is built standing and laid over, because grain and rings are laid on about a thing's own upright (farmSurface.ts).
+ */
+export function sawnLog(len: number, r: number, seed: number, options: LogOptions, bark: string, wood: string): Part[] {
+  const lay: V3 = [0, 0, -Math.PI / 2]
+  const skin = logGeometry(len, r, seed, { ...options, ends: 0 }).rotateZ(Math.PI / 2)
+  const faces = [1, -1].map((side) => new THREE.CylinderGeometry(r * 0.9, r * 0.9, 0.006, options.sides ?? 18).translate(0, side * (len / 2 + 0.001), 0))
+  return [made('bark', { shape: skin, color: bark, turn: lay }), ...faces.map((shape) => made('end', { shape, color: wood, turn: lay }))]
 }
 
 const UP = new THREE.Vector3(0, 1, 0)

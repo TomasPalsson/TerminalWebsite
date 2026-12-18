@@ -11,6 +11,8 @@ packed by `scripts/bake-scans.mjs`.
 `scripts/bake-nature.mjs`.
 `/models/world/pier.glb`: the barrel of wooden_barrels_01, wooden_crate_01, lifebuoy, and the surfaces rusty_metal_04 and
 wood_planks_grey, packed into two pictures by `scripts/bake-pier.mjs`.
+`/models/world/camp.glb`: stone_fire_pit (Sebastian Platen), hatchet (Ulan Cabanilla, James Ray Cock) and the surface
+burned_ground_01 (Rob Tuytel), packed into three pictures by `scripts/bake-camp.mjs`.
 `/textures/mountains.webp` is our own: see `scripts/bake-mountains.html`.
 
 Everything else in the room (computer, keyboard, hi-fi, server rack, curtains, rug, hanging plants and so on) is built

@@ -6,6 +6,7 @@ import * as THREE from 'three'
 import { seededRandom } from '../../random'
 import { sceneStore } from '../../sceneStore'
 import { useCreature } from '../creatures/models'
+import { poseEvery } from '../creatures/thrift'
 import { Steam, SteamSim, type Breather } from './horsesSteam'
 import { ReindeerBody, standing } from './reindeerBody'
 import { LOOKS } from './reindeerCoat'
@@ -84,9 +85,11 @@ export function Reindeer() {
   useFrame((state, delta) => {
     // Far off and at peace nobody can tell how often they are moved
     const { site, mood } = built.herd
-    const far = mood === 'calm' && Math.hypot(state.camera.position.x - site.x, state.camera.position.z - site.z) > 70
+    const away = Math.hypot(state.camera.position.x - site.x, state.camera.position.z - site.z)
+    const far = mood === 'calm' && away > 70
     wait.current += Math.min(delta, 0.25)
-    if (far && wait.current < 0.2) return
+    // A phone poses them less often from a little way off too
+    if ((far && wait.current < 0.2) || wait.current < poseEvery(sceneStore.getState().quality, away)) return
     advance(built, state, wait.current)
     wait.current = 0
   })

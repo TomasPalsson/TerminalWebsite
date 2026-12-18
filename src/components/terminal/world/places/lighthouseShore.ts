@@ -2,8 +2,10 @@ import * as THREE from 'three'
 import { box, tube, type Part } from '../../room/geometry'
 import { seededRandom } from '../../random'
 import { SEA_LEVEL, slopeAt } from '../terrain'
-import { boulder, icicle, put } from './lighthouseGeometry'
+import { made } from './farmSurface'
+import { boulder, icicle, put, stones, type Lump } from './lighthouseGeometry'
 import { GROUND, NORTH, heightAt, toWorld } from './lighthouseLayout'
+import { kind } from './stoneSurface'
 
 type Circle = { x: number; z: number; r: number }
 
@@ -13,9 +15,10 @@ const WALL_TO = 4.9
 const WALL_R = 6.9
 const ROCKS = ['#2a2c31', '#34363c', '#3b3d42', '#26282d']
 
-export function wallParts(): { parts: Part[]; solids: Circle[] } {
+/** Where the wall's stones lie, the snow heaped on top of it, and what of it stops a walker */
+export function wallLayout(): { laid: Lump[]; snow: Part[]; solids: Circle[] } {
   const random = seededRandom(31)
-  const parts: Part[] = []
+  const laid: Lump[] = []
   const solids: Circle[] = []
   const top: [number, number, number][] = []
   const count = 26
@@ -28,7 +31,7 @@ export function wallParts(): { parts: Part[]; solids: Circle[] } {
       const size = 0.52 + random() * 0.22 - course * 0.08
       const squash: [number, number, number] = [1.5 + random() * 0.4, 0.5 + random() * 0.2, 0.8 + random() * 0.2]
       const jitter = course ? 0.4 : 0
-      parts.push(put(boulder(size, i * 3 + course, squash, course ? 1 : 2), ROCKS[(i + course) % 4], [lx + Math.cos(a) * jitter + (random() - 0.5) * 0.2, y + 0.1 + course * 0.4, lz - Math.sin(a) * jitter + (random() - 0.5) * 0.2], [0, a + Math.PI / 2 + (random() - 0.5) * 0.4, 0]))
+      laid.push({ size, seed: i * 3 + course, squash, color: ROCKS[(i + course) % 4], at: [lx + Math.cos(a) * jitter + (random() - 0.5) * 0.2, y + 0.1 + course * 0.4, lz - Math.sin(a) * jitter + (random() - 0.5) * 0.2], yaw: a + Math.PI / 2 + (random() - 0.5) * 0.4 })
     }
     top.push([lx, y + 0.86, lz])
     if (i % 3 === 0) {
@@ -37,16 +40,14 @@ export function wallParts(): { parts: Part[]; solids: Circle[] } {
     }
   }
   // Snow heaped on the top of it, lumpy, not rolled
-  top.forEach(([x, y, z], i) => {
-    if (i % 2) parts.push(put(boulder(0.55 + random() * 0.15, i + 90, [1.6, 0.5, 0.9], 1), '#dfe9f5', [x, y - 0.12, z], [0, random() * 3, 0]))
-  })
-  return { parts, solids }
+  const snow = top.flatMap(([x, y, z], i) => (i % 2 ? [put(boulder(0.55 + random() * 0.15, i + 90, [1.6, 0.5, 0.9], 1), '#dfe9f5', [x, y - 0.12, z], [0, random() * 3, 0])] : []))
+  return { laid, snow, solids }
 }
 
 /** A few boulders on the level, away from the edge, with a drift against each */
-export function strewnParts(): Part[] {
+export function strewnParts(shapes: THREE.BufferGeometry[]): Part[] {
   const random = seededRandom(7)
-  const parts: Part[] = []
+  const laid: Lump[] = []
   for (let n = 0, rocks = 0; n < 300 && rocks < 8; n++) {
     const a = random() * Math.PI * 2
     const r = 9 + random() * 9
@@ -57,13 +58,14 @@ export function strewnParts(): Part[] {
     const size = 0.5 + random() * random() * 1.5
     rocks++
     const squash: [number, number, number] = [1 + random() * 0.4, 0.45 + random() * 0.3, 0.7 + random() * 0.4]
-    parts.push(put(boulder(size, n, squash, 2), ROCKS[n % 4], [lx, heightAt(lx, lz) + size * 0.04, lz], [0, random() * 6, 0]))
+    laid.push({ size, seed: n, squash, color: ROCKS[n % 4], at: [lx, heightAt(lx, lz) + size * 0.04, lz], yaw: random() * 6 })
   }
-  return parts
+  // These lie where people walk, so the big ones are made finer; those down at the water are only seen from afar
+  return stones(shapes, laid, 1.2)
 }
 
 /** Where the headland meets the water, all the way round: big dark rocks and the sea frozen to them where it breaks */
-export function rimParts(): Part[] {
+export function rimParts(shapes: THREE.BufferGeometry[]): Part[] {
   const random = seededRandom(19)
   const parts: Part[] = []
   for (let k = 0; k < 14; k++) {
@@ -77,7 +79,7 @@ export function rimParts(): Part[] {
       const [x, z] = [dx * rr, dz * rr]
       const y = Math.max(heightAt(x, z), SEA_LEVEL - GROUND) - size * 0.12
       const squash: [number, number, number] = [1.1 + random() * 0.4, 0.6 + random() * 0.3, 0.8 + random() * 0.3]
-      parts.push(put(boulder(size, k * 5 + j, squash, size > 1.5 ? 3 : 2), ROCKS[(k + j) % 4], [x, y + size * 0.3, z], [0, random() * 6, 0]))
+      parts.push(...stones(shapes, [{ size, seed: k * 5 + j, squash, color: ROCKS[(k + j) % 4], at: [x, y + size * 0.3, z], yaw: random() * 6 }]))
       if (random() < 0.8) parts.push(...spray(x, y + size * 0.3, z, size, k * 5 + j, random, [dx, dz]))
     }
   }
@@ -94,7 +96,7 @@ function spray(x: number, y: number, z: number, size: number, seed: number, rand
     const len = 0.2 + random() * 0.7 * Math.min(1.6, size)
     out.push(put(icicle(len, 0.035 + random() * 0.03), '#d6eefb', [x + Math.sin(a) * size * 0.9, y - size * 0.12 - len / 2, z + Math.cos(a) * size * 0.9]))
   }
-  return out
+  return made('smooth', out)
 }
 
 /** A squared quay stone with an iron ring let into it, a coil of rope on top and a line trailing down to the water */
@@ -111,8 +113,10 @@ export function mooringParts(): Part[] {
     put(box(1.0, 0.72, 0.9, 0.09), '#6a6d75', [lx, y + 0.3, lz], [0, a, 0]),
     put(box(1.06, 0.12, 0.95, 0.05), '#dfe9f5', [lx, y + 0.69, lz], [0, a, 0]),
     // The ring hangs from a staple on the sea face, big enough to put a hand through
-    put(new THREE.TorusGeometry(0.2, 0.045, 8, 24).rotateY(Math.PI / 2), iron, [lx + dx * 0.5, y + 0.34, lz + dz * 0.5], [0, a, 0]),
-    put(box(0.14, 0.14, 0.08, 0.02), iron, [lx + dx * 0.47, y + 0.58, lz + dz * 0.47], [0, a, 0]),
+    ...kind('iron', [
+      put(new THREE.TorusGeometry(0.2, 0.045, 8, 24).rotateY(Math.PI / 2), iron, [lx + dx * 0.5, y + 0.34, lz + dz * 0.5], [0, a, 0]),
+      put(box(0.14, 0.14, 0.08, 0.02), iron, [lx + dx * 0.47, y + 0.58, lz + dz * 0.47], [0, a, 0]),
+    ]),
     coil(0),
     coil(1),
     coil(2),
