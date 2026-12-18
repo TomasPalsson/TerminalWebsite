@@ -24,6 +24,34 @@ Budget for one place: 8 draw calls, 60k triangles, 1 ms a frame, no downloads. N
 Snow lies on everything that faces up: `#dfe9f5`, roughness 0.85. Woods and stone are dark; it is the lamps and the sky
 that give colour. Scale: eyes are 1.62 m above the ground.
 
+## What an animal costs, and who pays
+
+An animal with bones costs the processor (clips blended, bones placed, legs planted) and the graphics card (skinned
+and drawn, twice where the moon throws shadows). Both follow what is seen and what the device affords:
+
+- **Culled.** `Actor` gives every skinned mesh a fixed ball round the animal as it stands, with room to move (`ROOM`
+  in `creatures/actor.ts`), and leaves frustum culling on. Shader animals carry a ball too: fox (`foxDress.ts`), seals
+  (`sealsShape.ts`), ptarmigans and eiders (one ball round the flock, moved with it). `recheck/herd.mjs` says `loose`
+  when a posed animal sticks out of its ball.
+- **Posed when seen.** One `Watch` an animal (`creatures/sight.ts`), asked once a frame with `viewFrom(camera)`: it
+  answers the seconds to pose with. None while the animal is out of the picture (17 degrees and a metre to spare, and
+  the length of its shadow where there are shadows): then the place only moves the root, so the animal is culled, and
+  found again, in the right spot. On the frame it comes back it gets the time it is owed (at most a second, so every
+  fade has finished) and whatever keeps its feet is told to forget where they stood (`Planting.forget`). Minds are
+  stepped every frame regardless. Nearer than 5 m it is always posed.
+- **Posed less often far off** (`poseEvery` in `creatures/thrift.ts`): every frame to 30 m, 30 times a second to 60 m,
+  20 to 100 m, 12 beyond. On `low` and `minimal` half those rates, and 30 a second from 15 m already.
+- **Shadows** only within 36 m (the moon's shadow square ends there), only while the animal or its shadow can be in
+  the picture, and none on `low` and `minimal`, where the moon throws none.
+- **Thinned** on `low` / `minimal` (`thinned`): sheep 8 to 6 / 4, reindeer 6 to 4 / 3, ptarmigans 5 to 4 / 3, eiders
+  6 to 4 / 3. The first of each list stay; the rest are hidden, not unbuilt, so a tier that steps down costs nothing.
+  Animals that are touched, play a game or carry a light (horses, dog, cat, fox, ravens, owl, gulls, seals, whale) are
+  never thinned.
+- A new animal: build it on `Actor`, make a `Watch` of its root once it is scaled and dressed, and in its frame do
+  `const due = watch.take(view, dt); if (due > 0) pose(due) else if (!watch.seen) moveRootOnly()`.
+- Counting it: `node scripts/recheck/herd.mjs high low minimal` (no build needed), and `strip.mjs ... see=1` for
+  what a turn of the head or a walk towards the animal looks like.
+
 ## How it fits together
 
 `terrain.ts` one height function that everything asks · `colliders.ts` solids, decks, the water's edge · `arena.ts` and
@@ -47,7 +75,7 @@ wakes it. So for a place:
   shaders. A place frees by itself only what it holds off the stage: render targets, spares not in the scene.
 - Each place has its own `Suspense`: one that waits for a download holds nobody else up, and one that comes after the
   curtain has risen is compiled by itself and then shown (`Latecomer` in `World.tsx`).
-- The curtain waits for the world's code and the six scans of `scans.ts`, and for nothing else: no model, no recording.
+- The curtain waits for the world's code and the seven scans of `scans.ts`, and for nothing else: no model, no recording.
 
 ## What is downloaded, and when
 

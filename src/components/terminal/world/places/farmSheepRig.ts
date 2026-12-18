@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { meshesOf } from '../creatures/models'
+import { Watch, type View } from '../creatures/sight'
 import { FX, FZ, ground } from './farmLayout'
 import { SheepBones } from './farmSheepBones'
 import { BREEDS, astride, cycleOf, newTread, poseOf, restPose, tread, type Breed, type Pose, type Tread } from './farmSheepGait'
@@ -13,7 +14,7 @@ const PUSH = { breath: 1, blink: 1, ear: 3, jaw: 4.5 }
 /** Turning on the spot faster than this, in radians a second, is all steps */
 const BRISK = 0.5
 
-type Body = { holder: THREE.Group; bones: SheepBones; mesh: THREE.SkinnedMesh; size: number; yaw: number; shuffle: number; steps: number; feet: Tread; rests: [number, number][]; settle: number; x: number; z: number }
+type Body = { holder: THREE.Group; watch: Watch; bones: SheepBones; mesh: THREE.SkinnedMesh; size: number; yaw: number; shuffle: number; steps: number; feet: Tread; rests: [number, number][]; settle: number; x: number; z: number }
 
 const angleDiff = (a: number, b: number) => Math.atan2(Math.sin(a - b), Math.cos(a - b))
 
@@ -51,16 +52,25 @@ export class SheepRig {
     holder.scale.set(...breed.build).multiplyScalar(breed.scale)
     holder.add(copy)
     this.group.add(holder)
-    return { holder, bones, mesh, size: breed.scale * breed.build[2], yaw: NaN, shuffle: 0, steps: 0, feet: newTread(), rests: bones.footRests(), settle: 0, x: NaN, z: NaN }
+    return { holder, watch: new Watch(holder), bones, mesh, size: breed.scale * breed.build[2], yaw: NaN, shuffle: 0, steps: 0, feet: newTread(), rests: bones.footRests(), settle: 0, x: NaN, z: NaN }
   }
 
-  /** Stands every sheep where the flock has it and poses its bones */
-  update(flock: Flock, t: number, dt: number) {
+  /**
+   * Stands the first `shown` sheep where the flock has them and poses their bones: each with the seconds it is owed
+   * when it is in `view`, from far off every few frames, and out of sight only moved
+   */
+  update(flock: Flock, t: number, delta: number, view: View, shown = flock.sheep.length) {
     this.posed = true
     flock.sheep.forEach((s, i) => {
       const b = this.bodies[i]
+      b.holder.visible = i < shown
+      if (!b.holder.visible) return
+      const dt = Math.min(b.watch.take(view, delta), 0.2)
+      if (dt <= 0 && b.watch.seen) return
       b.holder.position.set(FX + s.x, ground(s.x, s.z), FZ + s.z)
       b.holder.rotation.y = s.yaw
+      // Moved unseen, it has not walked there: when it is next posed its feet are where they were under it
+      if (dt <= 0) return void Object.assign(b, { yaw: NaN, x: NaN, z: NaN })
       const turned = Number.isNaN(b.yaw) ? 0 : angleDiff(s.yaw, b.yaw)
       // How far it has come since the last frame, along the way it faces, in the model's own metres
       const moved = Number.isNaN(b.x) ? 0 : ((s.x - b.x) * Math.sin(s.yaw) + (s.z - b.z) * Math.cos(s.yaw)) / b.size

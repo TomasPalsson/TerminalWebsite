@@ -55,8 +55,19 @@ lists the makers (also `public/models/CREDITS.md`, `public/audio/world/CREDITS.m
   and gull swaps cross-fade (`creatures/fade.ts`), the cat crouches and leaps in an arc that clears the bale, dog paws
   hold their height, the reindeer scrape drags along the snow. `strip.mjs` takes `with=File:Component` and `fov=`.
   Still rough: owl wings shrink rather than tuck, the gull fades with wings open, the cat's leap down is a steep
-  dive, a halted horse may take up to four tidy steps, the cave's ice still swirls and its shader is unmeasured on a
-  phone, cairn snow is patchy up close.
+  dive, a halted horse may take up to four tidy steps.
+- **Sixth wave**: the backdrop is reshaded (`world/landShader.ts`, `seaShader.ts`, `snowTile.ts`): basalt
+  mountains in terraces, wind-combed snow from a tile made in code, pancake ice and wet shingle at the shore
+  (`scan-shore.webp`, CC0, +124 kB before the curtain: seven scans now), rounder stars, Milky Way, moon halo; fewer
+  lookups per pixel than before. The cave's ice is scalloped cups (26 noise lookups to 4, with a low-tier path never
+  rendered), the icefall is fused columns, cairn snow sits on ledges (`cairnsLook.ts`). Animals cost what is seen
+  (`creatures/sight.ts`, README "What an animal costs, and who pays"): skinned meshes are frustum-culled again,
+  unseen animals skip mixer and bones, pose rate falls with distance, shadows only within 36 m, flocks thinned on
+  low and minimal. `recheck/herd.mjs` counts it: skinned meshes drawn at door / farm / wood / sea went from
+  24 / 26 / 20 / 20 to 18 / 10 / 0 / 1 on high. `strip.mjs` now poses every animal every step unless `see=1`.
+  Left for later: the wood is the biggest phone cost (about 430k triangles from the door), cairns (43k) and the ice
+  cave hall are never culled, frozen grass on scoured slopes reads as a dirty patch, low and minimal tiers were
+  counted but never looked at.
 - **Before deploying**: nothing left to do by hand. Production still serves glb, mp3 and webp as immutable for a
   year under unhashed names, so every baked file the world fetches is now asked for as `name?v=<hash of its bytes>`
   (`src/utils/assetVersions.ts`; table written by `node scripts/asset-versions.mjs`, which `npm run build` runs first

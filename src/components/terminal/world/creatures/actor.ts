@@ -33,6 +33,30 @@ export function slices(take: THREE.AnimationClip, pieces: Record<string, [number
   return Object.entries(pieces).map(([name, [from, to]]) => new THREE.AnimationClip(name, to - from, take.tracks.map((track) => cut(track, from, to))))
 }
 
+/** The ball each model's skin fits in as it was drawn, by its shape: every copy of the model is measured once */
+const BALLS = new WeakMap<THREE.BufferGeometry, THREE.Sphere>()
+/** Room in that ball for what the bones do afterwards: a neck let down to graze, a leg flung out, a roll in the snow */
+const ROOM = 1.6
+
+/**
+ * Gives a skinned mesh a ball to be culled by. Left to itself it is culled by where its shape lay before any bone
+ * moved it, which is wrong; measured afresh every frame it would cost more than drawing it. So: a fixed ball round
+ * the animal as it stands, with room to move, which follows the mesh and so the root. `root` must have its matrices.
+ */
+function bound(mesh: THREE.SkinnedMesh) {
+  let ball = BALLS.get(mesh.geometry)
+  if (!ball) {
+    // By its bones as they stand; a shape nobody has tied to bones yet lies where it was drawn
+    if (mesh.geometry.attributes.skinIndex) mesh.computeBoundingSphere()
+    else mesh.geometry.computeBoundingSphere()
+    ball = (mesh.boundingSphere ?? mesh.geometry.boundingSphere ?? new THREE.Sphere()).clone()
+    ball.radius *= ROOM
+    BALLS.set(mesh.geometry, ball)
+  }
+  mesh.boundingSphere = ball.clone()
+  mesh.frustumCulled = true
+}
+
 /**
  * One animal on stage: its own copy of a skinned model and the clip it is in the middle of. Several actors can share
  * one download; geometry, textures and materials stay shared, bones do not.
@@ -47,9 +71,9 @@ export class Actor {
     this.root = cloneSkinned(model.scene)
     this.mixer = new THREE.AnimationMixer(this.root)
     for (const clip of clips) this.actions.set(clip.name, this.mixer.clipAction(clip))
-    // A skinned mesh is culled by where it stood when it was made, which is not where its bones have taken it
+    this.root.updateMatrixWorld(true)
     this.root.traverse((o) => {
-      if ((o as THREE.SkinnedMesh).isSkinnedMesh) o.frustumCulled = false
+      if ((o as THREE.SkinnedMesh).isSkinnedMesh) bound(o as THREE.SkinnedMesh)
     })
   }
 

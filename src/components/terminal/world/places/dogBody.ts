@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { Actor } from '../creatures/actor'
 import { snowLit } from '../creatures/models'
+import { Watch } from '../creatures/sight'
 import { arcRise, boneNamed, dutyFor, hangOf, legAt, legBeats, reachFor, shiftUp, swingTo, turnAbout, type Hang, type Legs } from '../creatures/quadruped'
 import { PACE, type DogMind, type Trick } from './dogMind'
 
@@ -41,6 +42,8 @@ const HANG: Hang = { drop: 0, ahead: 0 }
 export class DogBody {
   readonly actor: Actor
   readonly root: THREE.Object3D
+  /** Its share of the walker's attention: asked before `pose`, see creatures/sight */
+  readonly watch: Watch
   private readonly legs: Legs<(THREE.Object3D | undefined)[]>
   private readonly neck: (THREE.Object3D | undefined)[]
   private readonly tail: (THREE.Object3D | undefined)[]
@@ -88,6 +91,13 @@ export class DogBody {
     this.posed = this.turned.map((bone) => bone.quaternion.clone())
     this.seats = this.legs.map(([top]) => top?.position.clone() ?? new THREE.Vector3())
     this.actor.play(CLIP.sit, { fade: 0 })
+    this.watch = new Watch(this.root)
+  }
+
+  /** Out of sight it is only moved to where its mind has it, so that it is looked for in the right place */
+  move(at: { x: number; z: number; heading: number }, floor: (x: number, z: number) => number) {
+    this.root.position.set(at.x, floor(at.x, at.z), at.z)
+    this.root.rotation.y = at.heading
   }
 
   /** The clip for what the mind is up to; a trick starts from its beginning every time */

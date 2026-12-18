@@ -4,7 +4,6 @@ import { box, rod, type Part } from '../../room/geometry'
 import { seededRandom } from '../../random'
 import type { Solid } from '../colliders'
 import { groundAt } from '../terrain'
-import { snowOnFlats } from './fineLook'
 import { SNOW, stone } from './starHillGeo'
 import { kind, mergeKinds, rock } from './stoneSurface'
 
@@ -21,6 +20,8 @@ const TINTS = ['#6b727d', '#7b828d', '#5b626d', '#80807c', '#666c76']
 const COURSES: [number, number, number][] = [[0.25, 0.13, 0.21], [0.25, 0.13, 0.21], [0.31, 0.13, 0.26], [0.25, 0.125, 0.21], [0.19, 0.12, 0.16]]
 /** Where the lantern's foot stands above the ground */
 const TOP = 0.675
+/** Where its flame lights from (Cairns.tsx puts the lamp there) */
+export const FLAME_UP = 0.85
 
 /** The last stone, chosen for its flat top: whatever stands above the lantern's foot is taken off */
 function capstone(g: THREE.BufferGeometry, top: number): THREE.BufferGeometry {
@@ -65,21 +66,30 @@ function lanternParts(x: number, z: number): Part[] {
   ])
 }
 
-/** Snow lies on the ledges of a cairn: under the next stone up there is none, and round the lantern it has melted */
-function ledges(g: THREE.BufferGeometry, x: number, z: number): THREE.BufferGeometry {
-  const { position, aCoat } = g.attributes
+/**
+ * What cairnsLook.ts needs to know of every corner (`aCairn`): x whether snow may lie there if it faces up (on a
+ * `snowy` thing: out on a ledge, not under the next stone up, and not round the lantern, where it has melted), y how
+ * far it is from the flame.
+ */
+function lit(g: THREE.BufferGeometry, x: number, z: number, snowy: boolean): THREE.BufferGeometry {
+  const { position } = g.attributes
   const y = groundAt(x, z)
+  const cairn = new Float32Array(position.count * 2)
   for (let i = 0; i < position.count; i++) {
     const out = Math.hypot(position.getX(i) - x, position.getZ(i) - z)
     const up = position.getY(i) - y
-    aCoat.setY(i, aCoat.getY(i) * THREE.MathUtils.smoothstep(out, 0.1, 0.22) * (1 - THREE.MathUtils.smoothstep(up, 0.5, 0.62)))
+    cairn[i * 2] = snowy ? THREE.MathUtils.smoothstep(out, 0.08, 0.2) * (1 - THREE.MathUtils.smoothstep(up, 0.5, 0.62)) : 0
+    cairn[i * 2 + 1] = Math.hypot(out, up - FLAME_UP)
   }
-  return g
+  return g.setAttribute('aCairn', new THREE.BufferAttribute(cairn, 2))
 }
 
-/** Every cairn as one geometry: snow on its ledges, a drift blown against each foot, a lantern on top */
+/** Every cairn as one geometry: its stones, a drift blown against its foot, a lantern on top */
 export function cairnsGeometry(shapes: THREE.BufferGeometry[]): THREE.BufferGeometry {
-  const stones = SPOTS.map(([x, z], i) => ledges(snowOnFlats(mergeKinds(cairnStones(shapes, x, z, i + 5))), x, z))
-  const drifts = SPOTS.map(([x, z], i): Part => ({ shape: stone(1.1, 0.2, 0.95, i + 3, true), color: SNOW, at: [x, groundAt(x, z) - 0.055, z], turn: [0, i * 1.3, 0] }))
-  return mergeGeometries([...stones, mergeKinds([...drifts, ...SPOTS.flatMap(([x, z]) => lanternParts(x, z))])])
+  return mergeGeometries(
+    SPOTS.flatMap(([x, z], i) => {
+      const drift: Part = { shape: stone(1.1, 0.2, 0.95, i + 3, true), color: SNOW, at: [x, groundAt(x, z) - 0.055, z], turn: [0, i * 1.3, 0] }
+      return [lit(mergeKinds(cairnStones(shapes, x, z, i + 5)), x, z, true), lit(mergeKinds([drift, ...lanternParts(x, z)]), x, z, false)]
+    })
+  )
 }

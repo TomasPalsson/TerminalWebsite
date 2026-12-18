@@ -8,11 +8,11 @@ import { keep } from './strike'
  * Photographed surfaces laid over everything that stands outside. Each picture (scripts/bake-scans.mjs) holds the
  * lean of the surface in red and green and its light and dark in blue; the colour stays the maker's own.
  */
-type Scan = 'snow' | 'rock' | 'wood' | 'bark' | 'hay' | 'turf'
+type Scan = 'snow' | 'rock' | 'wood' | 'bark' | 'hay' | 'turf' | 'shore'
 export type Scans = Record<Scan, THREE.Texture>
 
-/** Hay and turf are the farm's, which lays its scans on by itself (places/farmMaterial.ts) */
-const NAMES: Scan[] = ['snow', 'rock', 'wood', 'bark', 'hay', 'turf']
+/** Hay and turf are the farm's, which lays its scans on by itself (places/farmMaterial.ts); the shore is the beach's shingle (landShader.ts) */
+const NAMES: Scan[] = ['snow', 'rock', 'wood', 'bark', 'hay', 'turf', 'shore']
 /** One list, used by the download and by whoever asks for the pictures: the cache is kept by it */
 const URLS = NAMES.map((name) => versioned(`/textures/scan-${name}.webp`))
 
@@ -29,8 +29,8 @@ function prepare(loaded: THREE.Texture | THREE.Texture[]) {
 
 /** The same objects for as long as the pictures stay loaded, so that nothing done with them is done twice */
 export function useScans(): Scans {
-  const [snow, rock, wood, bark, hay, turf] = useTexture(URLS, prepare)
-  return useMemo(() => ({ snow, rock, wood, bark, hay, turf }), [snow, rock, wood, bark, hay, turf])
+  const [snow, rock, wood, bark, hay, turf, shore] = useTexture(URLS, prepare)
+  return useMemo(() => ({ snow, rock, wood, bark, hay, turf, shore }), [snow, rock, wood, bark, hay, turf, shore])
 }
 
 /** Starts the download before anybody walks out of the door */

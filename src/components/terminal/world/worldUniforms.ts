@@ -9,4 +9,6 @@ export const worldUniforms = {
   uAuroraTint: { value: new THREE.Color(0.1, 0.5, 0.35) },
   /** 0 a quiet night … 1 a storm */
   uStorm: { value: 0 },
+  /** 1 on a graphics chip that has to be spared (low and minimal quality): shaders leave their finest work out */
+  uThrift: { value: 0 },
 }

@@ -5,7 +5,7 @@ import { GLACIER, GLOSS } from './iceCaveShaderIce'
 import { POOL_CHUNK } from './iceCaveShaderWater'
 import { KIND } from './stoneSurface'
 
-/** The hall itself (ice over rock, floor) and the small stones in it: lit only by the cave's own light */
+/** The hall itself (ice over rock, floor) and the small stones in it: lit only by the cave's own light. CAVE_LOW is the cheaper way for a weak device. */
 
 const OUTSIDE = /* glsl */ `
   uniform vec3 uAuroraTint;
@@ -33,7 +33,11 @@ const SCANNED = /* glsl */ `
   vec3 acrossP, downP;
   vec4 scanned(vec3 p, vec3 n, float coarse, float fine) {
     vec3 side = scanSides(n), dx = acrossP, dy = downP;
+    #ifdef CAVE_LOW
+    return scanFrom(uScanRock, p / coarse, side, dx / coarse, dy / coarse) * 1.4;
+    #else
     return scanFrom(uScanRock, p / coarse, side, dx / coarse, dy / coarse) + scanFrom(uScanRock, p / fine + .37, side, dx / fine, dy / fine) * .6;
+    #endif
   }
 `
 
@@ -59,10 +63,11 @@ export const HALL_FRAG = /* glsl */ `
     vec3 c = vec3(.062, .066, .08) * (.55 + .9 * hash13(vec3(cell, 3., 1.))) * (1. - .85 * max(seam, joint)) * max(.25, 1. + seen.w * 1.1);
     float h = p.y - FLOOR;
     float wet = smoothstep(1.1, .1, h + (fbm(p * 2.1) - .5) * .8);
-    float frost = smoothstep(.5, .75, fbm(p * 1.7 + 5.) + seen.w * .15) * (.25 + .75 * smoothstep(.2, 1.5, h));
+    // Rime takes to what stands proud of the stone and leaves its cracks dark
+    float frost = smoothstep(.5, .75, fbm(p * 1.7 + 5.) + seen.w * .15) * (.25 + .75 * smoothstep(.2, 1.5, h)) * (.45 + .55 * smoothstep(-.25, .3, seen.w));
     vec3 lit = caveLight(p, nr) * 1.6 + outside(p, nr) + vec3(.02, .04, .07);
     vec3 stone = c * lit * 2.8 * (1. - .35 * wet) + gloss(p, nr, v, 40.) * (.03 + .3 * wet) * (1. - seam);
-    return mix(stone, vec3(.5, .65, .8) * lit * .6 * (.8 + .4 * vnoise(p * 50.)), frost * .8) + c * .7;
+    return mix(stone, vec3(.5, .65, .8) * lit * .6 * (.8 + .4 * vnoise(p * 50.)) * max(.3, 1. + seen.w * 1.1), frost * .5) + c * .7;
   }
 
   /* the floor: dark gravel the ice ground out of the mountain, meltwater standing in it and running out to the mouth */
@@ -85,24 +90,29 @@ export const HALL_FRAG = /* glsl */ `
     float fr = pow(1. - max(dot(nw, v), 0.), 4.);
     vec3 shine = gloss(p, nw, v, 120.) * (.25 + .75 * fr) + vec3(.01, .06, .14) * (.3 + .7 * fr);
     float spark = step(.985, hash13(floor(p * 26.))) * pow(max(sin(uTime * 2. + hash13(floor(p * 26.) + 3.) * 40.), 0.), 6.) * (1. - wet);
-    return c * lit * 2.2 * (1. - .5 * wet) + shine * wet + vec3(.3, .6, .9) * caustic(p.xz * .4, uTime * .3) * damp * .25 + vec3(.7, .9, 1.) * spark * .8 * length(lit);
+    // Light off the pool plays on the wet gravel round it, and nowhere else
+    vec3 play = damp > .02 ? vec3(.3, .6, .9) * caustic(p.xz * .4, uTime * .3) * damp * .25 : vec3(0.);
+    return c * lit * 2.2 * (1. - .5 * wet) + shine * wet + play + vec3(.7, .9, 1.) * spark * .8 * length(lit);
   }
 
   void main() {
     vec3 n = normalize(vN), v = normalize(cameraPosition - vP);
     float h = vP.y - FLOOR;
     float onFloor = smoothstep(.82, .95, n.y) * (1. - smoothstep(.12, .35, h));
-    float line = .75 + 1.15 * hash13(vec3(floor(vP.x / 1.08), 7., 3.)) + .25 * fbm(vec3(vUv2.x * .8, vUv2.y * .5, 1.7));
+    // One slow noise, asked for once: the ice's layers, its depth and its thin places all go by it
+    float w = vnoise(vP * .33 + 2.);
+    float line = .75 + 1.15 * hash13(vec3(floor(vP.x / 1.08), 7., 3.)) + .22 * vnoise(vec3(vUv2.x * .8, vUv2.y * .5, 1.7));
     // The ice ends on the rock in a ragged, dripping edge
-    float edge = h - line + .16 * vnoise(vec3(vP.x * 7., vP.z * 7., 2.)) * (1. - .5 * vnoise(vec3(vP.x * 23., 4., vP.z * 23.)));
+    float edge = h - line + .12 * vnoise(vec3(vP.x * 7., vP.z * 7., 2.));
     float rockK = 1. - smoothstep(-.03, .03, edge);
     // Each surface is worked out only where it shows
     acrossP = dFdx(vP); downP = dFdy(vP);
-    vec2 cup = cups();
-    vec3 melted = bump(n, cup.x);
     vec3 c = vec3(0.);
     if (onFloor < .999) {
-      if (rockK < .999) c += ice(vP, n, melted, v, cup.y) * (1. - rockK);
+      if (rockK < .999) {
+        vec3 cup = cups(vUv2 + vec2(0., 3.));
+        c += ice(vP, n, melted(n, cup), v, cup, w) * (1. - rockK);
+      }
       if (rockK > .001) c += rock(vP, n, v) * rockK;
       c = (c + vec3(.3, .55, .8) * exp(-pow(edge * 9., 2.)) * .12) * (1. - onFloor);
     }

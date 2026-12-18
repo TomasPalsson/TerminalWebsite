@@ -3,12 +3,13 @@
 // Sources (CC0, polyhaven.com, 1k): <asset>-diffuse.jpg and <asset>-nor_gl.png
 import { spawnSync } from 'node:child_process'
 
-const SCANS = { snow: 'snow_02', rock: 'dark_rock_02', wood: 'rough_wood', bark: 'pine_bark', hay: 'reed_roof_04', turf: 'grass_ground' }
+const SCANS = { snow: 'snow_02', rock: 'dark_rock_02', wood: 'rough_wood', bark: 'pine_bark', hay: 'reed_roof_04', turf: 'grass_ground', shore: 'low_tide_rocks' }
 /**
  * The farm's own two are seen from close by only on small things, so they are packed smaller. Bark is laid on at
- * 0.55 m a copy (scans.ts), far finer than the others: half the size still gives a pixel for every millimetre
+ * 0.55 m a copy (scans.ts), far finer than the others: half the size still gives a pixel for every millimetre.
+ * The shore is the shingle of the beach (landShader.ts), a strip a few metres wide that nobody kneels on
  */
-const SMALL = { hay: 640, turf: 512, bark: 512 }
+const SMALL = { hay: 640, turf: 512, bark: 512, shore: 512 }
 const [folder, ...only] = process.argv.slice(2)
 
 const read = (file, format, SIZE) => {

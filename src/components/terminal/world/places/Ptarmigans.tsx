@@ -4,7 +4,9 @@ import React, { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { seededRandom } from '../../random'
+import { useSceneStore } from '../../sceneStore'
 import { meshesOf, plainGeometry, useCreature } from '../creatures/models'
+import { thinned } from '../creatures/thrift'
 import { useTarget, type Target } from '../targets'
 import { Covey, type CoveyEvent } from './ptarmigansCovey'
 import { Flock } from './ptarmigansFlock'
@@ -47,6 +49,8 @@ export function Ptarmigans() {
   const tracks = useMemo(() => trodden(), [])
   const stride = useMemo(() => new Stride(COUNT), [])
   const wait = useRef(0)
+  // A phone keeps a smaller covey: the rest are there in mind, to be counted and heard, and not drawn
+  const shown = useSceneStore((s) => thinned(COUNT, s.quality))
   useTarget(target)
 
   useEffect(() => () => flock.dispose(), [flock])
@@ -60,9 +64,9 @@ export function Ptarmigans() {
     covey.step(wait.current, camera.position)
     wait.current = 0
     for (const e of covey.events.splice(0)) react(e, covey, camera.position)
-    flock.show(covey.birds)
+    flock.show(covey.birds, shown)
     covey.birds.forEach((b, i) => {
-      if (b.aloft) return stride.lift(i)
+      if (b.aloft || i >= shown) return stride.lift(i)
       const print = stride.step(i, b)
       if (print) tracks.stamp(print)
     })

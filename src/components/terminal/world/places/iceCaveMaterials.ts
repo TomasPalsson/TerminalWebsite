@@ -27,7 +27,9 @@ const shader = (vertexShader: string, fragmentShader: string, uniforms: Record<s
 /** The photographed rock and snow every stony thing here is laid over with */
 const scanned = (scans: Scans) => ({ uScanRock: { value: scans.rock }, uScanSnow: { value: scans.snow } })
 
-export const hallMaterial = (scans: Scans) => shader(HALL_VERT, HALL_FRAG, { uDrop: DROP_UNIFORM, ...scanned(scans) })
+/** `low` is for a device that has to be spared: the ice without its bubble trails and frost grain, the rock scanned at one size */
+export const hallMaterial = (scans: Scans, low = false) =>
+  shader(HALL_VERT, HALL_FRAG, { uDrop: DROP_UNIFORM, ...scanned(scans) }, low ? { defines: { CAVE_LOW: '' } } : {})
 /** `rocks` is the scanned stones' own picture (stoneSurface's `rockPictures`) */
 export const rockMaterial = (scans: Scans, rocks: THREE.Texture) => shader(ROCK_VERT, ROCK_FRAG, { ...scanned(scans), uRocks: { value: rocks } }, { vertexColors: true })
 export const iceMaterial = () => shader(ICE_VERT, ICE_FRAG, {}, { side: THREE.DoubleSide })

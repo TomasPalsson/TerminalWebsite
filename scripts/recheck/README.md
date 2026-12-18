@@ -20,6 +20,7 @@ Pictures land in `shots/`. Set `CHROME=/path/to/chrome` if Chrome is not install
 | `world.mjs a here=x,z,yaw` | Photographs any spot outside |
 | `piece.mjs File Component out.png "x,y,z>tx,ty,tz"` | One place from `world/places` by itself, with its cost |
 | `strip.mjs File Component out.png "x,y,z>tx,ty,tz" [key=value ...]` | One place by itself as a film strip: how its animals move (below) |
+| `herd.mjs [quality ...]` | What the animals cost a frame from four spots, counted: draw calls, triangles, skinned meshes drawn, bones, mixers, shadow casters, script ms (`REPO=` another checkout, `DETAIL=1` triangles by place) |
 | `game.mjs id out.png` | One game outside the room |
 | `door.mjs`, `worldcost.mjs`, `ms.mjs`, `bytes.mjs` | Time through the door, milliseconds per frame, download size |
 | `loudness.mjs [name ...]` | Each sound outdoors made from noise against its recording, in dB as an ear weighs them (needs no server) |
@@ -50,5 +51,9 @@ node strip.mjs Wood Wood /tmp/owl.png "3,0.4,-2.4>0,0.1,0" touch@0.5=owl from=1.
 - `from=` skips the drawing (not the stepping) of the seconds before, `warm=` steps before time 0, `seed=` the dice.
 - `with=File:Component,...` mounts other places alongside (the pier under the gulls, the farm round the cat);
   `fov=` narrows the lens to zoom in on a paw.
+- `see=1` makes the walker the picture's own camera and the animals as thrifty as outside (posed only in sight, less
+  often far off: `world/creatures/sight.ts`); without it every animal is posed on every step, whoever looks.
+  `look=<js>` gives the point looked at, step by step, so the head can be turned away and back, and `follow=` with a
+  point that moves walks the camera up to something; `quality=low` sets the tier.
 - Snippets see `s` (the r3f state), `t`, `groundAt`, `handles`, `perform`, `store`, `named(/re/)` and `at(object)`.
 

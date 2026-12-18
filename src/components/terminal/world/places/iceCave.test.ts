@@ -2,11 +2,15 @@ import { describe, expect, it, vi } from 'vitest'
 import * as THREE from 'three'
 import { sceneStore } from '../../sceneStore'
 import { groundAt } from '../terrain'
-import { APEX, BACK, CRYSTALS, CZ, FLOOR, HALF, MOUTH, POOL, SOLIDS, layoutColumns, vaultHeight } from './iceCaveLayout'
+import type { Scans } from '../scans'
+import { APEX, BACK, CRYSTALS, CZ, FALL, FLOOR, HALF, MOUTH, POOL, SOLIDS, layoutColumns, vaultHeight } from './iceCaveLayout'
 import { rockParts } from './iceCaveRock'
 import { mergeKinds } from './stoneSurface'
 import { vaultGeometry } from './iceCaveVault'
-import { iceGeometry } from './iceCaveFall'
+import { fallDepth, fallRelief, iceGeometry } from './iceCaveFall'
+import { hallMaterial } from './iceCaveMaterials'
+import { HALL_FRAG } from './iceCaveShaderHall'
+import { GLACIER } from './iceCaveShaderIce'
 import { advance } from './iceCaveState'
 import { PARTIALS, ringChord, ringNote } from './iceCaveSound'
 
@@ -76,6 +80,63 @@ describe('the hall', () => {
       b.fromBufferAttribute(p, idx.getX(i + 1))
       expect(a.distanceTo(b)).toBeLessThan(1.2)
     }
+  })
+})
+
+describe('the frozen fall', () => {
+  it('is columns of every width with gaps between them, not a row of ropes', () => {
+    const across = Array.from({ length: 200 }, (_, i) => fallRelief((i / 199 - 0.5) * 2 * (FALL.half - 0.3), FLOOR + 2.5, 0.45))
+    across.forEach((r) => {
+      expect(r).toBeGreaterThanOrEqual(0)
+      expect(r).toBeLessThanOrEqual(1)
+    })
+    // Runs of ice standing proud, each one column or several fused: their widths differ by more than double
+    const runs = across.map((r) => (r > 0.3 ? 'i' : ' ')).join('').split(/ +/).filter(Boolean).map((run) => run.length)
+    expect(runs.length).toBeGreaterThanOrEqual(3)
+    expect(Math.max(...runs)).toBeGreaterThan(2 * Math.min(...runs))
+    expect(across.filter((r) => r < 0.3).length).toBeGreaterThan(8)
+  })
+  it('swells at its foot and never leaves the rock', () => {
+    const mean = (t: number) => {
+      let sum = 0
+      for (let i = 0; i < 60; i++) sum += fallDepth((i / 59 - 0.5) * 4, FLOOR + 5.4 * t, t)
+      return sum / 60
+    }
+    expect(mean(0.08)).toBeGreaterThan(mean(0.8) * 1.5)
+    for (let i = 0; i < 400; i++) {
+      const d = fallDepth((((i * 37) % 100) / 100 - 0.5) * 6, FLOOR + (i % 20) * 0.27, (i % 20) / 20)
+      expect(d).toBeGreaterThanOrEqual(0)
+      expect(d).toBeLessThan(1.7)
+    }
+  })
+  it('hangs only a few clear icicles on its face', () => {
+    const g = iceGeometry()
+    const { position, aKind } = g.attributes
+    let corners = 0
+    for (let i = 0; i < position.count; i++) if (aKind.getX(i) > 1.5 && position.getX(i) < MOUTH - 0.3) corners++
+    // Nineteen corners to an icicle
+    expect(corners / 19).toBeGreaterThan(8)
+    expect(corners / 19).toBeLessThan(60)
+  })
+})
+
+describe('the ice of the hall', () => {
+  const count = (text: string, word: string) => text.split(word).length - 1
+  it('is banded by height and cupped, with no light playing over it like water', () => {
+    expect(GLACIER).not.toContain('caustic(')
+    expect(GLACIER).toContain('float bed(vec3 p, float w)')
+    expect(count(HALL_FRAG.slice(HALL_FRAG.indexOf('void main()')), 'caustic(')).toBe(0)
+  })
+  it('asks for little noise: one slow one from the hall, one for its frost', () => {
+    expect(count(GLACIER, 'vnoise(') + count(GLACIER, 'fbm(')).toBeLessThanOrEqual(1)
+    const main = HALL_FRAG.slice(HALL_FRAG.indexOf('void main()'))
+    expect(count(main, 'vnoise(') + 3 * count(main, 'fbm(')).toBeLessThanOrEqual(3)
+  })
+  it('has a cheaper way for a weak device', () => {
+    const scans = { rock: new THREE.Texture(), snow: new THREE.Texture() } as unknown as Scans
+    expect(hallMaterial(scans, true).defines).toHaveProperty('CAVE_LOW')
+    expect(hallMaterial(scans).defines ?? {}).not.toHaveProperty('CAVE_LOW')
+    expect(GLACIER).toContain('#ifndef CAVE_LOW')
   })
 })
 

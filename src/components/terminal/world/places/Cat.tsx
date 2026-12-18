@@ -7,6 +7,7 @@ import { Touchable } from '../../touch/Touchable'
 import type { Touch } from '../../touch/touches'
 import { clampToWorld, floorAt } from '../colliders'
 import { useCreature } from '../creatures/models'
+import { viewFrom } from '../creatures/sight'
 import { CatBody } from './catBody'
 import { CatMind, PURR } from './catMind'
 import { catPurrs } from './catSound'
@@ -43,7 +44,10 @@ export function Cat() {
     VISITOR.x = camera.position.x
     VISITOR.z = camera.position.z
     mind.update(dt, VISITOR, step)
-    body.pose(mind, dt, clock.elapsedTime, floorAt)
+    // Posed with the seconds it is owed when it is looked at, every few frames from far off; out of sight only moved
+    const due = body.watch.take(viewFrom(camera), dt)
+    if (due > 0) body.pose(mind, due, clock.elapsedTime, floorAt)
+    else if (!body.watch.seen) body.move(mind, floorAt)
     handle.current?.position.copy(body.root.position)
     handle.current?.rotation.set(0, mind.heading, 0)
     if (mind.events.length === 0) return

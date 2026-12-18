@@ -2,7 +2,7 @@
 export const ASSET_VERSION_TABLE: Record<string, string> = {
   '/models/world/camp.glb': 'e115612f6b',
   '/models/world/cat.glb': 'c70448d89e',
-  '/models/world/credits-scans.json': '99a6ca04a5',
+  '/models/world/credits-scans.json': 'e5bde330b4',
   '/models/world/credits.json': '3bd3add307',
   '/models/world/dog.glb': '458979ca47',
   '/models/world/eider.glb': '9f7849e695',
@@ -47,6 +47,7 @@ export const ASSET_VERSION_TABLE: Record<string, string> = {
   '/textures/scan-hay.webp': '6b52b5b935',
   '/textures/scan-needles.webp': '125711cb9a',
   '/textures/scan-rock.webp': 'a1150c427a',
+  '/textures/scan-shore.webp': '9e2ad77a6d',
   '/textures/scan-snow.webp': '5991a90efd',
   '/textures/scan-turf.webp': '06f60f21b8',
   '/textures/scan-wood.webp': 'b1651d5fb0',

@@ -10,6 +10,7 @@ import { useSolids, type Solid } from '../colliders'
 import { groundAt } from '../terrain'
 import { Actor } from '../creatures/actor'
 import { useCreature } from '../creatures/models'
+import { Watch, viewFrom } from '../creatures/sight'
 import { COATS, dress, undress } from './horsesCoat'
 import { HorseRig, type Carriage } from './horsesRig'
 import { Planting } from './horsesPlant'
@@ -39,7 +40,7 @@ const APPLE = mergeParts([
 ])
 
 /** One horse on stage: the model's copy, the bones moved by hand, and what it keeps between frames */
-type Horse = { actor: Actor; rig: HorseRig; stride: Stride; plant: Planting; size: number; covers: number; ground: Footing; carriage: Carriage; breather: Breather; skins: THREE.MeshStandardMaterial[] }
+type Horse = { actor: Actor; watch: Watch; unseen: boolean; rig: HorseRig; stride: Stride; plant: Planting; size: number; covers: number; ground: Footing; carriage: Carriage; breather: Breather; skins: THREE.MeshStandardMaterial[] }
 
 type Model = ConstructorParameters<typeof Actor>[0]
 
@@ -58,6 +59,8 @@ function createHorse(model: Model, i: number): Horse {
   const rig = new HorseRig(actor.root)
   return {
     actor,
+    watch: new Watch(actor.root),
+    unseen: false,
     rig,
     stride,
     plant: new Planting(actor.root, stride, floor),
@@ -87,8 +90,25 @@ function voices(built: Built, cam: THREE.Vector3) {
   }
 }
 
+const FROM = new THREE.Vector3()
+
+/** Out of sight a horse is only moved: where it stands and which way it faces, and its head with it, for its breath */
+function moveHorse(h: Horse, w: Wanderer) {
+  const root = h.actor.root
+  FROM.copy(root.position)
+  root.position.set(w.x, floor(w.x, w.z), w.z)
+  root.rotation.y = w.heading
+  h.rig.nose.add(root.position).sub(FROM)
+  h.rig.poll.add(root.position).sub(FROM)
+  h.breather.speed = w.speed
+  h.unseen = true
+}
+
 /** Stands one horse where its wanderer is, in the clip that goes with its speed, and holds its head as it means to */
 function poseHorse(h: Horse, w: Wanderer, i: number, t: number, dt: number) {
+  // Back in sight after being moved unposed: its hooves stand where this pose has them, not where they were left
+  if (h.unseen) h.plant.forget()
+  h.unseen = false
   const { y, pitch, roll } = footing(w.x, w.z, w.heading, h.ground)
   const moving = smooth(0.1, 0.4, w.speed)
   const run = collected(w.speed)
@@ -143,9 +163,14 @@ type Parts = { apple: THREE.Object3D | null; heads: (THREE.Group | null)[]; bodi
 function advance(b: Built, state: RootState, dt: number, parts: Parts) {
   const cam = state.camera.position
   const t = state.clock.elapsedTime
+  const view = viewFrom(state.camera)
   b.herd.step(dt, cam)
   b.herd.horses.forEach((w, i) => {
-    poseHorse(b.horses[i], w, i, t, dt)
+    const h = b.horses[i]
+    // Posed with the time it is owed when it is looked at, and from far off every few frames; otherwise only moved
+    const due = h.watch.take(view, dt)
+    if (due > 0) poseHorse(h, w, i, t, Math.min(due, 0.2))
+    else if (!h.watch.seen) moveHorse(h, w)
     followTouch(b.horses[i], w, i, parts.heads[i], parts.bodies[i])
   })
   voices(b, cam)

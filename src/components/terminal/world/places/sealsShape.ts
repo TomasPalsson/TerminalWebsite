@@ -27,6 +27,9 @@ export function flipperShare(x: number, y: number, z: number): number {
 }
 
 /** The model's geometry made into the seal the shader bends: a copy, stouter, with `aFlip` (±share, by side) on every vertex */
+/** How much wider than the seal as it lies the ball it is culled by is */
+const ROOM = 1.5
+
 export function dressSeal(source: THREE.BufferGeometry): THREE.BufferGeometry {
   const g = source.clone()
   const p = g.attributes.position as THREE.BufferAttribute
@@ -45,5 +48,7 @@ export function dressSeal(source: THREE.BufferGeometry): THREE.BufferGeometry {
   g.setAttribute('aFlip', new THREE.BufferAttribute(shares, 1))
   g.computeBoundingBox()
   g.computeBoundingSphere()
+  // It is culled by this ball, and the shader lifts its head, flips its tail and rolls it over: room for all of that
+  if (g.boundingSphere) g.boundingSphere.radius *= ROOM
   return g
 }

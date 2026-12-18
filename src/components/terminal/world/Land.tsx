@@ -2,8 +2,9 @@
 
 import React, { useMemo } from 'react'
 import * as THREE from 'three'
-import { WIDE_NOISE } from '../skyShaders'
-import { SCAN_PARS, useScans, type Scans } from './scans'
+import { LAND_LIGHT, LAND_PARS, LAND_SURFACE } from './landShader'
+import { useScans, type Scans } from './scans'
+import { snowTile } from './snowTile'
 import { groundAt } from './terrain'
 import { worldUniforms } from './worldUniforms'
 
@@ -41,77 +42,27 @@ function tileGeometry(x0: number, z0: number): THREE.BufferGeometry {
   return g
 }
 
-const SNOW_PARS = /* glsl */ `
-  varying vec3 vPlace;
-  uniform float uTime;
-  uniform vec3 uAuroraTint;
-  uniform sampler2D uScanSnow, uScanRock;
-  ${WIDE_NOISE}
-  ${SCAN_PARS}
-  float drift(vec2 p) {
-    // Wind ripples, long across the wind and short along it, over softer hummocks
-    vec2 q = p + 0.8 * vec2(noise(p * 0.5), noise(p * 0.5 + 9.0));
-    return noise(vec2(q.x * 0.9, q.y * 3.2)) * 0.55 + noise(p * 0.55) * 1.6 + noise(p * 7.0) * 0.10 * smoothstep(0.2, 0.8, noise(p * 0.3 + 4.0));
-  }
-`
-
-/** Snow: rippled by wind, blue in the shade, glittering as you move, and bare rock where it is too steep to lie */
+/** Snow packed by the wind, glittering as you move; basalt where it is too steep to lie; black sand at the water (landShader.ts) */
 export function snowMaterial(scans: Scans): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({ color: '#dfe9f5', roughness: 0.82, envMapIntensity: 0.35 })
   material.onBeforeCompile = (shader) => {
-    shader.uniforms.uTime = worldUniforms.uTime
-    shader.uniforms.uScanSnow = { value: scans.snow }
-    shader.uniforms.uScanRock = { value: scans.rock }
-    shader.uniforms.uAuroraTint = worldUniforms.uAuroraTint
+    Object.assign(shader.uniforms, {
+      uTime: worldUniforms.uTime,
+      uThrift: worldUniforms.uThrift,
+      uAuroraTint: worldUniforms.uAuroraTint,
+      uScanSnow: { value: scans.snow },
+      uScanRock: { value: scans.rock },
+      uScanTurf: { value: scans.turf },
+      uScanShore: { value: scans.shore },
+      uSnowTile: { value: snowTile() },
+    })
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vPlace;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPlace = (modelMatrix * vec4(position, 1.0)).xyz;')
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${SNOW_PARS}`)
-      .replace(
-        '#include <normal_fragment_maps>',
-        /* glsl */ `
-        float away = length(vViewPosition);
-        float near = 1.0 / (1.0 + away * 0.06);
-        vec3 worldN = inverseTransformDirection(normal, viewMatrix);
-        // Strata show through in bands where the snow cannot hold
-        float strata = noise(vec2(vPlace.y * 1.1 + noise(vPlace.xz * 0.2) * 3.0, dot(vPlace.xz, vec2(0.09)))) - 0.5;
-        float rock = smoothstep(0.76, 0.60, worldN.y + strata * 0.26 + (noise(vPlace.xz * 0.9) - 0.5) * 0.12 * near);
-        float shore = smoothstep(-4.7, -5.25, vPlace.y + (noise(vPlace.xz * 0.8) - 0.5) * 0.5);
-        rock = max(rock, shore * 0.9);
-        float here = drift(vPlace.xz);
-        vec2 slope = vec2(drift(vPlace.xz + vec2(0.06, 0.0)) - here, drift(vPlace.xz + vec2(0.0, 0.06)) - here) / 0.06;
-        worldN = normalize(worldN + vec3(-slope.x, 0.0, -slope.y) * 0.24 * near * (1.0 + rock * 1.5));
-        vec3 pdx = dFdx(vPlace), pdy = dFdy(vPlace);
-        vec3 side = scanSides(worldN);
-        // Two sizes laid over each other, turned, so neither shows where it repeats
-        vec3 turned = vec3(vPlace.x * 0.80 - vPlace.z * 0.60, vPlace.y, vPlace.x * 0.60 + vPlace.z * 0.80);
-        vec3 tdx = dFdx(turned), tdy = dFdy(turned);
-        vec4 crust = scanFrom(uScanSnow, vPlace / 1.7, side, pdx / 1.7, pdy / 1.7) * 0.6 + scanFrom(uScanSnow, turned / 6.1, side, tdx / 6.1, tdy / 6.1) * 0.7;
-        vec4 crag = vec4(0.0);
-        if (rock > 0.02) crag = scanFrom(uScanRock, vPlace / 2.6, side, pdx / 2.6, pdy / 2.6) * 0.8 + scanFrom(uScanRock, turned / 11.0, side, tdx / 11.0, tdy / 11.0) * 1.2;
-        worldN = normalize(worldN + crust.xyz * (1.0 - rock) * 0.55 * near + crag.xyz * rock * mix(0.6, 1.2, near));
-        normal = normalize((viewMatrix * vec4(worldN, 0.0)).xyz);
-        vec3 stone = mix(vec3(0.030, 0.032, 0.038), vec3(0.075, 0.072, 0.074), noise(vPlace.xz * 3.0 + vPlace.y * 2.0)) * max(0.25, 1.0 + crag.w * 0.9);
-        diffuseColor.rgb *= 1.0 + crust.w * 0.05;
-        diffuseColor.rgb = mix(diffuseColor.rgb * (0.90 + 0.10 * smoothstep(0.6, 1.9, here)), stone, rock);
-        roughnessFactor = mix(roughnessFactor, 0.55, rock);
-        `
-      )
-      .replace(
-        '#include <lights_fragment_end>',
-        /* glsl */ `#include <lights_fragment_end>
-        // Light from the curtains overhead, and a little of it gone blue inside the snow
-        reflectedLight.indirectDiffuse += diffuseColor.rgb * uAuroraTint * (0.35 + 0.65 * worldN.y) * 0.085;
-        // Single crystals that happen to face you
-        vec2 grid = vPlace.xz * 46.0;
-        vec2 cell = floor(grid);
-        float chance = hash21(cell);
-        vec3 eye = normalize(cameraPosition - vPlace);
-        float facing = fract(chance * 57.0 + dot(eye.xz, vec2(hash21(cell + 3.0), hash21(cell + 8.0))) * 9.0 + eye.y * 5.0);
-        float glint = step(0.965, chance) * smoothstep(0.90, 1.0, facing) * smoothstep(0.5, 0.1, length(fract(grid) - 0.5));
-        reflectedLight.directSpecular += vec3(0.75, 0.95, 1.0) * glint * (1.0 - rock) * smoothstep(16.0, 2.0, away) * 1.5;`
-      )
+      .replace('#include <common>', `#include <common>\n${LAND_PARS}`)
+      .replace('#include <normal_fragment_maps>', LAND_SURFACE)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${LAND_LIGHT}`)
   }
   return material
 }

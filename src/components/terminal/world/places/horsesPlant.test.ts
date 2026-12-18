@@ -45,6 +45,23 @@ function horse() {
 }
 
 describe('hooves that stay where they were put down', () => {
+  it('forgets where the hooves stood when the horse has been moved unposed, and takes no step to fetch them', () => {
+    const h = horse()
+    h.plant.update(DT, false, 0)
+    // Out of sight it walked twenty metres off; nothing posed it on the way
+    h.root.position.set(20, 0, -7)
+    h.root.rotation.y = 1.3
+    h.stand()
+    h.root.updateMatrixWorld(true)
+    h.plant.forget()
+    for (let frame = 0; frame < 60; frame++) {
+      h.stand()
+      h.plant.update(DT, false, 0)
+      expect(h.plant.aloft).toBe(0)
+    }
+    for (const i of [0, 1, 2, 3]) expect(Math.hypot(h.hoofAt(i).x - 20, h.hoofAt(i).z + 7)).toBeLessThan(0.8)
+  })
+
   it('holds every hoof of a standing horse in its place while the body drifts, turns a little and leans', () => {
     const h = horse()
     h.plant.update(DT, false, 0)

@@ -3,30 +3,88 @@ import { SKY_LIB, WIDE_NOISE } from '../skyShaders'
 
 /** Where the moon stands: east of the fjord, a third of the way up */
 export const MOON = new THREE.Vector3(0.62, 0.52, -0.58).normalize()
+/** East and north across the moon's face, to draw its seas by */
+const EAST = new THREE.Vector3(0, 1, 0).cross(MOON).normalize()
+const NORTH = MOON.clone().cross(EAST)
 
 /** Sky, stars and far mountains all the way round; shared by the dome and everything that mirrors it */
 export const WORLD_SKY = /* glsl */ `
   #define WORLD
   ${WIDE_NOISE}
   ${SKY_LIB}
-  uniform float uStorm;
+  uniform float uStorm, uThrift;
   const vec3 MOON = vec3(${MOON.toArray().map((v) => v.toFixed(5)).join(',')});
 
+  const vec3 MOON_EAST = vec3(${EAST.toArray().map((v) => v.toFixed(5)).join(',')});
+  const vec3 MOON_NORTH = vec3(${NORTH.toArray().map((v) => v.toFixed(5)).join(',')});
+  /** The band of the Milky Way lies square to this, and is measured round from the two after it */
+  const vec3 GALAXY = vec3(0.75593, 0.25198, 0.60474);
+  const vec3 GALAXY_ALONG = vec3(-0.62470, 0.0, 0.78087);
+  const vec3 GALAXY_UP = vec3(-0.19677, 0.96773, -0.15741);
+
+  /** The moon: its face with the seas on it, the glow round it, and the ring that ice in the air draws 22 degrees out */
   vec3 moonlight(vec3 d) {
     float c = dot(d, MOON);
-    float disc = smoothstep(0.99978, 0.99984, c);
-    // Seas on its face
-    float seas = 0.72 + 0.28 * noise(d.xy * 260.0) * noise(d.yx * 140.0 + 5.0) * 2.0;
-    return vec3(0.95, 0.97, 1.0) * disc * seas * 3.2 + vec3(0.30, 0.42, 0.60) * (pow(max(c, 0.0), 900.0) * 0.55 + pow(max(c, 0.0), 60.0) * 0.10);
+    if (c < 0.86) return vec3(0.0);
+    float off = acos(min(c, 1.0));
+    vec3 col = vec3(0.30, 0.42, 0.60) * (pow(c, 900.0) * 0.55 + pow(c, 60.0) * 0.10);
+    float ring = (off - 0.384) / 0.03;
+    // Red on the inside of the ring, as the real one is
+    col += mix(vec3(0.34, 0.30, 0.30), vec3(0.24, 0.32, 0.42), smoothstep(-1.0, 1.0, ring)) * exp(-ring * ring) * 0.028;
+    float disc = smoothstep(0.0212, 0.0196, off);
+    if (disc > 0.0) {
+      vec2 face = vec2(dot(d, MOON_EAST), dot(d, MOON_NORTH)) / 0.0205;
+      float seas = smoothstep(0.42, 0.62, fbm(face * 1.5 + vec2(4.2, 1.3))) * smoothstep(1.0, 0.5, length(face + vec2(0.15, -0.1)));
+      float limb = sqrt(max(0.0, 1.0 - dot(face, face)));
+      col += vec3(0.95, 0.97, 1.0) * disc * (1.0 - 0.6 * seas) * (0.62 + 0.38 * limb) * 2.4;
+    }
+    return col;
   }
 
-  /** A faint river of stars from one horizon to the other */
+  /** A faint river of stars from one horizon to the other, with the dark lane of dust down its middle */
   vec3 milkyWay(vec3 d) {
-    float across = dot(d, normalize(vec3(0.75, 0.25, 0.6)));
-    vec2 p = vec2(atan(d.y, d.x) * 3.0, across * 7.0);
+    float across = dot(d, GALAXY);
     float band = exp(-across * across * 16.0);
+    if (band < 0.03) return vec3(0.0);
+    // Measured along the band itself, from a point under the ground, so the clouds lie along it and nothing is stretched
+    vec2 p = vec2(atan(dot(d, GALAXY_ALONG), dot(d, GALAXY_UP)) * 3.0, across * 7.0);
     float dust = fbm(p * 2.2 + 3.0);
-    return (vec3(0.30, 0.34, 0.50) * smoothstep(0.25, 0.8, fbm(p * 1.4)) + vec3(0.22, 0.14, 0.20) * dust) * band * 0.085 * (1.2 - dust);
+    float lane = smoothstep(0.42, 0.6, dust) * exp(-across * across * 90.0);
+    return (vec3(0.30, 0.34, 0.50) * smoothstep(0.25, 0.8, fbm(p * 1.4)) + vec3(0.22, 0.14, 0.20) * dust) * band * 0.11 * (1.2 - dust) * (1.0 - 0.7 * lane);
+  }
+
+  /**
+   * Stars as the eye finds them: a few bright ones, many faint ones and a dust of them at the edge of sight, thicker
+   * along the Milky Way. They are placed on a chart that keeps its squares square all the way up, so none is drawn
+   * out near the top of the sky, and none is ever smaller than a pixel: a small one is made dimmer instead, so that
+   * turning the head does not make them flicker.
+   */
+  vec3 starfield(vec3 d) {
+    vec2 chart = d.xz / (1.0 + max(d.y, 0.0));
+    float across = dot(d, GALAXY);
+    float river = exp(-across * across * 16.0);
+    vec3 col = vec3(0.0);
+    for (float layer = 0.0; layer < 3.0; layer += 1.0) {
+      if (layer > 1.5 && uThrift > 0.5) break;
+      vec2 grid = chart * (34.0 + layer * layer * 52.0 + layer * 30.0);
+      float pixel = max(length(dFdx(grid)), length(dFdy(grid)));
+      vec2 cell = floor(grid);
+      float seed = hash21(cell + layer * 17.0);
+      if (seed < 0.84 - river * 0.2 * layer) continue;
+      vec2 offset = vec2(hash21(cell + 3.1), hash21(cell + 7.7)) * 0.5 + 0.25;
+      float size = max(mix(0.045, 0.09, hash21(cell + 11.0)) * (1.0 - layer * 0.25), pixel * 0.75);
+      float dist = length(fract(grid) - offset);
+      float shine = pow(hash21(cell + 31.0), 4.0) + 0.02;
+      float held = min(1.0, 0.0036 / (size * size));
+      // They tremble more the lower they stand
+      float twinkle = 1.0 - (0.18 + 0.3 * (1.0 - d.y)) * (0.5 + 0.5 * sin(uTime * (1.5 + seed * 40.0) + seed * 90.0));
+      vec3 tint = mix(vec3(0.66, 0.80, 1.0), vec3(1.0, 0.84, 0.66), pow(hash21(cell + 23.0), 1.6));
+      float core = smoothstep(size, 0.0, dist);
+      // The brightest have a little glow about them
+      float flare = layer < 0.5 ? smoothstep(0.2, 0.0, dist) * shine * shine * 0.1 : 0.0;
+      col += tint * (core * core * held * twinkle * shine * mix(4.0, 1.5, layer * 0.5) + flare);
+    }
+    return col;
   }
 
   /** One now and then; in a storm they rain */
@@ -51,14 +109,35 @@ export const WORLD_SKY = /* glsl */ `
     return col;
   }
 
-  vec3 heavens(vec3 d) {
+  /**
+   * Everything overhead in one direction. whole: 1 for the sky itself; 0 leaves out stars, Milky Way and meteors,
+   * for water that is too restless to show them. haze: what far things fade into, that way.
+   */
+  vec3 night(vec3 d, float whole, out vec3 haze) {
     float az = atan(d.x, -d.z);
     float el = asin(clamp(d.y, -1.0, 1.0));
-    vec3 col = scene(az, max(el, 0.0));
+    float up = max(el, 0.0);
+    vec3 glow = skyGlow(az);
+    haze = vec3(0.018, 0.052, 0.075) + glow * 0.07;
+    vec3 col = mix(haze, vec3(0.0022, 0.005, 0.017), smoothstep(0.0, 0.75, up));
+    vec3 curtains = aurora(az, up);
     float open = smoothstep(0.04, 0.22, el);
-    col += (moonlight(d) + milkyWay(d) + meteors(az, el)) * open;
+    if (whole > 0.5) {
+      col += starfield(d) * smoothstep(0.05, 0.3, el) * (1.0 - min(0.75, dot(curtains, vec3(0.33))));
+      col += (milkyWay(d) + meteors(az, el)) * open;
+    }
+    col += curtains;
+    vec4 land = range(az, up, haze, glow);
+    col = mix(col, land.rgb, land.a);
+    if (abs(az) < 1.5) col += town(az, up) * 2.2;
+    col += moonlight(d) * open;
     // The foot of the mountains sinks in mist over the water
-    return mix(col, hazeColor(az), smoothstep(0.03, 0.0, el));
+    return mix(col, haze, smoothstep(0.03, 0.0, el));
+  }
+
+  vec3 heavens(vec3 d) {
+    vec3 haze;
+    return night(d, 1.0, haze);
   }
 `
 
@@ -77,61 +156,6 @@ export const DOME_FRAG = /* glsl */ `
   ${WORLD_SKY}
   void main() {
     gl_FragColor = vec4(heavens(normalize(vDir)), 1.0);
-    #include <tonemapping_fragment>
-    #include <colorspace_fragment>
-  }
-`
-
-export const WATER_VERT = /* glsl */ `
-  varying vec3 vWorld;
-  void main() {
-    vec4 world = modelMatrix * vec4(position, 1.0);
-    vWorld = world.xyz;
-    gl_Position = projectionMatrix * viewMatrix * world;
-  }
-`
-
-/** The fjord: mirrors the sky in ripples fixed to the water, with ice and foam where the land height says it is shallow */
-export const WATER_FRAG = /* glsl */ `
-  uniform sampler2D uLand;
-  uniform float uLandSize;
-  uniform vec4 uLamps[4];
-  uniform vec3 uLampColors[4];
-  varying vec3 vWorld;
-  ${WORLD_SKY}
-
-  float swell(vec2 p) {
-    return noise(p * 0.55 + vec2(uTime * 0.22, uTime * 0.13)) + 0.5 * noise(p * 1.7 - vec2(uTime * 0.31, 0.0)) + 0.22 * noise(p * 4.6 + vec2(0.0, uTime * 0.55));
-  }
-
-  void main() {
-    vec3 ray = vWorld - cameraPosition;
-    float dist = length(ray);
-    ray /= dist;
-    vec2 p = vWorld.xz;
-    float e = 0.12 + dist * 0.004;
-    float here = swell(p);
-    // Flattens with distance, or the far water would boil
-    float rough = 0.16 / (1.0 + dist * 0.045);
-    vec3 n = normalize(vec3((here - swell(p + vec2(e, 0.0))) / e * rough, 1.0, (here - swell(p + vec2(0.0, e))) / e * rough));
-    vec3 r = reflect(ray, n);
-    r.y = abs(r.y) + 0.004;
-    float fresnel = 0.06 + 0.94 * pow(1.0 - max(dot(-ray, n), 0.0), 4.0);
-    vec3 col = heavens(normalize(r)) * fresnel + vec3(0.001, 0.007, 0.011);
-    for (int i = 0; i < 4; i++) {
-      // A lamp's reflection, drawn out towards the viewer
-      vec3 to = normalize(uLamps[i].xyz - vWorld);
-      col += uLampColors[i] * uLamps[i].w * pow(max(dot(r, to), 0.0), 260.0) * 2.4;
-    }
-    float land = texture2D(uLand, p / uLandSize + 0.5).r;
-    float depth = vWorld.y - land;
-    float lap = sin(uTime * 0.7 + p.x * 0.35) * 0.12;
-    float foam = smoothstep(0.34, 0.05, abs(depth - 0.16 + lap * 0.6)) * smoothstep(0.35, 0.65, noise(p * 2.3 + uTime * 0.12));
-    float ice = smoothstep(0.56, 0.60, fbm(p * 0.35 + 2.0)) * smoothstep(3.4, 1.2, depth);
-    vec3 sheen = hazeColor(0.0) * 2.2 + vec3(0.05, 0.075, 0.10);
-    col = mix(col, sheen * (0.8 + 0.4 * noise(p * 3.0)), clamp(ice * 0.85 + foam * 0.7, 0.0, 1.0));
-    col = mix(col, hazeColor(atan(ray.x, -ray.z)), 1.0 - exp(-pow(dist / 260.0, 2.0)));
-    gl_FragColor = vec4(col, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }

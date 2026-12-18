@@ -106,6 +106,16 @@
     ]
   },
   {
+    "file": "textures/scan-shore.webp",
+    "title": "Low Tide Rocks",
+    "author": "Dimitrios Savva (Poly Haven)",
+    "licence": "CC0",
+    "url": "https://polyhaven.com/a/low_tide_rocks",
+    "urls": [
+      "https://polyhaven.com/a/low_tide_rocks"
+    ]
+  },
+  {
     "file": "textures/scan-needles.webp",
     "title": "Fir Tree 01",
     "author": "Rob Tuytel, Rico Cilliers (Poly Haven)",

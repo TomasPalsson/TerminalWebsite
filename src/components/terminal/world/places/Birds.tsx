@@ -8,6 +8,7 @@ import { Touchable } from '../../touch/Touchable'
 import type { Touch } from '../../touch/touches'
 import { show, thinnable } from '../creatures/fade'
 import { meshesOf, plainGeometry, useCreature } from '../creatures/models'
+import { viewFrom } from '../creatures/sight'
 import { SEA_LEVEL } from '../terrain'
 import type { Lane } from './birdsFlight'
 import { Gull, gullClips } from './birdsGull'
@@ -94,13 +95,13 @@ export function Birds() {
 
   useFrame((state, delta) => {
     const dt = Math.min(delta, 0.05)
-    const [time, eye] = [state.clock.elapsedTime, state.camera.position]
+    const [time, eye, view] = [state.clock.elapsedTime, state.camera.position, viewFrom(state.camera)]
     ravens.birds.forEach((bird, i) => {
       const mate = ravens.birds[1 - i]
       // When one goes up the other, if it is close by, goes after it
-      if (bird.frame(dt, time, eye, mate.bound) && mate.root.position.distanceTo(bird.root.position) < 16) mate.startle(0.5 + (time % 0.7))
+      if (bird.frame(dt, time, eye, mate.bound, view) && mate.root.position.distanceTo(bird.root.position) < 16) mate.startle(0.5 + (time % 0.7))
     })
-    for (const bird of gulls.birds) bird.frame(dt, time, eye)
+    for (const bird of gulls.birds) bird.frame(dt, time, eye, view)
   })
 
   return (

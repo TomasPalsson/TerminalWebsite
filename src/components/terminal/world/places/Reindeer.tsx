@@ -1,12 +1,13 @@
 'use client'
 
-import React, { useEffect, useMemo, useRef } from 'react'
+import React, { useEffect, useMemo } from 'react'
 import { useFrame, type RootState } from '@react-three/fiber'
 import * as THREE from 'three'
 import { seededRandom } from '../../random'
-import { sceneStore } from '../../sceneStore'
+import { sceneStore, useSceneStore } from '../../sceneStore'
 import { useCreature } from '../creatures/models'
-import { poseEvery } from '../creatures/thrift'
+import { viewFrom } from '../creatures/sight'
+import { Pacer, thinned } from '../creatures/thrift'
 import { Steam, SteamSim, type Breather } from './horsesSteam'
 import { ReindeerBody, standing } from './reindeerBody'
 import { LOOKS } from './reindeerCoat'
@@ -24,7 +25,7 @@ function createHerd(model: Model) {
   const breathers: Breather[] = bodies.map((body) => ({ nose: body.nose, ahead: body.ahead, speed: 0 }))
   const tracks = new Tracks()
   for (const print of trodden(HOME, seededRandom(31), openGround)) tracks.stamp(print)
-  return { bodies, breathers, tracks, herd: new Herd(LOOKS.length, seededRandom(23)), steam: new SteamSim(LOOKS.length) }
+  return { bodies, breathers, tracks, rest: new Pacer(), herd: new Herd(LOOKS.length, seededRandom(23)), steam: new SteamSim(LOOKS.length) }
 }
 type Built = ReturnType<typeof createHerd>
 
@@ -48,13 +49,29 @@ function listen(b: Built, eye: THREE.Vector3) {
   })
 }
 
-/** One frame of the herd: what it does, how each animal is posed, its breath, its prints and its sounds */
-function advance(b: Built, state: RootState, dt: number) {
+/** Far off and at peace nobody can tell how often they are moved: from this many metres, no more than every so many seconds */
+const AT_PEACE = { from: 70, every: 0.2 }
+/** Where the breath of an animal that is not shown is let out: under the ground */
+const NOWHERE = -500
+
+/**
+ * One frame of the herd: what it does, how each animal is posed, its breath, its prints and its sounds. The first
+ * `shown` are there to be seen. Each is posed with the seconds it is owed when it is looked at, every few frames from
+ * far off, and only moved while it is out of sight.
+ */
+function advance(b: Built, state: RootState, dt: number, shown: number) {
   const eye = state.camera.position
   const t = state.clock.elapsedTime
+  const view = viewFrom(state.camera)
   b.herd.step(dt, eye)
   b.herd.deer.forEach((deer, i) => {
-    b.bodies[i].pose(deer, dt, t)
+    const body = b.bodies[i]
+    body.root.visible = i < shown
+    body.trod = 0
+    if (!body.root.visible) return void (body.nose.y = NOWHERE)
+    const due = body.watch.take(view, dt)
+    if (due > 0) body.pose(deer, Math.min(due, 0.25), t)
+    else if (!body.watch.seen) body.move(deer)
     b.breathers[i].speed = deer.speed
   })
   listen(b, eye)
@@ -70,7 +87,8 @@ function advance(b: Built, state: RootState, dt: number) {
 export function Reindeer() {
   const model = useCreature('reindeer')
   const built = useMemo(() => createHerd(model), [model])
-  const wait = useRef(0)
+  // A phone keeps a smaller herd: the bull and the first cows
+  const shown = useSceneStore((s) => thinned(LOOKS.length, s.quality))
 
   useEffect(
     () => () => {
@@ -83,15 +101,11 @@ export function Reindeer() {
   )
 
   useFrame((state, delta) => {
-    // Far off and at peace nobody can tell how often they are moved
+    // Far off and at peace the whole herd, mind and body, is left alone between whiles
     const { site, mood } = built.herd
-    const away = Math.hypot(state.camera.position.x - site.x, state.camera.position.z - site.z)
-    const far = mood === 'calm' && away > 70
-    wait.current += Math.min(delta, 0.25)
-    // A phone poses them less often from a little way off too
-    if ((far && wait.current < 0.2) || wait.current < poseEvery(sceneStore.getState().quality, away)) return
-    advance(built, state, wait.current)
-    wait.current = 0
+    const far = mood === 'calm' && Math.hypot(state.camera.position.x - site.x, state.camera.position.z - site.z) > AT_PEACE.from
+    const dt = built.rest.take(Math.min(delta, 0.25), far ? AT_PEACE.every : 0)
+    if (dt > 0) advance(built, state, dt, shown)
   })
 
   return (

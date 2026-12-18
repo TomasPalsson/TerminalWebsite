@@ -15,7 +15,11 @@
 //   video=<out.mp4>   draws every step and has ffmpeg join them
 //   with=File:Component,File:Component   other places mounted alongside (the pier under the gulls, the farm round the cat)
 //   fov=42            the lens of the picture, degrees: a small one zooms in on a paw from where the view stands
-// A snippet sees: s (the r3f state: s.scene, s.camera = the walker), t (seconds), groundAt(x, z), handles, perform, store,
+//   see=1             the walker is the camera of the picture, wherever follow= and look= take it, and the animals are
+//                     as thrifty as outside: posed only in its sight, less often from far off (creatures/sight.ts).
+//                     Without it every animal is posed on every step, whoever looks
+//   look=<js>         [x,y,z] to look at instead of the view's own, asked every step: look='[20*Math.sin(t),1,20*Math.cos(t)]' turns
+// A snippet sees: s (the r3f state: s.scene, s.camera = the walker), t (seconds), T0 (t at the first frame), groundAt(x, z), handles, perform, store, THREE,
 // named(/regexp/) = the objects with such a name, at(object) = where it is in the world, [x, y, z]
 import { chromium } from 'playwright-core'
 import { BROWSER } from './browser.mjs'
@@ -26,10 +30,11 @@ const o = { dt: 1 / 30, steps: 240, every: 10, cols: 6, size: '480,270', warm: 1
 for (const a of rest) { const i = a.indexOf('='), [k, at] = a.slice(0, i).split('@'), v = a.slice(i + 1); if (k === 'touch' || k === 'run') timed.push({ k, at: +(at || 0), v }); else o[k] = /^(dt|steps|every|cols|warm|seed|from|fov)$/.test(k) ? +v : v }
 const extras = (o.with || '').split(',').filter(Boolean).map(e => e.split(':'))
 const [vw, vh] = o.size.split(',').map(Number)
-const contents = `import React, { Suspense } from 'react'; import { createRoot } from 'react-dom/client'; import { Canvas, useFrame } from '@react-three/fiber'
+const contents = `import React, { Suspense } from 'react'; import { createRoot } from 'react-dom/client'; import { Canvas, useFrame } from '@react-three/fiber'; import * as THREE from 'three'
 import { Wilderness } from './World'; import { TouchWorld } from '../touch/TouchWorld'; import { handles, perform } from '../touch/touches'; import { groundAt } from './terrain'; import { sceneStore } from '../sceneStore'; import { ${name} as Piece } from './places/${file}'
 ${extras.map(([f, c], i) => `import { ${c} as Extra${i} } from './places/${f}'`).join('\n')}
-sceneStore.setState({ place: 'world', walk: true, quality: 'high', sound: false }); Object.assign(window, { store: sceneStore, groundAt, handles, perform })
+import { thrift } from './creatures/thrift'; thrift.on = ${!!o.see}
+sceneStore.setState({ place: 'world', walk: true, quality: '${o.quality || 'high'}', sound: false }); Object.assign(window, { store: sceneStore, groundAt, handles, perform, THREE })
 function Hold() { useFrame(() => {}, 1); return null }
 function App() { const [on, set] = React.useState(false); window.setPiece = set; return <Canvas shadows dpr={1} frameloop="never" gl={{ antialias: true }} camera={{ fov: 42, near: 0.05, far: 40 }} onCreated={s => { window.s = s }}><fog attach="fog" args={['#05070a', 7, 16]} /><Hold /><Suspense fallback={null}><Wilderness>{on && <Suspense fallback={null}><Piece /></Suspense>}${extras.map((_, i) => `{on && <Suspense fallback={null}><Extra${i} /></Suspense>}`).join('')}<TouchWorld /></Wilderness></Suspense></Canvas> }
 createRoot(document.getElementById('root')).render(<App />)`
@@ -42,13 +47,20 @@ await p.addInitScript(seed => {
   window.T = 0; window.walkFrom = 1e9; performance.now = () => window.T * 1000
   window.named = re => { const l = []; s.scene.traverse(x => re.test(x.name) && l.push(x)); return l }
   window.at = x => { x.updateWorldMatrix(true, false); const e = x.matrixWorld.elements; return [e[12], e[13], e[14]].map(v => +v.toFixed(3)) }
+  // Puts a camera where the view asks: "x,y,z>tx,ty,tz", from follow= when there is one, towards look= when there is one
+  window.aim = (cam, view, follow, look) => {
+    const [a, l] = view.split('>').map(q => q.split(','))
+    let base = [0, 0, 0], sin = 0, cos = 1; if (follow) { const f = snippet(follow); base = f.isObject3D ? at(f) : f; if (f.isObject3D) { const e = f.matrixWorld.elements, n = Math.hypot(e[8], e[10]) || 1; sin = e[8] / n; cos = e[10] / n } }
+    const num = q => [+q[0] * cos + +q[2] * sin + base[0], follow ? +q[1] + base[1] : q[1][0] === 'g' ? groundAt(+q[0], +q[2]) + +q[1].slice(1) : +q[1], +q[2] * cos - +q[0] * sin + base[2]]
+    cam.position.set(...num(a)); cam.lookAt(...(look ? snippet(look) : num(l))); cam.updateMatrixWorld()
+  }
   window.snippet = code => { let f; try { f = new Function('s', 't', 'return (' + code + ')') } catch { f = new Function('s', 't', code) } return f(s, T) }
 }, o.seed)
 await p.route('http://piece.local/**', t => { const u = new URL(t.request().url()).pathname; if (u === '/') return t.fulfill({ contentType: 'text/html', body: '<body style="margin:0;background:#000"><div id=root style="width:100vw;height:100vh"></div><script src=/a.js></script>' }); if (u === '/a.js') return t.fulfill({ contentType: 'text/javascript', body: r.outputFiles[0].text }); const f = repo + '/public' + u; return existsSync(f) ? t.fulfill({ body: readFileSync(f) }) : t.abort() })
 await p.goto('http://piece.local/'); await p.waitForFunction(() => window.s && window.setPiece); await p.evaluate(() => setPiece(true)); await p.waitForLoadState('networkidle'); await p.waitForTimeout(3000)
 // One step: the walker goes on, time moves by dt, every useFrame runs; nothing is drawn (Hold has taken the drawing over)
-const step = () => p.evaluate(({ dt, walk, each }) => {
-  T += dt
+const step = () => p.evaluate(({ dt, walk, each, see }) => {
+  T += dt; if (see) aim(s.camera, ...see)
   if (walk) {
     const [l, v = 0] = walk.split('@'), q = l.split('>').map(c => c.split(',').map(Number)), far = i => Math.hypot(q[i + 1][0] - q[i][0], q[i + 1][1] - q[i][1])
     let d = Math.max(0, (T - walkFrom) * v), i = 0; while (i < q.length - 2 && d > far(i)) d -= far(i++)
@@ -56,15 +68,12 @@ const step = () => p.evaluate(({ dt, walk, each }) => {
     s.camera.position.set(x, groundAt(x, z) + 1.62, z); if (b !== a) s.camera.rotation.set(0, Math.atan2(a[0] - b[0], a[1] - b[1]), 0)
   }
   s.camera.updateMatrixWorld(); s.advance(T); return each ? snippet(each) : null
-}, { dt: o.dt, walk: o.walk, each: o.each })
+}, { dt: o.dt, walk: o.walk, each: o.each, see: o.see && [view, o.follow, o.look] })
 // One picture, from the view asked for: the walker's own camera is left where the animals believe it is
-const draw = () => p.evaluate(({ view, follow, walk, fov }) => {
-  const cam = walk || follow || fov ? (window.eye ||= s.camera.clone()) : s.camera; if (fov && cam.fov !== fov) { cam.fov = fov; cam.updateProjectionMatrix() }
-  const [a, l] = view.split('>').map(q => q.split(','))
-  let base = [0, 0, 0], sin = 0, cos = 1; if (follow) { const f = snippet(follow); base = f.isObject3D ? at(f) : f; if (f.isObject3D) { const e = f.matrixWorld.elements, n = Math.hypot(e[8], e[10]) || 1; sin = e[8] / n; cos = e[10] / n } }
-  const num = q => [+q[0] * cos + +q[2] * sin + base[0], follow ? +q[1] + base[1] : q[1][0] === 'g' ? groundAt(+q[0], +q[2]) + +q[1].slice(1) : +q[1], +q[2] * cos - +q[0] * sin + base[2]]
-  cam.position.set(...num(a)); cam.lookAt(...num(l)); cam.updateMatrixWorld(); s.scene.updateMatrixWorld(); s.gl.render(s.scene, cam); return s.gl.domElement.toDataURL('image/jpeg', 0.85)
-}, { view, follow: o.follow, walk: o.walk, fov: o.fov })
+const draw = () => p.evaluate(({ view, follow, look, walk, fov, see }) => {
+  const cam = !see && (walk || follow || fov) ? (window.eye ||= s.camera.clone()) : s.camera; if (fov && cam.fov !== fov) { cam.fov = fov; cam.updateProjectionMatrix() }
+  aim(cam, view, follow, look); s.scene.updateMatrixWorld(); s.gl.render(s.scene, cam); return s.gl.domElement.toDataURL('image/jpeg', 0.85)
+}, { view, follow: o.follow, look: o.look, walk: o.walk, fov: o.fov, see: !!o.see })
 const act = ({ k, v }) => p.evaluate(({ k, v }) => { if (k === 'run') return void snippet(v); const h = [...handles.values()].filter(h => h.touch.label.toLowerCase().includes(v.toLowerCase())); h.slice(0, 1).forEach(perform); return h.length ? null : 'nothing to touch called ' + v + ' among: ' + [...handles.values()].map(h => h.touch.label).join(' | ') }, { k, v }).then(m => m && console.log(m))
 await draw(); for (let i = 0; i < Math.round(o.warm / o.dt); i++) await step()
 await p.evaluate(() => { window.walkFrom = T; window.T0 = T })

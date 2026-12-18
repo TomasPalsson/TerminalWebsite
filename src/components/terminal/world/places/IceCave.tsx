@@ -8,6 +8,7 @@ import type { Touch } from '../../touch/touches'
 import { useSolids } from '../colliders'
 import { useCreature } from '../creatures/models'
 import { useScans } from '../scans'
+import { useSceneStore } from '../../sceneStore'
 import { worldUniforms } from '../worldUniforms'
 import { useLamp, type Lamp } from '../lamps'
 import { columnGeometry, columnMatrices, snowCapGeometry } from './iceCaveColumns'
@@ -70,14 +71,15 @@ function Basalt() {
 function Hall() {
   const scans = useScans()
   const { scene: rocks } = useCreature('rocks')
+  const low = useSceneStore((s) => s.quality === 'low' || s.quality === 'minimal')
   const parts = useMemo(
     () => ({
-      vault: vaultGeometry(), hall: hallMaterial(scans),
+      vault: vaultGeometry(), hall: hallMaterial(scans, low),
       ice: iceGeometry(), iceMat: iceMaterial(),
       rock: mergeKinds(rockParts(unitShapes(rocks))), rockMat: rockMaterial(scans, rockPictures(rocks).color),
       crystals: crystalGeometry(), crystalMat: crystalMaterial(),
     }),
-    [scans, rocks]
+    [scans, rocks, low]
   )
   useEffect(() => () => Object.values(parts).forEach((d) => d.dispose()), [parts])
   return (

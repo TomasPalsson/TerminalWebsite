@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import { PLACES, SEA_LEVEL, groundAt } from '../terrain'
 import { Covey, FLUSH, SPREAD, WARY, along, rise } from './ptarmigansCovey'
-import { DROP, TOES, seat } from './ptarmigansFlock'
+import { DROP, Flock, TOES, seat } from './ptarmigansFlock'
 import { FIRST, HOP, LAND, chooseSite, clearAir, openSnow, type Ground } from './ptarmigansGround'
 import { HIP, MIDDLE, SHOULDER, WING, wingAngle, wingEdges, wingGeometry } from './ptarmigansLook'
 import { PACE, Stride, trail } from './ptarmigansTracks'
@@ -328,5 +328,32 @@ describe('tracks', () => {
     stride.step(0, { x: 0, z: 0, yaw: 0 })
     stride.lift(0)
     expect(stride.step(0, { x: 0.001, z: 0, yaw: 0 })).not.toBeNull()
+  })
+})
+
+describe('the covey as it is drawn', () => {
+  const flock = () => new Flock(new THREE.BoxGeometry(0.2, 0.2, 0.3), null, 5)
+
+  it('is culled by one ball that holds every bird drawn, wherever the covey has got to', () => {
+    const covey = new Covey(5, 5)
+    const drawn = flock()
+    drawn.show(covey.birds)
+    const ball = drawn.bodies.mesh.boundingSphere as THREE.Sphere
+    expect(drawn.wings.mesh.boundingSphere).toBe(ball)
+    expect(drawn.bodies.mesh.frustumCulled).toBe(true)
+    for (const b of covey.birds) expect(ball.center.distanceTo(new THREE.Vector3(b.x, b.y, b.z))).toBeLessThan(ball.radius - 1)
+    covey.startle()
+    for (let i = 0; i < 240; i++) covey.step(1 / 60, new THREE.Vector3(0, 0, 0))
+    drawn.show(covey.birds)
+    for (const b of covey.birds) expect(ball.center.distanceTo(new THREE.Vector3(b.x, b.y, b.z))).toBeLessThan(ball.radius - 1)
+  })
+
+  it('draws only as many as a small device is given, and the ball is round those', () => {
+    const covey = new Covey(5, 5)
+    const drawn = flock()
+    drawn.show(covey.birds, 3)
+    expect([drawn.bodies.mesh.count, drawn.wings.mesh.count]).toEqual([3, 3])
+    const ball = drawn.bodies.mesh.boundingSphere as THREE.Sphere
+    covey.birds.slice(0, 3).forEach((b) => expect(ball.center.distanceTo(new THREE.Vector3(b.x, b.y, b.z))).toBeLessThan(ball.radius))
   })
 })

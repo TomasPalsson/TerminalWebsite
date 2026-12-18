@@ -9,6 +9,7 @@ import { useLamp, type Lamp } from '../lamps'
 import { useScans } from '../scans'
 import { groundAt } from '../terrain'
 import { SOLIDS, SPOTS, cairnsGeometry } from './cairnsBuild'
+import { cairnLook } from './cairnsLook'
 import { fineLook } from './fineLook'
 import { rockPictures } from './stoneSurface'
 import { unitShapes } from './woodStones'
@@ -34,7 +35,7 @@ export function Cairns() {
   const scans = useScans()
   const { scene: rocks } = useCreature('rocks')
   const stones = useMemo(() => cairnsGeometry(unitShapes(rocks)), [rocks])
-  const look = useMemo(() => fineLook({ scans, rocks: rockPictures(rocks), key: 'cairns' }), [scans, rocks])
+  const look = useMemo(() => cairnLook(fineLook({ scans, rocks: rockPictures(rocks), key: 'cairns' })), [scans, rocks])
   useSolids(SOLIDS)
   return (
     <>

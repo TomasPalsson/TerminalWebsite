@@ -71,7 +71,8 @@ class Puffs {
     for (let i = N - SMOKE; i < N; i++) this.age[i] = ((i - N + SMOKE) / SMOKE) * SMOKE_LIFE
   }
 
-  breath(rig: SheepRig, flock: Flock, t: number) {
+  /** `shown`: how many of the flock are there to breathe */
+  breath(rig: SheepRig, flock: Flock, t: number, shown: number) {
     for (let k = 0; k < 8; k++)
       for (let j = 0; j < PER_SHEEP; j++) {
         const i = k * PER_SHEEP + j
@@ -86,7 +87,7 @@ class Puffs {
         }
         this.age[i] = age
         const u = age / LIFE
-        const live = u < 1
+        const live = u < 1 && k < shown
         this.at[i * 3] = this.from[i * 3] + this.face[i * 2] * 0.3 * u + Math.sin(t + k) * 0.05 * u
         this.at[i * 3 + 1] = this.from[i * 3 + 1] + 0.22 * u * u + 0.04 * u
         this.at[i * 3 + 2] = this.from[i * 3 + 2] + this.face[i * 2 + 1] * 0.3 * u
@@ -119,7 +120,7 @@ class Puffs {
 }
 
 /** Breath hanging in the cold air in front of every sheep, and smoke from the middle house */
-export function FarmBreath({ rig, flock }: { rig: SheepRig; flock: Flock }) {
+export function FarmBreath({ rig, flock, shown }: { rig: SheepRig; flock: Flock; shown: number }) {
   const puffs = useMemo(() => new Puffs(), [])
   const material = useMemo(
     () => new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: puffs.uniforms, transparent: true, depthWrite: false }),
@@ -134,7 +135,7 @@ export function FarmBreath({ rig, flock }: { rig: SheepRig; flock: Flock }) {
   )
   useFrame(({ size, gl }, dt) => {
     const t = worldUniforms.uTime.value
-    puffs.breath(rig, flock, t)
+    puffs.breath(rig, flock, t, shown)
     puffs.smoke(t, Math.min(dt, 0.1))
     puffs.touch(size.height * gl.getPixelRatio())
   })

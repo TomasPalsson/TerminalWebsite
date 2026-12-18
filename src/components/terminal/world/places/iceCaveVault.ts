@@ -52,7 +52,8 @@ function arch(skin: Skin) {
       const y = APEX * k * sn ** SQUARE_POW
       if (prev) arc += Math.hypot(zp - prev[0], y - prev[1])
       prev = [zp, y]
-      const ridge = y > 1.5 ? scallop(x, arc) : 0
+      // The relief comes in gradually above the rock, so the skin has no step where it begins
+      const ridge = scallop(x, arc) * smooth(1.1, 2, y)
       // Ridges hang lower than dimples: the ceiling is scalloped, not smooth
       const inward = 0.09 * ridge
       const [nz, ny] = [-zp / HALF, (APEX * k * 0.6 - y) / APEX]

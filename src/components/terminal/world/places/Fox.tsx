@@ -7,6 +7,8 @@ import { useSceneStore } from '../../sceneStore'
 import { Touchable } from '../../touch/Touchable'
 import type { Touch } from '../../touch/touches'
 import { meshesOf, plainGeometry, useCreature } from '../creatures/models'
+import { viewFrom } from '../creatures/sight'
+import { Pacer, poseEvery, thrift } from '../creatures/thrift'
 import { seat } from '../seat'
 import { groundAt } from '../terrain'
 import { PawPrints, SnowBurst } from './foxEffects'
@@ -26,6 +28,9 @@ const IDENTITY = new THREE.Matrix4()
 const AT = new THREE.Vector3()
 const FAR_AWAY = -500
 const CALL_SIZE: [number, number, number] = [0.7, 0.7, 0.7]
+/** Nearer than this (metres) the fox is never spared; out of sight it is stepped every so many seconds */
+const NEAR = 8
+const UNSEEN = 0.1
 
 function shellsFor(distance: number, shells: number) {
   const share = LOD.find(([limit]) => distance < limit)?.[1] ?? 0.12
@@ -55,11 +60,11 @@ export function FoxBody({ uniforms, parts, map, shells }: { uniforms: FoxUniform
   })
   return (
     <>
-      <instancedMesh ref={fur} args={[parts.fur, coat, shells]} receiveShadow frustumCulled={false} />
-      <mesh geometry={parts.fur} customDepthMaterial={shadow} castShadow frustumCulled={false}>
+      <instancedMesh ref={fur} args={[parts.fur, coat, shells]} receiveShadow />
+      <mesh geometry={parts.fur} customDepthMaterial={shadow} castShadow>
         <meshBasicMaterial colorWrite={false} depthWrite={false} />
       </mesh>
-      <mesh geometry={parts.details} material={details} frustumCulled={false} />
+      <mesh geometry={parts.details} material={details} />
     </>
   )
 }
@@ -69,6 +74,7 @@ function useFoxLife(uniforms: FoxUniforms, group: React.RefObject<THREE.Group | 
   const life = useRef<FoxLife | null>(null)
   const world = useRef({ visitor: { x: 0, z: 0 }, seated: false, ground: groundAt, goal: foxGoal.target })
   const camera = useThree((s) => s.camera)
+  const pacer = useMemo(() => new Pacer(), [])
   useFrame(({ clock }, delta) => {
     const g = group.current
     if (!g) return
@@ -79,10 +85,17 @@ function useFoxLife(uniforms: FoxUniforms, group: React.RefObject<THREE.Group | 
     w.goal = foxGoal.target
     life.current ??= new FoxLife(w.visitor, groundAt)
     const f = life.current
-    f.step(delta, clock.elapsedTime, w, uniforms)
     const b = f.brain
-    g.position.set(b.x, b.y, b.z)
-    g.rotation.set(-b.tilt * 0.8, b.heading, 0, 'YXZ')
+    // Out of sight it is thought about ten times a second, and far off it is posed as seldom as any animal is
+    const view = viewFrom(camera)
+    const away = g.position.distanceTo(camera.position)
+    const seen = away < NEAR || view.holds(g.position, 2 + away * 0.3)
+    const dt = pacer.take(delta, !thrift.on ? 0 : seen ? poseEvery(view.quality, away) : UNSEEN)
+    if (dt > 0) {
+      f.step(dt, clock.elapsedTime, w, uniforms)
+      g.position.set(b.x, b.y, b.z)
+      g.rotation.set(-b.tilt * 0.8, b.heading, 0, 'YXZ')
+    }
     const distance = Math.hypot(b.x - camera.position.x, b.z - camera.position.z)
     placeCall(call.current, camera, distance, AT.set(b.x, b.y + 0.3, b.z))
   })

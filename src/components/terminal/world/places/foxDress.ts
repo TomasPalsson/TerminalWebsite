@@ -167,6 +167,12 @@ function eyes(eyeZ: number): THREE.BufferGeometry {
 export type FoxParts = { fur: THREE.BufferGeometry; details: THREE.BufferGeometry }
 
 /**
+ * The ball the fox is culled by, in its own metres: the shader poses it (a pounce, a brush swung out, a coat of
+ * shells standing off it), so it is given room well beyond how the model stands
+ */
+const ROOM = new THREE.Sphere(new THREE.Vector3(0, 0.3, 0), 1.3)
+
+/**
  * The model's geometry (plain, in metres: see `plainGeometry`) made into the fox the shader poses: a copy with the
  * brush straightened and `aRig` (leg, hip, knee, ankle) and `aBody` (head, brush, ear, hair length) on every vertex,
  * and its eyes.
@@ -180,6 +186,9 @@ export function dressFox(source: THREE.BufferGeometry): FoxParts {
     return [...legWeights(p), headWeight(p), 0, earWeight(p), hairAt(p, false, eyeZ)]
   })
   fur.computeBoundingBox()
-  fur.computeBoundingSphere()
-  return { fur, details: eyes(eyeZ) }
+  const details = eyes(eyeZ)
+  // Both are culled by the whole animal's room, not by where their own points lay before the shader moved them
+  fur.boundingSphere = ROOM.clone()
+  details.boundingSphere = ROOM.clone()
+  return { fur, details }
 }

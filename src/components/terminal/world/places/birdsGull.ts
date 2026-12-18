@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { Actor, slices } from '../creatures/actor'
+import { Watch, type View } from '../creatures/sight'
 import { handOver } from '../creatures/fade'
 import { Route, newPose, onLane, paced, pacedSpeed, rowing, turns, type Lane, type Perch } from './birdsFlight'
 import type { Head } from './birdsLook'
@@ -35,6 +36,7 @@ const ahead = (p: { x: number; y: number; z: number }, heading: number, far: num
 export class Gull {
   readonly actor: Actor
   private readonly root: THREE.Object3D
+  private readonly watch: Watch
   private readonly row: THREE.AnimationAction
   private readonly glide: THREE.AnimationAction
   private readonly pose = newPose()
@@ -67,6 +69,7 @@ export class Gull {
     this.actor = new Actor(model, clips)
     this.root = this.actor.root
     this.root.rotation.order = 'YXZ'
+    this.watch = new Watch(this.root)
     const [row, glide] = ['row', 'glide'].map((name) => this.actor.mixer.clipAction(clips.find((c) => c.name === name) as THREE.AnimationClip))
     this.row = row.play()
     this.glide = glide.play()
@@ -76,7 +79,8 @@ export class Gull {
     this.cryIn = 8 + seed * 9 + random() * 20
   }
 
-  frame(dt: number, time: number, camera: THREE.Vector3) {
+  /** It always goes where it is going; with a `view`, its wings are only moved when it is in it, and from far off every few frames */
+  frame(dt: number, time: number, camera: THREE.Vector3, view?: View) {
     if (this.mode === 'soar') {
       this.soar(dt, time)
       // One of them comes down to the pier now and then
@@ -85,7 +89,8 @@ export class Gull {
     else this.between(dt, time)
     this.row.setEffectiveWeight(this.beat * BEAT)
     this.glide.setEffectiveWeight(1 - this.beat * BEAT)
-    if (this.mode !== 'stand' || this.stood < 1) this.actor.update(dt)
+    const due = view ? this.watch.take(view, dt) : dt
+    if (due > 0 && (this.mode !== 'stand' || this.stood < 1)) this.actor.update(due)
     if (this.visits) this.swap(dt)
     this.cryIn -= dt
     if (this.cryIn < 0) {

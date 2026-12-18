@@ -4,8 +4,8 @@ Baked by `scripts/bake-models.mjs`, which lists the source asset behind each fil
 `gltf-transform optimize --compress meshopt --texture-compress webp`: desk_lamp_arm_01 and hanging_industrial_lamp.
 
 Textures (`/textures`): herringbone_parquet (floor), smoked_walnut_veneer (walnut), concrete_wall_006 (concrete).
-`/textures/scan-*.webp`: snow_02, dark_rock_02, rough_wood, pine_bark, reed_roof_04 (hay) and grass_ground (turf),
-packed by `scripts/bake-scans.mjs`.
+`/textures/scan-*.webp`: snow_02, dark_rock_02, rough_wood, pine_bark, reed_roof_04 (hay), grass_ground (turf) and
+low_tide_rocks (shore, by Dimitrios Savva), packed by `scripts/bake-scans.mjs`.
 `/textures/scan-needles.webp`: the twigs of fir_tree_01, laid out as boughs by `scripts/bake-foliage.mjs`.
 `/models/world/rocks.glb` (rock_moss_set_01) and `/models/world/stump.glb` (tree_stump_01): baked by
 `scripts/bake-nature.mjs`.

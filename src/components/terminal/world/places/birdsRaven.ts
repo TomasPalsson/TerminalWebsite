@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { Actor, slices } from '../creatures/actor'
+import { Watch, type View } from '../creatures/sight'
 import { groundAt } from '../terrain'
 import { Route, eased, easedSpeed, newPose, perchToPerch } from './birdsFlight'
 import { chooseRoost, type Roost } from './birdsPerches'
@@ -35,6 +36,7 @@ const [PARENT, TURN, LOCAL] = [new THREE.Quaternion(), new THREE.Quaternion(), n
 export class Raven {
   readonly actor: Actor
   readonly root: THREE.Object3D
+  private readonly watch: Watch
   private readonly head: THREE.Object3D | undefined
   private readonly pose = newPose()
   private aloft = false
@@ -65,6 +67,7 @@ export class Raven {
     this.actor = new Actor(model, clips)
     this.root = this.actor.root
     this.root.rotation.order = 'YXZ'
+    this.watch = new Watch(this.root)
     this.head = this.root.getObjectByName('CROW__Head_05')
     this.to = at
     this.yaw = roosts[at].face
@@ -90,13 +93,17 @@ export class Raven {
     return this.aloft ? this.to : this.at
   }
 
-  /** `mate` is the roost the other raven is on or bound for. True on the frame it takes off. */
-  frame(dt: number, time: number, camera: THREE.Vector3, mate: number): boolean {
+  /**
+   * `mate` is the roost the other raven is on or bound for. True on the frame it takes off. It always goes where it
+   * is going; with a `view`, its bones are only moved when it is in it, and from far off every few frames.
+   */
+  frame(dt: number, time: number, camera: THREE.Vector3, mate: number, view?: View): boolean {
     let left = false
     if (this.aloft) this.fly(dt)
     else left = this.perch(dt, camera, mate)
-    this.actor.update(dt)
-    this.look(dt, time, camera)
+    const due = view ? this.watch.take(view, dt) : dt
+    if (due > 0) this.actor.update(due)
+    this.look(dt, time, camera, due > 0)
     return left
   }
 
@@ -219,8 +226,11 @@ export class Raven {
     this.events.aloft(false)
   }
 
-  /** The head goes round in quick looks, at the visitor when one is near; laid over whatever the clip is doing */
-  private look(dt: number, time: number, camera: THREE.Vector3) {
+  /**
+   * The head goes round in quick looks, at the visitor when one is near; laid over whatever the clip is doing, so
+   * only on a frame the clip has just `posed` it
+   */
+  private look(dt: number, time: number, camera: THREE.Vector3, posed: boolean) {
     const p = this.root.position
     this.gazeIn -= dt
     if (this.gazeIn < 0) {
@@ -230,7 +240,7 @@ export class Raven {
       this.gazeGoal = this.aloft || this.doing === 'peck' ? 0 : THREE.MathUtils.clamp(near && this.random() < 0.75 ? wrap(Math.atan2(camera.x - p.x, camera.z - p.z) - this.yaw) : idle, -1.25, 1.25)
     }
     this.gaze = THREE.MathUtils.damp(this.gaze, this.gazeGoal, 11, dt)
-    if (!this.head?.parent || Math.abs(this.gaze) < 1e-3) return
+    if (!posed || !this.head?.parent || Math.abs(this.gaze) < 1e-3) return
     this.head.parent.getWorldQuaternion(PARENT)
     TURN.setFromAxisAngle(UP, this.gaze)
     this.head.quaternion.premultiply(LOCAL.copy(PARENT).invert().multiply(TURN).multiply(PARENT))

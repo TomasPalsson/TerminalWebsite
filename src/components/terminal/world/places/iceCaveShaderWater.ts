@@ -29,33 +29,45 @@ export const ICE_FRAG = /* glsl */ `
     return c;
   }
 
+  /* the fall's own ice: milky blue-white where a column stands proud, clear dark blue in the gaps and where it is thin, snow on its ledges. vSeed is how proud. */
+  vec3 fall(vec3 n, vec3 v) {
+    // Water froze as it ran, so the ice is fluted down its length, and clouded in patches
+    float flute = vnoise(vec3(vP.z * 9., vP.y * .55, 3.)) * .65 + vnoise(vec3(vP.z * 31., vP.y * .9, 8.)) * .35;
+    float cloud = vnoise(vP * vec3(1.1, 1.9, 2.6) + 5.);
+    float milky = clamp(vSeed * .75 + vThick * .15 + .34 * cloud + .3 * flute - .34, 0., 1.);
+    vec3 c = mix(vec3(.004, .04, .15), vec3(.035, .19, .4), smoothstep(0., .5, milky));
+    c = mix(c, vec3(.34, .5, .66), smoothstep(.42, 1., milky));
+    // Moonlight goes into it and comes out round the corner; the sky and the curtains overhead do the rest
+    float sky = .5 + .5 * n.y;
+    float moon = clamp((dot(n, ${MOON_GLSL}) + .55) / 1.55, 0., 1.);
+    vec3 lit = (vec3(.5, .62, .8) * (.1 + .3 * sky + .8 * moon * moon) + uAuroraTint * .3 * (.35 + sky)) * (.5 + .5 * vSeed) * (.8 + .4 * flute);
+    // Light that got in further up glows out of the deep clear ice
+    float breathe = .5 + .5 * sin(uTime * .35 + vP.y * .5 + vP.z * 2.);
+    vec3 within = vec3(.015, .16, .4) * (1. - milky) * (.3 + .5 * vThick) * (.75 + .25 * breathe) * (.6 + .8 * cloud);
+    float snow = smoothstep(.5, .82, n.y + (vnoise(vP * 5.) - .5) * .35);
+    c = mix(c * lit * 1.7 + within, vec3(.78, .85, .95) * lit * 1.15, snow);
+    float fr = pow(1. - max(dot(n, v), 0.), 3.);
+    c += (vec3(.1, .22, .4) * .2 + uAuroraTint * .25) * fr * (1. - snow);
+    float shine = max(dot(reflect(-v, n), ${MOON_GLSL}), 0.);
+    return c + vec3(.5, .75, 1.) * (pow(shine, 60.) * .6 + pow(shine, 9.) * .12) * (1. - snow);
+  }
+
+  /* an icicle: clear, so mostly what is behind it, with the sky caught in its edges and the moon in a line down it */
+  vec3 icicle(vec3 n, vec3 v) {
+    float fr = pow(1. - max(dot(n, v), 0.), 2.);
+    vec3 c = mix(vec3(.05, .17, .32), vec3(.3, .5, .7) + uAuroraTint * .3, fr) * (.6 + .4 * vThick) * (.6 + .4 * n.y * n.y + .5 * max(-n.x, 0.));
+    return c + vec3(.6, .8, 1.) * pow(max(dot(reflect(-v, n), ${MOON_GLSL}), 0.), 40.) * .9;
+  }
+
   void main() {
     vec3 n = normalize(vN), v = normalize(cameraPosition - vP);
     if (!gl_FrontFacing) n = -n;
     if (vKind < .5 && vThick < .012) discard;
-    vec3 c;
-    if (vKind > .5) {
-      c = thread(v);
-    } else {
-      float th = clamp(vThick + .15 + .3 * (fbm(vP * 1.7 + vSeed) - .5), 0., 1.);
-      vec3 pale = vec3(.22, .46, .7), deep = vec3(.004, .05, .22);
-      c = mix(pale, deep, smoothstep(.05, .8, th));
-      vec3 pv = vP - v * (.12 + .32 * th);
-      float c1 = 1. - abs(2. * vnoise(pv * vec3(2.4, .9, 2.4) + 3.) - 1.);
-      float c2 = 1. - abs(2. * vnoise(pv * vec3(6., 2.4, 6.) + 9.) - 1.);
-      float crack = smoothstep(.94, 1., c1) * .35 + smoothstep(.96, 1., c2) * .2;
-      c = mix(c, vec3(.7, .9, 1.), crack * (.25 + .5 * th));
-      float breathe = .5 + .5 * sin(uTime * .35 + vP.y * .5 + vSeed * 6.);
-            float sky = .5 + .5 * n.y;
-      c = c * (.3 + .6 * sky) + uAuroraTint * .25 * (.4 + sky) * (1. - th * .6);
-      c += vec3(.02, .22, .5) * pow(th, 1.5) * (.35 + .35 * breathe) * (.5 + .8 * fbm(pv * 1.4 + uTime * .02));
-      c += vec3(.5, .75, 1.) * pow(max(dot(reflect(-v, n), ${MOON_GLSL}), 0.), 36.) * .8;
-    }
-    float fr = pow(1. - max(dot(n, v), 0.), 3.);
-    c += (vec3(.28, .5, .85) * .28 + uAuroraTint * .4) * fr * (vKind > .5 ? .2 : 1.);
-    vec3 cell = floor(vP * 30.);
+    vec3 c = vKind < .5 ? fall(n, v) : vKind < 1.5 ? thread(v) : icicle(n, v);
+    // Frost on it catches the light now and then
+    vec3 cell = floor(vP * 160.);
     float gh = hash13(cell);
-    c += vec3(.8, .95, 1.) * step(.99, gh) * pow(max(sin(uTime * (1.2 + gh * 2.) + gh * 70.), 0.), 10.) * 2.4 * (1. - vKind);
+    c += vec3(.8, .95, 1.) * step(.996, gh) * pow(max(sin(uTime * (1.2 + gh * 2.) + gh * 70.), 0.), 10.) * 1.6 * step(vKind, .5);
     c += crystalLight(vP, n) * vec3(.5, .8, 1.) * .35;
     c *= 1. + blaze() * .6;
     gl_FragColor = vec4(c, 1.);
@@ -99,10 +111,9 @@ export const POOL_CHUNK = /* glsl */ `
   }
 
   vec3 vaultColour(vec3 p) {
-    float depth = fbm(p * 1.3 + 2.);
+    float depth = vnoise(p * .33 + 2.);
     vec3 c = mix(vec3(.012, .08, .22), vec3(.05, .3, .56), depth);
     c += vec3(.45, .75, .95) * .1;
-    c += vec3(.3, .72, 1.) * caustic(p.xz * .5, uTime * .3) * .8;
     c += crystalLight(p, vec3(0., -1., 0.)) * vec3(.5, .8, 1.) * .5;
     c += ripples(p) * .8;
     return c;

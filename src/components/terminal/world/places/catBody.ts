@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { Actor } from '../creatures/actor'
 import { snowLit } from '../creatures/models'
+import { Watch } from '../creatures/sight'
 import { arcRise, boneNamed, dutyFor, hangOf, legAt, legBeats, reachFor, shiftUp, swingTo, turnAbout, type Hang, type Legs } from '../creatures/quadruped'
 import type { CatState } from './catMind'
 
@@ -47,6 +48,8 @@ const HANG: Hang = { drop: 0, ahead: 0 }
 export class CatBody {
   readonly actor: Actor
   readonly root: THREE.Object3D
+  /** Its share of the walker's attention: asked before `pose`, see creatures/sight */
+  readonly watch: Watch
   private readonly legs: Legs<Bone[]>
   private readonly pelvis: Bone
   private readonly spine: Bone[]
@@ -90,6 +93,13 @@ export class CatBody {
     for (const bone of [this.pelvis, ...this.spine, ...this.neck, ...this.tail, ...this.legs.flat()]) if (bone) this.rest.push([bone, bone.quaternion.clone()])
     this.seats = this.legs.map(([top]) => top?.position.clone() ?? new THREE.Vector3())
     this.actor.play(STAND, { fade: 0 })
+    this.watch = new Watch(this.root)
+  }
+
+  /** Out of sight it is only moved to where its mind has it, so that it is looked for in the right place */
+  move(at: { x: number; z: number; heading: number; lift: number }, floor: (x: number, z: number) => number) {
+    this.root.position.set(at.x, floor(at.x, at.z) + at.lift, at.z)
+    this.root.rotation.y = at.heading
   }
 
   /** One frame: `floor` is the height of the ground at a point, `time` any running clock in seconds */

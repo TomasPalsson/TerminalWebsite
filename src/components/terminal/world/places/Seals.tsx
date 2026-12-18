@@ -98,7 +98,7 @@ export function Seals() {
     <>
       <mesh geometry={rock} material={stone} receiveShadow raycast={() => null} />
       {BERTHS.map((berth, i) => (
-        <mesh key={i} ref={(mesh) => void (bodies.current[i] = mesh)} geometry={geometry} material={skins[i]} scale={berth.size} frustumCulled={false} raycast={() => null} />
+        <mesh key={i} ref={(mesh) => void (bodies.current[i] = mesh)} geometry={geometry} material={skins[i]} scale={berth.size} raycast={() => null} />
       ))}
       <primitive object={foam.mesh} />
     </>

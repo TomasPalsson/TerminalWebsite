@@ -5,9 +5,10 @@ import { useFrame } from '@react-three/fiber'
 import type * as THREE from 'three'
 import { Touchable } from '../../touch/Touchable'
 import type { Touch } from '../../touch/touches'
-import { sceneStore } from '../../sceneStore'
+import { useSceneStore } from '../../sceneStore'
 import { useCreature } from '../creatures/models'
-import { Pacer, poseEvery } from '../creatures/thrift'
+import { viewFrom } from '../creatures/sight'
+import { thinned } from '../creatures/thrift'
 import { worldUniforms } from '../worldUniforms'
 import { FarmBreath } from './farmBreath'
 import { FX, FZ, ground } from './farmLayout'
@@ -56,24 +57,24 @@ export function FarmSheep({ flock }: { flock: Flock }) {
   const model = useCreature('sheep')
   const rig = useMemo(() => new SheepRig(model.scene), [model])
   useEffect(() => () => rig.dispose(), [rig])
-  const pacer = useMemo(() => new Pacer(), [])
+  // A phone keeps fewer of them: the first few, the lamb among them
+  const shown = useSceneStore((s) => thinned(flock.sheep.length, s.quality))
   useFrame(({ camera }, delta) => {
     const away = Math.hypot(camera.position.x - FX, camera.position.z - FZ)
     // Asleep, but not before every sheep has once been stood in the fold
     if (away > ASLEEP && rig.posed) return
-    // A phone poses them less often from a little way off
-    const dt = Math.min(pacer.take(delta, rig.posed ? poseEvery(sceneStore.getState().quality, away) : 0), 0.1)
-    if (dt <= 0) return
+    const dt = Math.min(delta, 0.1)
     VISITOR.x = camera.position.x - FX
     VISITOR.z = camera.position.z - FZ
     flock.update(dt, away < NEAR_FOLD ? VISITOR : null)
-    rig.update(flock, worldUniforms.uTime.value, dt)
+    // Each sheep is posed when it is looked at, and less often from far off; the others are only moved
+    rig.update(flock, worldUniforms.uTime.value, dt, viewFrom(camera), shown)
   })
   return (
     <>
       <primitive object={rig.group} />
-      <FarmBreath rig={rig} flock={flock} />
-      {flock.sheep.map((_, i) => (
+      <FarmBreath rig={rig} flock={flock} shown={shown} />
+      {flock.sheep.slice(0, shown).map((_, i) => (
         <SheepTouch key={i} flock={flock} i={i} />
       ))}
     </>

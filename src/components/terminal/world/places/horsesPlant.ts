@@ -104,6 +104,12 @@ export class Planting {
     return this.feet.reduce((n, foot) => n + (foot.planted ? 0 : 1), 0)
   }
 
+  /** The horse has been moved without being posed: at the next `update` every hoof stands where the pose then has it */
+  forget() {
+    this.begun = false
+    for (const foot of this.feet) Object.assign(foot, { planted: true, step: -1, air: 0, loose: 0, over: false })
+  }
+
   /** Where hoof `k` was last put, in the world */
   shownAt(k: number): THREE.Vector3 {
     return this.feet[k].shown

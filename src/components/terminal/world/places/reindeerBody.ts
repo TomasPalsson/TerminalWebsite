@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { Actor, slices } from '../creatures/actor'
+import { Watch } from '../creatures/sight'
 import { boneNamed, legBeats, shiftUp, swingTo, turnAbout, type Legs } from '../creatures/quadruped'
 import { groundAt } from '../terrain'
 import { footing, type Footing } from './horsesStance'
@@ -45,6 +46,8 @@ export type Tread = { x: number; z: number; yaw: number; fore: boolean }
 export class ReindeerBody {
   readonly actor: Actor
   readonly root: THREE.Object3D
+  /** Its share of the walker's attention: asked before `pose`, see creatures/sight */
+  readonly watch: Watch
   /** Tip of the muzzle and the way the face points, in the world; fresh after `pose` */
   readonly nose = new THREE.Vector3()
   readonly ahead = new THREE.Vector3(0, 0, 1)
@@ -84,6 +87,7 @@ export class ReindeerBody {
     this.neck[3]?.worldToLocal(this.muzzle.copy(MUZZLE))
     this.dressed = dress(this.root, look, this.neck[3])
     this.root.scale.setScalar(look.size)
+    this.watch = new Watch(this.root)
     this.turned = [...this.legs.flatMap((leg) => leg.slice(0, 3)), ...this.neck, this.tail].filter((b): b is THREE.Object3D => !!b)
     this.posed = this.turned.map((bone) => bone.quaternion.clone())
     this.phase = seed * 0.37
@@ -129,6 +133,15 @@ export class ReindeerBody {
     if (!skull) return
     this.nose.copy(this.muzzle).applyMatrix4(skull.matrixWorld)
     this.ahead.setFromMatrixPosition(skull.matrixWorld).sub(this.nose).negate().normalize()
+  }
+
+  /** Out of sight it is only moved: where it stands and the way it faces, its muzzle with it, and no hoof comes down */
+  move(deer: Deer) {
+    AT.copy(this.root.position)
+    this.root.position.set(deer.x, groundAt(deer.x, deer.z) - SUNK, deer.z)
+    this.root.rotation.y = deer.heading
+    this.nose.add(this.root.position).sub(AT)
+    this.trod = 0
   }
 
   /** Swings the four legs for the pace; a grazing animal stands with one fore leg forward, and scrapes with it */

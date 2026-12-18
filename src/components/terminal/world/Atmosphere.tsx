@@ -10,7 +10,8 @@ import { seededRandom } from '../random'
 import { sceneStore, useSceneStore } from '../sceneStore'
 import { SNOW_FRAG } from '../skyShaders'
 import { allLamps, nearestLamps } from './lamps'
-import { DOME_FRAG, DOME_VERT, MOON, WATER_FRAG, WATER_VERT } from './sky'
+import { WATER_FRAG, WATER_VERT } from './seaShader'
+import { DOME_FRAG, DOME_VERT, MOON } from './sky'
 import { SEA_LEVEL } from './terrain'
 import { LAND_MAP_SIZE, landTexture } from './Land'
 import { keep } from './strike'
@@ -33,6 +34,8 @@ export function Heavens() {
   useFrame(({ gl, clock }, delta) => {
     const u = uniforms.current
     const t = clock.getElapsedTime() + 40
+    const { quality } = sceneStore.getState()
+    u.uThrift.value = quality === 'low' || quality === 'minimal' ? 1 : 0
     u.uStorm.value = THREE.MathUtils.damp(u.uStorm.value, sceneStore.getState().storm ? 1 : 0, 0.5, delta)
     storm.current.value = u.uStorm.value
     panorama.render(gl, t * (1 + u.uStorm.value * 0.02))

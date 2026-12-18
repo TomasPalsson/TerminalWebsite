@@ -4,7 +4,11 @@ import { seededRandom } from '../../random'
 import { groundAt } from '../terrain'
 import { APEX, CZ, DROPS, DROP_TIP, FALL, FLOOR, HALF, MOUTH, apse, vaultHeight } from './iceCaveLayout'
 
-/** The frozen waterfall, its icicles and the cave's: fused ropes of ice, thicker towards the foot, with a thread still running */
+/**
+ * The frozen waterfall, its icicles and the cave's: columns and curtains of ice of every width, fused where they met,
+ * swollen into lumps at the foot where the spray froze, with a thread still running.
+ * `aKind` says what a corner is: 0 the fall's milky ice, 1 running water, 2 a clear icicle.
+ */
 
 export const CREVICE = FALL.z + 0.4
 const X_PLANE = MOUTH - 0.12
@@ -30,15 +34,60 @@ function vn(x: number, y: number): number {
   return (h(i, j) * (1 - u) + h(i + 1, j) * u) * (1 - v) + (h(i, j + 1) * (1 - u) + h(i + 1, j + 1) * u) * v
 }
 
+/** One column of the fall: where it stands across it, half its width, how proud it stands, and how far up it begins (not all reach the lip) */
+type Column = { z: number; w: number; proud: number; top: number; lean: number }
+const COLUMNS: Column[] = (() => {
+  const random = seededRandom(77)
+  const out: Column[] = []
+  let edge = -FALL.half + 0.1
+  while (edge < FALL.half - 0.3) {
+    const w = 0.16 + 0.5 * random() ** 1.5
+    // Some stand clear of the one before, some froze into it
+    const z = edge + w * (0.55 + 0.75 * random())
+    out.push({ z, w, proud: 0.5 + 0.5 * random(), top: random() < 0.3 ? 0.5 + 0.35 * random() : 2, lean: (random() - 0.5) * 0.3 })
+    edge = z + w
+  }
+  return out
+})()
+
+/** Round lumps packed side by side, as spray freezes: 0 between them, 1 on top of one */
+function lumps(u: number, v: number): number {
+  const [i, j] = [Math.floor(u), Math.floor(v)]
+  let best = 0
+  for (let a = -1; a <= 1; a++) {
+    for (let b = -1; b <= 1; b++) {
+      const r = 0.45 + 0.4 * vn(i + a + 0.5, j + b + 9.5)
+      const d = Math.hypot(i + a + vn(i + a + 3.5, j + b + 0.5) - u, j + b + vn(i + a + 0.5, j + b + 6.5) - v) / r
+      best = Math.max(best, 1 - d * d)
+    }
+  }
+  return best
+}
+
+/** How proud the columns stand at a place, 0 in the gap between two and 1 on the crest of a thick one */
+export function fallRelief(dz: number, y: number, t: number): number {
+  let sum = 0
+  COLUMNS.forEach((c, i) => {
+    // A column wanders a little on its way down and spreads towards its foot
+    const mid = c.z + c.lean * (1 - t) + (vn(y * 0.6, i * 3.7) - 0.5) * 0.16
+    const r = Math.abs(dz - mid) / (c.w * (1 + 0.3 * (1 - t) ** 2) * (0.85 + 0.3 * vn(y * 1.3, i * 5.1)))
+    if (r < 1) sum += (Math.sqrt(1 - r * r) * c.proud * smooth(c.top, c.top - 0.14, t)) ** 4
+  })
+  return Math.min(1, sum ** 0.25)
+}
+
 /** How far the ice stands out from the rock at height fraction t (0 foot, 1 lip) and sideways offset dz, in metres */
 export function fallDepth(dz: number, y: number, t: number): number {
-  const env = 0.2 + 0.7 * (1 - t) ** 1.7 + 0.34 * gauss((t - 0.62) / 0.07) + 0.28 * gauss((t - 0.37) / 0.06) + 0.35 * gauss(t / 0.08)
-  const rope = (0.5 + 0.5 * Math.cos((dz * 3.4 + 1.1 * vn(dz * 1.4, y * 0.35)) * Math.PI * 2)) ** 0.8
-  const rope2 = 0.5 + 0.5 * Math.cos((dz * 8.3 + 2 * vn(dz * 3, y * 0.5 + 4)) * Math.PI * 2)
+  // Ledges of the rock behind, where the water piled up: each stronger in some places than others
+  const ledge = (at: number, wide: number, k: number) => gauss((t - at - (vn(dz * 0.8, k) - 0.5) * 0.07) / wide) * (0.4 + 1.2 * vn(dz * 0.7 + 3, k))
+  const foot = smooth(0.3, 0.02, t)
+  const env = 0.2 + 0.7 * (1 - t) ** 1.7 + 0.34 * ledge(0.62, 0.07, 1.5) + 0.28 * ledge(0.37, 0.06, 4.5) + 0.3 * gauss(t / 0.08)
+  const swell = 1 + 0.3 * (vn(dz * 2.3, y * 1.5) - 0.5)
   const wobble = (vn(y * 1.1, dz > 0 ? 7.3 : 2.1) - 0.5) * 1.6 + (vn(y * 4.1, dz > 0 ? 1.7 : 9.4) - 0.5) * 0.4
   const edge = smooth(0, 0.7, FALL.half * (0.78 + 0.22 * (1 - t)) - Math.abs(dz) + wobble)
   const crevice = 1 - Math.exp(-(((dz - (CREVICE - FALL.z)) / 0.16) ** 2))
-  return Math.max(0, env * (0.2 + 0.65 * rope + 0.15 * rope2) * edge * crevice)
+  const body = env * (0.22 + 0.78 * fallRelief(dz, y, t)) * swell + 0.3 * foot * lumps(dz * 2.4, y * 2.4)
+  return Math.max(0, body * edge * crevice)
 }
 
 function curtain(a: Arrays) {
@@ -55,7 +104,7 @@ function curtain(a: Arrays) {
       a.pos.push(X_PLANE - d + roll * 0.55, y + roll * 0.05, z)
       a.thick.push(Math.min(1, d / 0.85))
       a.kind.push(0)
-      a.seed.push(vn(z * 2, y))
+      a.seed.push(fallRelief(dz, y, t))
     }
   }
   for (let j = 0; j < NY; j++) {
@@ -77,13 +126,13 @@ function icicle(a: Arrays, [x, y, z]: [number, number, number], len: number, r0:
       const th = (s / sides) * Math.PI * 2 + seed * 7
       a.pos.push(x + Math.cos(th) * r + bend * t * t, y - len * t, z + Math.sin(th) * r)
       a.thick.push(thick * (1 - 0.75 * t))
-      a.kind.push(0)
+      a.kind.push(2)
       a.seed.push(seed)
     }
   })
   a.pos.push(x + bend, y - len, z)
   a.thick.push(0.04)
-  a.kind.push(0)
+  a.kind.push(2)
   a.seed.push(seed)
   for (let l = 0; l < ts.length - 1; l++) {
     for (let s = 0; s < sides; s++) {
@@ -95,29 +144,22 @@ function icicle(a: Arrays, [x, y, z]: [number, number, number], len: number, r0:
   for (let s = 0; s < sides; s++) a.idx.push(tipRing + s, tipRing + ((s + 1) % sides), base + ts.length * sides)
 }
 
-/** Icicles hanging from ledges of the fall, and small ones all over its face */
+/** A few clear icicles where the fall overhangs: under its lip and under the two ledges */
 function fallIcicles(a: Arrays) {
   const random = seededRandom(404)
-  const ledges: [number, number, number][] = [[0.965, 60, 2.1], [0.62, 50, 1.6], [0.37, 42, 1.2], [0.1, 30, 0.8]]
+  const ledges: [number, number, number][] = [[0.955, 26, 1.5], [0.6, 16, 1.1], [0.35, 10, 0.8]]
   for (const [t, count, longest] of ledges) {
     for (let n = 0; n < count; n++) {
       const dz = (random() - 0.5) * 2 * (FALL.half - 0.2)
       const z = FALL.z + dz
       const g = groundAt(MOUTH, z) - 0.35
-      const y = g + (FALL.top - g) * t + (random() - 0.5) * 0.3
+      const y = g + (FALL.top - g) * t + (random() - 0.5) * 0.2
       const d = fallDepth(dz, y, t)
-      if (d < 0.1) continue
-      const len = 0.25 + (longest - 0.25) * random() ** 2
-      icicle(a, [X_PLANE - d * 0.92, y - 0.04, z], len, 0.035 + random() * 0.07, 0.55 + 0.4 * random(), (random() - 0.5) * 0.12, random())
+      // Water drips from what stands proud: nothing hangs in the gaps
+      if (d < 0.25) continue
+      const len = 0.2 + (longest - 0.2) * random() ** 2
+      icicle(a, [X_PLANE - d * 0.9, y - 0.04, z], len, 0.03 + len * 0.05 + random() * 0.03, 0.55 + 0.4 * random(), (random() - 0.5) * 0.08, random())
     }
-  }
-  for (let n = 0; n < 40; n++) {
-    const dz = (random() - 0.5) * 2 * (FALL.half - 0.4)
-    const t = 0.15 + 0.8 * random()
-    const g = groundAt(MOUTH, FALL.z + dz) - 0.35
-    const y = g + (FALL.top - g) * t
-    const d = fallDepth(dz, y, t)
-    if (d > 0.1) icicle(a, [X_PLANE - d * 0.95, y, FALL.z + dz], 0.15 + random() * 0.5, 0.03 + random() * 0.04, 0.4 + 0.5 * random(), 0, random())
   }
 }
 

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { groundAt } from '../terrain'
-import { cairnStones, cairnsGeometry } from './cairnsBuild'
+import { FLAME_UP, cairnStones, cairnsGeometry } from './cairnsBuild'
+import { cairnLook } from './cairnsLook'
 import { KIND } from './stoneSurface'
 
 const welded = (g: THREE.BufferGeometry) => g.setIndex(Array.from({ length: g.attributes.position.count }, (_, i) => i))
@@ -37,16 +38,47 @@ describe('a cairn', () => {
     })
   })
 
-  it('wears snow only on its ledges: none round the lantern, none on the iron', () => {
+  it('says where snow may lie (its ledges: none round the lantern, none on the iron) and how far the flame is', () => {
     const g = cairnsGeometry(shapes)
-    const { position, aLook, aCoat } = g.attributes
+    const { position, aLook, aCairn } = g.attributes
     let snowed = 0
     for (let i = 0; i < position.count; i++) {
-      if (aCoat.getY(i) <= 0) continue
+      expect(aCairn.getY(i)).toBeGreaterThan(0)
+      if (aCairn.getX(i) <= 0) continue
       snowed++
       expect(aLook.getZ(i)).not.toBe(KIND.iron)
+      // Nothing is whiter for being nearer the flame: the stones just under the lantern are bare
+      expect(aCairn.getY(i)).toBeGreaterThan(0.2)
     }
     expect(snowed).toBeGreaterThan(100)
     expect(aLook.count).toBe(position.count)
+    expect(aCairn.count).toBe(position.count)
+  })
+
+  it('measures to the flame from every corner: the capstone is a hand from it, the foot most of a metre', () => {
+    const g = cairnsGeometry(shapes)
+    const { position, aCairn } = g.attributes
+    for (let i = 0; i < position.count; i += 7) {
+      const at = new THREE.Vector3().fromBufferAttribute(position, i)
+      const nearest = Math.min(...[[-6, 12], [-16, 18], [8, 13]].map(([cx, cz]) => at.distanceTo(new THREE.Vector3(cx, groundAt(cx, cz) + FLAME_UP, cz))))
+      if (nearest < 2) expect(aCairn.getY(i)).toBeCloseTo(nearest, 4)
+    }
+  })
+
+  it('lays its own look over the material it is given, and keeps what that material did', () => {
+    const base = new THREE.MeshStandardMaterial()
+    base.onBeforeCompile = (shader) => {
+      shader.fragmentShader += '// before'
+    }
+    base.customProgramCacheKey = () => 'given'
+    const look = cairnLook(base)
+    const shader = { uniforms: {} as Record<string, unknown>, vertexShader: 'void main() {\n#include <begin_vertex>\n}', fragmentShader: 'void main() {\n#include <lights_physical_fragment>\n}' }
+    look.onBeforeCompile(shader as never, null as never)
+    expect(shader.vertexShader).toContain('vCairn = aCairn')
+    expect(shader.fragmentShader).toContain('// before')
+    expect(shader.fragmentShader).toContain('vCairn.y')
+    expect(shader.fragmentShader).toContain('#include <lights_physical_fragment>')
+    expect(shader.uniforms).toHaveProperty('uCairnSky')
+    expect(look.customProgramCacheKey()).toBe('given-cairn')
   })
 })

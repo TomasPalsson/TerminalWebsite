@@ -98,10 +98,12 @@ export function drain(whale: WhaleSchedule, spray: Spray, foam: Foam, from: THRE
 }
 
 /** Moves the ducks along and splashes for the ones that dive or come up; returns nothing, the caller reads session.ducks */
-export function paddle(dt: number, eye: THREE.Vector3, spray: Spray, foam: Foam) {
-  for (const d of session.ducks) {
+export function paddle(dt: number, eye: THREE.Vector3, spray: Spray, foam: Foam, shown = session.ducks.length) {
+  for (let i = 0; i < session.ducks.length; i++) {
+    const d = session.ducks[i]
     const did = stepDuck(d, dt, eye)
-    if (!did) continue
+    // One that is not drawn (a device that is spared some of them) leaves no ring either
+    if (!did || i >= shown) continue
     foam.ring(d.x, d.z, did === 'dive' ? 1.7 : 1.3, 0.5)
     spray.burst(SPLASH, [d.x, SEA_LEVEL + 0.05, d.z], 0, 0.1, 1)
   }
