@@ -13,13 +13,14 @@ import { allLamps, nearestLamps } from './lamps'
 import { DOME_FRAG, DOME_VERT, MOON, WATER_FRAG, WATER_VERT } from './sky'
 import { SEA_LEVEL } from './terrain'
 import { LAND_MAP_SIZE, landTexture } from './Land'
+import { keep } from './strike'
 import { worldUniforms } from './worldUniforms'
 
 /** Draws the aurora all the way round and keeps the shared uniforms current */
 export function Heavens() {
   const { aurora } = QUALITY[useSceneStore((s) => s.quality)]
   const panorama = useMemo(() => new AuroraPanorama(aurora, 2), [aurora])
-  const mountains = useTexture('/textures/mountains.webp')
+  const mountains = keep(useTexture('/textures/mountains.webp'))
   // Made by hand: as JSX, the uniforms would be copied and stop being shared
   const dome = useMemo(() => new THREE.ShaderMaterial({ vertexShader: DOME_VERT, fragmentShader: DOME_FRAG, uniforms: worldUniforms, side: THREE.BackSide, depthWrite: false }), [])
   const uniforms = useRef(worldUniforms)

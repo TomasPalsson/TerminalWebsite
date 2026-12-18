@@ -19,6 +19,7 @@
 import { grouseOffItsStump, owlOffItsStump } from './creatures-birds.mjs'
 import { eiderOffItsTray } from './creatures-eider.mjs'
 import { oneDraftHorse } from './creatures-horse.mjs'
+import { reindeerInTheLight } from './creatures-reindeer.mjs'
 
 const CC_BY = 'CC BY 4.0'
 
@@ -78,8 +79,11 @@ export const CREATURES = {
     height: 0.62,
     measure: 'bones',
     tolerance: 6e-3,
+    // A film rig: 120 joints with a track each in every clip, most of them never leaving rest
+    slack: 1e-3,
+    packing: 'high',
     keepShare: 0.4,
-    texture: 1024,
+    texture: 768,
   },
   fox: {
     uid: 'cce2ce1d572f465f8307e1f0de5aefea',
@@ -198,5 +202,29 @@ export const CREATURES = {
     keepShare: 0.3,
     error: 0.01,
     texture: 512,
+  },
+  reindeer: {
+    uid: 'd0a1d64d2ecc40ec8930731fc3a3e830',
+    title: 'Low Poly: Reindeer - Anim Test',
+    author: 'best3deu',
+    licence: CC_BY,
+    note: 'rigged by Bibi Kjartans, as its page says; paler winter coats, antlers of several sizes and the gaits are given it here',
+    // Nose to tail: a grown hreindýr stands about a metre at the shoulder. Its one long take is the animal standing at ease
+    length: 1.8,
+    prepare: reindeerInTheLight,
+    tolerance: 2e-3,
+    texture: 512,
+  },
+  rowboat: {
+    uid: 'a9ce4ca0cac14f448c72bb94ad193437',
+    title: 'Old Boat',
+    author: 'donnichols',
+    licence: CC_BY,
+    // The pier's rowing boat, oars shipped: stem to transom
+    length: 3.7,
+    // It comes with tangents and two spare unwrappings, which weigh more than its pictures
+    prepare: (doc) => doc.getRoot().listMeshes().flatMap((m) => m.listPrimitives()).forEach((p) => ['TANGENT', 'TEXCOORD_1', 'TEXCOORD_2'].forEach((name) => p.setAttribute(name, null))),
+    texture: 1024,
+    normalTexture: 512,
   },
 }

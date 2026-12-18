@@ -3,15 +3,17 @@
 import React, { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
-import { grainTexture, mergeParts } from '../../room/geometry'
 import { Touchable } from '../../touch/Touchable'
+import { meshesOf, useCreature } from '../creatures/models'
 import { useLamp, type Lamp } from '../lamps'
 import { sitDown } from '../seat'
 import { SEA_LEVEL, smoothstep } from '../terrain'
-import { hullParts, BOW_CLEAT, BOW_LANTERN, STERN_CLEAT } from './pierHull'
+import { fittingParts, BOW_CLEAT, BOW_LANTERN, KEEL, STERN_CLEAT } from './pierHull'
 import { BOAT, MOORINGS, TOP } from './pierLayout'
 import { BOAT_SHIFT } from './pierLight'
 import { BOW_LINE, STERN_LINE } from './pierLines'
+import { weathered } from './pierLook'
+import { boatGeometry } from './pierModels'
 import type { Strand } from './pierStrand'
 
 /** How the boat lies at time t: swell, a slow yaw, and every nine seconds the line draws taut and lets go */
@@ -38,17 +40,19 @@ const LENGTHS = CLEATS.map((c, i) => MOOR[i].distanceTo(CLEAT.set(BOAT.x + c[0],
 /** The rowing boat on its lines, rocking; touching it sits you down in it */
 export function PierBoat({ lines }: { lines: Strand }) {
   const group = useRef<THREE.Group>(null)
-  const hull = useMemo(() => mergeParts(hullParts()), [])
-  const bump = useMemo(() => grainTexture(), [])
-  const lamp = useMemo<Lamp>(() => ({ at: [BOAT.x + BOW_LANTERN[0], SEA_LEVEL + 0.28, BOAT.z + BOW_LANTERN[2]], color: '#ffad5c', intensity: 2.2, distance: 6, level: () => 0.92 }), [])
+  const { scene } = useCreature('rowboat')
+  const hull = useMemo(() => boatGeometry(scene, KEEL, fittingParts()), [scene])
+  // Old paint, wet to above the waterline, snow lying in the bottom and on the thwarts
+  const skin = useMemo(() => weathered(meshesOf(scene)[0].material as THREE.MeshStandardMaterial, { tint: [1.5, 1.6, 1.65], snow: 0.5, waterline: 0.03, fitted: true }, 'boat'), [scene])
+  const lamp = useMemo<Lamp>(() => ({ at: [BOAT.x + BOW_LANTERN[0], SEA_LEVEL + BOW_LANTERN[1] + 0.08, BOAT.z + BOW_LANTERN[2]], color: '#ffad5c', intensity: 2.2, distance: 6, level: () => 0.92 }), [])
   useLamp(lamp)
   useEffect(
     () => () => {
       hull.dispose()
-      bump.dispose()
+      skin.dispose()
       BOAT_SHIFT.value.set(0, 0, 0)
     },
-    [hull, bump]
+    [hull, skin]
   )
 
   useFrame(({ clock }) => {
@@ -70,9 +74,7 @@ export function PierBoat({ lines }: { lines: Strand }) {
     <>
       <Touchable touch={{ label: 'Rowing boat · sit down', act: () => sitDown(BOAT.x, SEA_LEVEL + 0.82, BOAT.z + 0.35), fx: 'thud' }}>
         <group ref={group} position={[BOAT.x, SEA_LEVEL, BOAT.z]} userData={{ moving: true }}>
-          <mesh geometry={hull} receiveShadow>
-            <meshStandardMaterial vertexColors roughness={0.8} bumpMap={bump} bumpScale={0.2} side={THREE.DoubleSide} />
-          </mesh>
+          <mesh geometry={hull} material={skin} receiveShadow />
         </group>
       </Touchable>
     </>

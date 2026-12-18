@@ -1,6 +1,7 @@
 import type * as THREE from 'three'
 import { box, type Part } from '../../room/geometry'
 import { FX, FZ, HOUSE } from './farmLayout'
+import { sawn } from './farmSurface'
 import { levelOf } from '../terrain'
 
 export type Vec3 = [number, number, number]
@@ -37,4 +38,4 @@ export function shade(hex: string, k: number): string {
 export const part = (shape: THREE.BufferGeometry, color: string, position: Vec3, turn?: Vec3): Part => ({ shape, color, at: position, turn })
 
 /** A box: plain (12 triangles) unless it is big and soft enough to show its edges, then bevelled (108) */
-export const cut = (w: number, h: number, d: number, round = 0) => box(w, h, d, round >= 0.025 ? 0.003 : 0)
+export const cut = (w: number, h: number, d: number, round = 0) => sawn(box(w, h, d, round >= 0.025 ? 0.003 : 0))

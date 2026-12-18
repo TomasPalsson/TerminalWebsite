@@ -4,6 +4,8 @@ import { seededRandom } from '../../random'
 import type { Solid } from '../colliders'
 import { FX, FZ, HOUSE, ground } from './farmLayout'
 import { COLORS, cut, part, shade, type Vec3 } from './farmParts'
+import { noise3 } from './farmSdf'
+import { made } from './farmSurface'
 
 const [M, Q, E, S] = [new THREE.Matrix4(), new THREE.Quaternion(), new THREE.Euler(), new THREE.Vector3(1, 1, 1)]
 
@@ -55,22 +57,45 @@ function trough(): Part[] {
     part(cut(1.7, 0.3, 0.07, 0.03), wood, [0, 0.43, -0.25], [-0.16, 0, 0]),
     part(cut(0.07, 0.3, 0.55, 0.03), wood, [0.82, 0.42, 0]),
     part(cut(0.07, 0.3, 0.55, 0.03), wood, [-0.82, 0.42, 0]),
-    part(cut(1.6, 0.03, 0.42, 0.01), COLORS.ice, [0, 0.52, 0]),
-    part(cut(0.5, 0.012, 0.012, 0.002), '#5b8197', [0.2, 0.538, 0.04], [0, 0.4, 0]),
-    part(cut(0.3, 0.012, 0.012, 0.002), '#5b8197', [-0.3, 0.538, -0.06], [0, -0.5, 0]),
-    part(cut(1.72, 0.04, 0.1, 0.015), COLORS.snow, [0, 0.6, 0.27], [0.16, 0, 0]),
-    part(cut(1.72, 0.04, 0.1, 0.015), COLORS.snow, [0, 0.6, -0.27], [-0.16, 0, 0]),
+    ...made('smooth', [
+      part(cut(1.6, 0.03, 0.42, 0.01), COLORS.ice, [0, 0.52, 0]),
+      part(cut(0.5, 0.012, 0.012, 0.002), '#5b8197', [0.2, 0.538, 0.04], [0, 0.4, 0]),
+      part(cut(0.3, 0.012, 0.012, 0.002), '#5b8197', [-0.3, 0.538, -0.06], [0, -0.5, 0]),
+    ]),
+    part(cut(1.74, 0.07, 0.13, 0.03), COLORS.snow, [0, 0.6, 0.27], [0.16, 0, 0]),
+    part(cut(1.74, 0.07, 0.13, 0.03), COLORS.snow, [0, 0.6, -0.27], [-0.16, 0, 0]),
     part(cut(0.3, 0.2, 0.3, 0.05), '#3a3b40', [0.6, 0.1, 0.0]),
     part(cut(0.3, 0.2, 0.3, 0.05), '#3a3b40', [-0.6, 0.1, 0.0]),
   ]
 }
 
-/** Round bales lying against the end of the row, the wrapping torn, hay sticking out, snow on top */
+/**
+ * Snow lying over the top of a roll of hay that lies along z: thick on the crown, thinning to nothing down the sides.
+ * `from` and `to` are how far round from the top it reaches, towards -x and +x.
+ */
+export function snowBlanket(radius: number, from: number, to: number, seed: number): THREE.BufferGeometry {
+  const [across, along] = [12, 8]
+  const g = new THREE.PlaneGeometry(1, 1, across, along)
+  const pos = g.attributes.position
+  for (let i = 0; i < pos.count; i++) {
+    const [u, v] = [pos.getX(i) + 0.5, pos.getY(i) + 0.5]
+    // Its hem hangs lower in some places than in others
+    const hem = 0.82 + 0.3 * noise3(v * 4, seed, u)
+    const angle = (from + (to - from) * u) * hem
+    const edge = Math.sqrt(Math.max(0, 1 - (2 * u - 1) ** 2)) * Math.min(1, (0.5 - Math.abs(v - 0.5)) * 9)
+    const thick = edge * (0.07 + 0.07 * noise3(u * 3 + seed, v * 3, seed)) - 0.01
+    pos.setXYZ(i, Math.sin(angle) * (radius + thick), Math.cos(angle) * (radius + thick), (0.5 - v) * 1.06)
+  }
+  g.computeVertexNormals()
+  return g
+}
+
+/** Round bales lying against the end of the row, wound tight, stalks sticking out, snow lying over them */
 function bales(random: () => number): Part[] {
-  const gold = '#a98f58'
-  const bale = (x: number, y: number, z: number, radius: number): Part[] => {
-    const roll = lathe([[0.001, -0.5], [radius * 0.88, -0.5], [radius * 0.98, -0.46], [radius, -0.38], [radius, 0.38], [radius * 0.98, 0.46], [radius * 0.88, 0.5], [0.001, 0.5]], 18)
-    const out = [part(roll, shade(gold, 0.75 + random() * 0.15), [x, y, z], [Math.PI / 2, 0, 0])]
+  const gold = '#b39a62'
+  const bale = (x: number, y: number, z: number, radius: number, snow: [number, number]): Part[] => {
+    const roll = lathe([[0.001, -0.5], [radius * 0.88, -0.5], [radius * 0.98, -0.46], [radius, -0.38], [radius, 0.38], [radius * 0.98, 0.46], [radius * 0.88, 0.5], [0.001, 0.5]], 24)
+    const out = [made('hay', part(roll, shade(gold, 0.9 + random() * 0.15), [x, y, z], [Math.PI / 2, 0, 0])), part(snowBlanket(radius, snow[0], snow[1], x * 7 + y), COLORS.snow, [x, y, z])]
     for (let k = 0; k < 12; k++) {
       const a = random() * Math.PI * 2
       out.push(part(rod(0.007, 0.16 + random() * 0.16, 4, 0.002), shade(gold, 0.85 + random() * 0.3), [x + Math.cos(a) * radius, y + Math.sin(a) * radius, z + (random() - 0.5) * 0.9], [0, 0, a - Math.PI / 2 + (random() - 0.5) * 0.8]))
@@ -78,12 +103,10 @@ function bales(random: () => number): Part[] {
     return out
   }
   return [
-    ...bale(-0.55, 0.5, 0, 0.5),
-    ...bale(0.55, 0.5, 0.1, 0.5),
-    ...bale(0, 1.25, 0.05, 0.5),
-    part(rod(0.42, 0.1, 8, 0.3), COLORS.snow, [0, 1.76, 0.05]),
-    part(rod(0.3, 0.06, 7, 0.2), COLORS.snow, [-0.55, 1.01, 0]),
-    part(rod(0.3, 0.06, 7, 0.2), COLORS.snow, [0.55, 1.01, 0.1]),
+    // The two underneath are sheltered where the third lies on them
+    ...bale(-0.55, 0.5, 0, 0.5, [-1.25, 0.3]),
+    ...bale(0.55, 0.5, 0.1, 0.5, [-0.3, 1.25]),
+    ...bale(0, 1.25, 0.05, 0.5, [-1.2, 1.2]),
   ]
 }
 
@@ -91,8 +114,10 @@ function bales(random: () => number): Part[] {
 function yardThings(random: () => number): Part[] {
   const out: Part[] = []
   for (let row = 0; row < 3; row++)
-    for (let k = 0; k < 4 - row; k++) out.push(part(cut(0.42, 0.14, 0.26, 0.03), shade('#3d4a2c', 0.8 + random() * 0.3), [k * 0.45 + row * 0.22, 0.07 + row * 0.15, (random() - 0.5) * 0.03], [0, (random() - 0.5) * 0.1, 0]))
-  out.push(part(cut(1.5, 0.08, 0.3, 0.04), COLORS.snow, [0.9, 0.46, 0]))
+    for (let k = 0; k < 4 - row; k++) out.push(made('plain', part(cut(0.42, 0.14, 0.26, 0.03), shade(row === 2 || k % 2 ? '#3d4a2c' : '#3a2f24', 0.8 + random() * 0.3), [k * 0.45 + row * 0.22, 0.07 + row * 0.15, (random() - 0.5) * 0.03], [0, (random() - 0.5) * 0.1, 0])))
+  // Snow on the top row and on each step the rows leave at their ends
+  out.push(part(cut(0.95, 0.09, 0.32, 0.04), COLORS.snow, [0.665, 0.47, 0], [0, 0.03, 0]))
+  for (const [x, y] of [[0.12, 0.31], [1.21, 0.31], [-0.1, 0.165], [1.44, 0.165]]) out.push(part(cut(0.25, 0.06, 0.3, 0.03), COLORS.snow, [x, y, 0]))
   return out
 }
 
@@ -112,7 +137,7 @@ function tools(): Part[] {
 /** A bucket with a rope handle, frozen at the rim */
 function bucket(): Part[] {
   const body = lathe([[0.001, 0], [0.13, 0], [0.16, 0.28], [0.15, 0.3]], 12)
-  return [part(body, COLORS.driftwoodDark, [0, 0.01, 0]), part(new THREE.TorusGeometry(0.15, 0.008, 4, 10, Math.PI), COLORS.iron, [0, 0.3, 0], [0, 0.6, 0]), part(cut(0.28, 0.02, 0.28, 0.01), COLORS.ice, [0, 0.27, 0])]
+  return [part(body, COLORS.driftwoodDark, [0, 0.01, 0]), part(new THREE.TorusGeometry(0.15, 0.008, 4, 10, Math.PI), COLORS.iron, [0, 0.3, 0], [0, 0.6, 0]), made('smooth', part(cut(0.28, 0.02, 0.28, 0.01), COLORS.ice, [0, 0.27, 0]))]
 }
 
 /** Everything standing about the yard and in the fold, and what blocks the way */

@@ -19,6 +19,7 @@ import { Snowmen } from './Snowmen'
 import { WorldSound } from './WorldSound'
 import { coverPlaces, useScans } from './scans'
 import { backstage, noteBuilt, type Progress } from './staging'
+import { strike } from './strike'
 import { compileInDark, warmPiece } from './warmUp'
 import { whereabouts } from './whereabouts'
 import { worldUniforms } from './worldUniforms'
@@ -210,6 +211,13 @@ function Built({ pieces, progress }: { pieces: number; progress: Progress }) {
  */
 export default function World({ upTo = PIECES.length, progress }: { upTo?: number; progress?: Progress }) {
   const stage = useRef<THREE.Group>(null)
+  // A layout effect is undone while the stage still stands; by the time a plain one is, React has cleared it
+  useLayoutEffect(() => {
+    const standing = stage.current
+    return () => {
+      if (standing) strike(standing)
+    }
+  }, [])
   return (
     <group visible={false}>
       <group ref={stage}>

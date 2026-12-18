@@ -66,8 +66,7 @@ export function snowSkin(): THREE.BufferGeometry {
   g.setIndex(index)
   g.computeVertexNormals()
   const flat = g.toNonIndexed()
-  const uv = new Float32Array(flat.attributes.position.count * 2)
-  for (let i = 0; i < flat.attributes.position.count; i++) uv.set([flat.attributes.position.getX(i) * 4, flat.attributes.position.getZ(i) * 4], i * 2)
-  flat.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
+  // Snow takes nothing from the boards' picture: all of it looks at one point of it, where there is neither colour nor relief
+  flat.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(flat.attributes.position.count * 2), 2))
   return flat
 }

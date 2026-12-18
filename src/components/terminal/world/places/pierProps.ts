@@ -2,7 +2,8 @@ import * as THREE from 'three'
 import { lathe, rod, tube, type Part } from '../../room/geometry'
 import { SEA_LEVEL } from '../terrain'
 import { BELL, BENCH, GALLOWS_X, HALF, LANTERNS, LANTERN_HEIGHT, MOORINGS, PX, ROD, ROD_BUTT, ROD_TIP, TOP, Z1 } from './pierLayout'
-import { blob, coil, crate, drift, lifebuoy, slab, stick, type Vec3 } from './pierShapes'
+import { BARREL, CARGO } from './pierModels'
+import { blob, coil, crate, drift, slab, stick, type Vec3 } from './pierShapes'
 
 const TAR = '#241f1a'
 const OLD = '#4d4338'
@@ -71,23 +72,16 @@ export function rodParts(): Part[] {
   ]
 }
 
-/** An iron-banded barrel with a lid of snow, and a rope coiled by its foot */
-export function barrelParts(x: number, z: number): Part[] {
-  const profile: [number, number][] = [[0.001, 0], [0.22, 0], [0.26, 0.15], [0.285, 0.38], [0.26, 0.62], [0.22, 0.78], [0.001, 0.78]]
-  return [
-    { shape: lathe(profile, 18), color: '#3b3128', at: [x, TOP, z] },
-    ...[0.1, 0.62].map((h): Part => ({ shape: rod(0.272 - Math.abs(h - 0.4) * 0.15, 0.03, 18), color: IRON, at: [x, TOP + h, z] })),
-    { shape: rod(0.2, 0.03, 16, 0.18), color: SNOW, at: [x, TOP + 0.79, z] },
-  ]
-}
+/** The wedge of snow on each of the iron posts the boat is tied to: the posts themselves are in pierModels */
+export const bollardParts = (): Part[] => MOORINGS.map(({ x, z }) => drift(x, TOP + 0.59, z, 0.12, 0.05))
 
-/** The fat posts the boat is tied to, with a wedge of snow on each */
-export function bollardParts(): Part[] {
-  return MOORINGS.flatMap(({ x, z }): Part[] => [
-    { shape: rod(0.14, 0.55, 12, 0.125), color: IRON, at: [x, TOP + 0.27, z] },
-    { shape: rod(0.19, 0.08, 12, 0.12), color: IRON, at: [x, TOP + 0.56, z] },
-    drift(x, TOP + 0.59, z, 0.12, 0.05),
-  ])
+/** A net float, hard plastic gone dull, with the eye its line goes through and a turn of that line */
+function netFloat(x: number, z: number, tint: string, lean: number): Part[] {
+  return [
+    { shape: blob(0.115, 0.13, 0.115), color: tint, at: [x, TOP + 0.115, z], turn: [lean, 0, lean * 0.6] },
+    { shape: rod(0.03, 0.05, 8), color: '#2a2c2e', at: [x + Math.sin(lean) * 0.12, TOP + 0.235, z - Math.sin(lean * 0.6) * 0.12], turn: [lean, 0, lean * 0.6] },
+    { shape: tube([[x, TOP + 0.25, z], [x + 0.08, TOP + 0.12, z + 0.1], [x + 0.14, TOP + 0.02, z + 0.16], [x + 0.3, TOP + 0.015, z + 0.12]], 0.012, 5, 14), color: '#8f7d58' },
+  ]
 }
 
 /** Gallows post at the west edge, its arm out over the planks, a lifebuoy hung on the post */
@@ -100,22 +94,25 @@ export function gallowsParts(): Part[] {
     stick([GALLOWS_X, top - 0.7, BELL.z], [GALLOWS_X + reach * 0.7, top - 0.1, BELL.z], 0.025, TAR),
     drift(GALLOWS_X + reach / 2, top - 0.005, BELL.z, 0.55, 0.045, 0.06),
     drift(GALLOWS_X, top - 0.02, BELL.z, 0.1, 0.05),
-    ...lifebuoy([GALLOWS_X + 0.2, TOP + 1.25, BELL.z]),
+    // The hook the lifebuoy hangs on, and the snow along its top
     { shape: slab(0.03, 0.12, 0.05, 0.004), color: IRON, at: [GALLOWS_X + 0.09, TOP + 1.55, BELL.z] },
-    drift(GALLOWS_X + 0.2, TOP + 1.54, BELL.z, 0.1, 0.04, 0.05),
+    drift(GALLOWS_X + 0.16, TOP + 1.545, BELL.z, 0.07, 0.035, 0.1),
   ]
 }
 
-/** Crates, a barrel, coils of rope and a bucket: what a pier is for */
+/** Where the fish crates stand, behind the scanned sea chest: one on the boards, one on top of it and askew */
+const BELOW: Vec3 = [CARGO[0] - 0.22, TOP, CARGO[2] + 0.05]
+const ABOVE: Vec3 = [CARGO[0] - 0.2, TOP + 0.34, CARGO[2] - 0.08]
+
+/** Fish crates, coils of rope, net floats and a bucket round the scanned chest and barrel: what a pier is for */
 export function cargoParts(): Part[] {
-  const [cx, cz] = [PX - 0.85, -45.4]
   return [
-    ...crate(cx - 0.05, TOP, cz - 0.18, 0.05),
-    ...crate(cx + 0.02, TOP, cz + 0.22, -0.12, 0.6, 0.34, 0.4, '#5f5040'),
-    ...crate(cx - 0.02, TOP + 0.34, cz, 0.28, 0.58, 0.32, 0.4, '#715f47'),
-    drift(cx + 0.2, TOP + 0.665, cz + 0.1, 0.12, 0.04, 0.08),
-    ...barrelParts(PX + 0.9, -47.2),
-    ...coil(PX - 0.85, TOP + 0.34, -45.0, 0.2, 3, '#a8946a', 0.04),
+    ...crate(...BELOW, Math.PI / 2 - 0.04, 0.62, 0.34, 0.36, '#5f5040'),
+    ...crate(...ABOVE, Math.PI / 2 + 0.16, 0.56, 0.3, 0.36, '#715f47'),
+    // Snow heaped in the hollow of the barrel's head
+    drift(BARREL[0], TOP + 0.7, BARREL[2], 0.2, 0.05),
+    ...netFloat(PX + 0.92, -42.45, '#a8522c', 0.5),
+    ...netFloat(PX + 0.98, -41.62, '#b08a2e', -0.35),
     ...coil(PX + 0.62, TOP, -42.0, 0.26, 3, '#8f7d58'),
     ...coil(PX + HALF - 0.45, TOP, MOORINGS[0].z + 0.65, 0.2, 2, '#a8946a'),
     ...coil(PX - 0.9, TOP, -56.2, 0.22, 3, '#8f7d58'),
@@ -127,13 +124,13 @@ export function cargoParts(): Part[] {
 
 const SILVER = ['#aeb9bf', '#9fadb6', '#bcc6cb']
 
-/** Herring heaped in a crate, heads every which way */
+/** Herring heaped in a crate that lies along the pier, heads to either end */
 function fishPile(x: number, y: number, z: number, count: number, seed: number): Part[] {
   return Array.from({ length: count }, (_, i): Part => ({
     shape: blob(0.115, 0.022, 0.032),
     color: SILVER[(i + seed) % 3],
-    at: [x + Math.sin(i * 2.4 + seed) * 0.14, y + (i % 3) * 0.012, z + Math.cos(i * 1.7 + seed) * 0.09],
-    turn: [Math.sin(i + seed) * 0.15, i * 1.3 + seed, Math.cos(i * 2 + seed) * 0.2],
+    at: [x + Math.sin(i * 2.4 + seed) * 0.07, y + (i % 3) * 0.012, z + Math.cos(i * 1.7 + seed) * 0.15],
+    turn: [Math.sin(i + seed) * 0.15, Math.PI / 2 + Math.sin(i * 1.3 + seed) * 0.5, Math.cos(i * 2 + seed) * 0.2],
   }))
 }
 
@@ -197,7 +194,5 @@ export const storyParts = (): Part[] => [
   ...benchStoryParts(),
   ...gullParts(),
   ...bucketParts(PX + 1.0, Z1 + 2.3),
-  ...fishPile(PX - 0.87, TOP + 0.3, -45.2, 4, 1),
-  ...fishPile(PX - 0.83, TOP + 0.31, -45.58, 3, 4),
-  ...fishPile(PX - 0.87, TOP + 0.64, -45.4, 5, 7),
+  ...fishPile(ABOVE[0], ABOVE[1] + 0.27, ABOVE[2], 6, 7),
 ]

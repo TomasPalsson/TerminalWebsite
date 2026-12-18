@@ -16,6 +16,7 @@ import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer
 import { existsSync } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import sharp from 'sharp'
+import { settle } from './bake-tracks.mjs'
 import { CREATURES } from './creatures.mjs'
 
 const [cache, out, ...only] = process.argv.slice(2)
@@ -119,6 +120,12 @@ async function bake(name, recipe) {
   await doc.transform(weld())
   if (recipe.keepShare && recipe.keepShare < 1) await doc.transform(simplify({ simplifier: MeshoptSimplifier, ratio: recipe.keepShare, error: recipe.error ?? 0.002 }))
   if (skinned) await doc.transform(resample({ tolerance: recipe.tolerance ?? 1e-4 }))
+  if (skinned && recipe.slack) {
+    // One unit of the skeleton in metres: the wrapping node carries all of the fitting
+    const unit = Math.hypot(...doc.getRoot().listNodes().find((node) => node.getName() === 'fit').getMatrix().slice(0, 3))
+    const { dropped, thinned } = settle(doc, recipe.slack, unit)
+    console.log(`${name}: ${dropped} resting tracks dropped, ${thinned} keys thinned`)
+  }
   for (const material of doc.getRoot().listMaterials()) {
     for (const drop of recipe.dropMaps ?? ['occlusion', 'metallicRoughness']) {
       if (drop === 'occlusion') material.setOcclusionTexture(null)
@@ -135,7 +142,8 @@ async function bake(name, recipe) {
   await doc.transform(
     prune(),
     textureCompress({ encoder: sharp, targetFormat: 'webp', resize: [recipe.texture ?? 1024, recipe.texture ?? 1024], quality: recipe.quality ?? 82 }),
-    meshopt({ encoder: MeshoptEncoder, level: 'medium' })
+    // 'high' also folds normals and turns into fewer bytes; the page's decoder unfolds them
+    meshopt({ encoder: MeshoptEncoder, level: recipe.packing ?? 'medium' })
   )
   const bytes = await io.writeBinary(doc)
   await writeFile(`${out}/${name}.glb`, bytes)

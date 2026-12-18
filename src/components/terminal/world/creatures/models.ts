@@ -1,15 +1,19 @@
 import { useGLTF } from '@react-three/drei'
 import * as THREE from 'three'
+import { keep } from '../strike'
 
 /** The animals fetched for the world: see scripts/creatures.mjs for where each comes from and how it is baked */
-export const CREATURES = ['whale', 'fox', 'sheep', 'dog', 'seal', 'horse', 'rocks', 'stump', 'owl', 'owlFlying', 'raven', 'gull', 'gullStanding', 'cat', 'eider', 'ptarmigan'] as const
+export const CREATURES = ['whale', 'fox', 'sheep', 'dog', 'seal', 'horse', 'rocks', 'stump', 'owl', 'owlFlying', 'raven', 'gull', 'gullStanding', 'cat', 'eider', 'ptarmigan', 'reindeer', 'rowboat', 'pier'] as const
 export type CreatureName = (typeof CREATURES)[number]
 
 const fileOf = (name: CreatureName) => `/models/world/${name}.glb`
 
 /** The baked model. Draco is off so no decoder is fetched from a CDN; meshopt ships with drei. */
 export function useCreature(name: CreatureName) {
-  return useGLTF(fileOf(name), false)
+  const model = useGLTF(fileOf(name), false)
+  // Cached for the next visit, so it stays on the graphics card when the world is taken down
+  keep(model.scene)
+  return model
 }
 
 /** Starts the download before anybody walks out of the door */

@@ -8,6 +8,7 @@ import { Touchable } from '../../touch/Touchable'
 import type { Touch } from '../../touch/touches'
 import { useSolids } from '../colliders'
 import { useCreature } from '../creatures/models'
+import { keep } from '../strike'
 import { plant, furnish, solidsOf } from './woodBuild'
 import { layoutWood } from './woodLayout'
 import { NEEDLES_URL, dressNeedles } from './woodNeedles'
@@ -28,7 +29,7 @@ function Shakeable({ x, y, z, touch }: { x: number; y: number; z: number; touch:
 
 /** The wood by the farm road and the elf rock, and the lone trees, rocks, stumps and bushes over the land */
 export function Wood() {
-  const needles = useTexture(NEEDLES_URL, dressNeedles)
+  const needles = keep(useTexture(NEEDLES_URL, dressNeedles))
   const { scene: rocks } = useCreature('rocks')
   const { scene: stump } = useCreature('stump')
   const world = useMemo(() => {

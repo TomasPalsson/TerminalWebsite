@@ -1,15 +1,17 @@
 import { useMemo } from 'react'
 import { useTexture } from '@react-three/drei'
 import * as THREE from 'three'
+import { keep } from './strike'
 
 /**
  * Photographed surfaces laid over everything that stands outside. Each picture (scripts/bake-scans.mjs) holds the
  * lean of the surface in red and green and its light and dark in blue; the colour stays the maker's own.
  */
-type Scan = 'snow' | 'rock' | 'wood' | 'bark'
+type Scan = 'snow' | 'rock' | 'wood' | 'bark' | 'hay' | 'turf'
 export type Scans = Record<Scan, THREE.Texture>
 
-const NAMES: Scan[] = ['snow', 'rock', 'wood', 'bark']
+/** Hay and turf are the farm's, which lays its scans on by itself (places/farmMaterial.ts) */
+const NAMES: Scan[] = ['snow', 'rock', 'wood', 'bark', 'hay', 'turf']
 const URLS = NAMES.map((name) => `/textures/scan-${name}.webp`)
 
 function prepare(loaded: THREE.Texture | THREE.Texture[]) {
@@ -20,12 +22,13 @@ function prepare(loaded: THREE.Texture | THREE.Texture[]) {
     texture.colorSpace = THREE.NoColorSpace
     texture.needsUpdate = true
   })
+  keep([loaded].flat())
 }
 
-/** The same four objects for as long as the pictures stay loaded, so that nothing done with them is done twice */
+/** The same objects for as long as the pictures stay loaded, so that nothing done with them is done twice */
 export function useScans(): Scans {
-  const [snow, rock, wood, bark] = useTexture(URLS, prepare)
-  return useMemo(() => ({ snow, rock, wood, bark }), [snow, rock, wood, bark])
+  const [snow, rock, wood, bark, hay, turf] = useTexture(URLS, prepare)
+  return useMemo(() => ({ snow, rock, wood, bark, hay, turf }), [snow, rock, wood, bark, hay, turf])
 }
 
 /** Starts the download before anybody walks out of the door */

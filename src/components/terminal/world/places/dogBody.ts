@@ -79,9 +79,10 @@ export class DogBody {
 
   /** One frame: `floor` is the height of the ground at a point, `time` any running clock in seconds */
   pose(mind: DogMind, dt: number, time: number, floor: (x: number, z: number) => number) {
-    this.act(mind)
-    // The mixer leaves a joint alone when its clip has not moved, so last frame's turns are taken off first
+    // The mixer leaves a joint alone when its clip has not moved, so last frame's turns are taken off first: before a
+    // clip is started, which remembers where it found the joints its tracks do not all cover
     this.turned.forEach((bone, i) => bone.quaternion.copy(this.posed[i]))
+    this.act(mind)
     this.actor.update(dt)
     this.turned.forEach((bone, i) => this.posed[i].copy(bone.quaternion))
     const [sin, cos] = [Math.sin(mind.heading), Math.cos(mind.heading)]

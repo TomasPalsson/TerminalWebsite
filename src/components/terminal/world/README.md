@@ -41,6 +41,10 @@ wakes it. So for a place:
 - Effects, `useFrame` and refs start at the door, not when the place is drawn up. Do nothing with an outside effect
   (sound, colliders, the store) while drawing.
 - Coming home takes the world down for good and starts the next one from nothing, so cleaning up stays final.
+- When it is taken down, `strike.ts` frees every shape, picture, skeleton and instanced mesh still standing on the
+  stage (React Three Fiber only frees what was written as an element; a `geometry={...}` prop or a `<primitive>` it
+  leaves on the graphics card). Downloads marked with `keep()` stay for the next visit, and materials keep their
+  shaders. A place frees by itself only what it holds off the stage: render targets, spares not in the scene.
 - Each place has its own `Suspense`: one that waits for a download holds nobody else up, and one that comes after the
   curtain has risen is compiled by itself and then shown (`Latecomer` in `World.tsx`).
 

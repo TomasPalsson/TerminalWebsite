@@ -4,10 +4,13 @@ Baked by `scripts/bake-models.mjs`, which lists the source asset behind each fil
 `gltf-transform optimize --compress meshopt --texture-compress webp`: desk_lamp_arm_01 and hanging_industrial_lamp.
 
 Textures (`/textures`): herringbone_parquet (floor), smoked_walnut_veneer (walnut), concrete_wall_006 (concrete).
-`/textures/scan-*.webp`: snow_02, dark_rock_02, rough_wood and pine_bark, packed by `scripts/bake-scans.mjs`.
+`/textures/scan-*.webp`: snow_02, dark_rock_02, rough_wood, pine_bark, reed_roof_04 (hay) and grass_ground (turf),
+packed by `scripts/bake-scans.mjs`.
 `/textures/scan-needles.webp`: the twigs of fir_tree_01, laid out as boughs by `scripts/bake-foliage.mjs`.
 `/models/world/rocks.glb` (rock_moss_set_01) and `/models/world/stump.glb` (tree_stump_01): baked by
 `scripts/bake-nature.mjs`.
+`/models/world/pier.glb`: the barrel of wooden_barrels_01, wooden_crate_01, lifebuoy, and the surfaces rusty_metal_04 and
+wood_planks_grey, packed into two pictures by `scripts/bake-pier.mjs`.
 `/textures/mountains.webp` is our own: see `scripts/bake-mountains.html`.
 
 Everything else in the room (computer, keyboard, hi-fi, server rack, curtains, rug, hanging plants and so on) is built
@@ -31,3 +34,5 @@ Baked by `scripts/bake-creatures.mjs` from Sketchfab; simplified, resized and re
 - `world/ptarmigan.glb`: "Ruffed Grouse" by cmp_innovation_studio (Carnegie Museum of Natural History), CC BY 4.0, https://sketchfab.com/3d-models/e0f2d244cdd74403a9a1796eb9951981 (a ruffed grouse standing in for its cousin the rock ptarmigan: turned white, with a black tail and eye stripe, here)
 - `world/cat.glb`: "Bicolor Cat" by kenchoo, CC BY 4.0, https://sketchfab.com/3d-models/e623a618ca344a8393d7ba4d63ec23cf (rebuilt and rigged from "3d modelling my cat: Fripouille" by guillaume bolis, CC BY 4.0)
 - `world/eider.glb`: "King Eider" by cmp_innovation_studio (Carnegie Museum of Natural History), CC BY 4.0, https://sketchfab.com/3d-models/439f390151ee46638d3933af8013449f (named a king eider on its page, the mount is a common eider drake; its tray and legs are cut away, and the hens are the same bird coloured brown here)
+- `world/reindeer.glb`: "Low Poly: Reindeer - Anim Test" by best3deu, CC BY 4.0, https://sketchfab.com/3d-models/d0a1d64d2ecc40ec8930731fc3a3e830 (rigged by Bibi Kjartans, as its page says; paler winter coats, antlers of several sizes and the gaits are given it here)
+- `world/rowboat.glb`: "Old Boat" by donnichols, CC BY 4.0, https://sketchfab.com/3d-models/a9ce4ca0cac14f448c72bb94ad193437

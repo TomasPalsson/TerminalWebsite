@@ -125,7 +125,7 @@ const STEAM: Pool[] = Array.from({ length: 5 }, () => ({ at: [MUG[0], MUG[1] + 0
 
 /** The bow lantern's pool, halo and flame: negative sizes make them ride with the boat */
 const BOAT_POOLS: Pool[] = [
-  { at: [BOAT.x + BOW_LANTERN[0], SEA_LEVEL + 0.22, BOAT.z + BOW_LANTERN[2]], size: -2.6, kind: 0, strength: 0.3 },
+  { at: [BOAT.x + BOW_LANTERN[0], SEA_LEVEL + BOW_LANTERN[1] - 0.08, BOAT.z + BOW_LANTERN[2]], size: -2.6, kind: 0, strength: 0.3 },
   { at: [BOAT.x + BOW_LANTERN[0], SEA_LEVEL + BOW_LANTERN[1] + 0.07, BOAT.z + BOW_LANTERN[2]], size: -0.9, kind: 1, strength: 0.45 },
   { at: [BOAT.x + BOW_LANTERN[0], SEA_LEVEL + BOW_LANTERN[1] + 0.06, BOAT.z + BOW_LANTERN[2]], size: -0.15, kind: 2, strength: 1 },
 ]

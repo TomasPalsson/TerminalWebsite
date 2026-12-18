@@ -14,6 +14,7 @@ import { IceCave } from './IceCave'
 import { Lighthouse } from './Lighthouse'
 import { Pier } from './Pier'
 import { Ptarmigans } from './Ptarmigans'
+import { Reindeer } from './Reindeer'
 import { Seals } from './Seals'
 import { StarHill } from './StarHill'
 import { Whale } from './Whale'
@@ -36,6 +37,7 @@ export const PLACES_ON_STAGE: [string, ComponentType][] = [
   ['lighthouse', Lighthouse],
   ['pier', Pier],
   ['ptarmigans', Ptarmigans],
+  ['reindeer', Reindeer],
   ['seals', Seals],
   ['starHill', StarHill],
   ['whale', Whale],

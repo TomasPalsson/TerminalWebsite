@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useMemo, useRef } from 'react'
+import React, { useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import type { AmbientEffectsProps } from '../../types/terminal3d'
@@ -56,6 +56,8 @@ function Dust({ lampOn }: { lampOn: boolean }) {
     return g
   }, [])
   const uniforms = useMemo(() => ({ uTime: { value: 0 }, uBox: { value: DUST_BOX }, uScale: { value: 1 }, uLamp: { value: 1 } }), [])
+  // The dust is put away on the way out of the door; a shape handed over as a prop is not freed with its points
+  useEffect(() => () => geometry.dispose(), [geometry])
 
   useFrame(({ clock }, delta) => {
     if (!material.current) return

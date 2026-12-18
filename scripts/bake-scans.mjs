@@ -1,21 +1,23 @@
-// node scripts/bake-scans.mjs <folder with downloads> : packs scanned surfaces for the world outside.
+// node scripts/bake-scans.mjs <folder with downloads> [name ...] : packs scanned surfaces for the world outside.
 // Red and green hold the normal's lean, blue how light the surface is around its own average, so one picture does for both.
 // Sources (CC0, polyhaven.com, 1k): <asset>-diffuse.jpg and <asset>-nor_gl.png
 import { spawnSync } from 'node:child_process'
 
-const SCANS = { snow: 'snow_02', rock: 'dark_rock_02', wood: 'rough_wood', bark: 'pine_bark' }
-const SIZE = 1024
-const folder = process.argv[2]
+const SCANS = { snow: 'snow_02', rock: 'dark_rock_02', wood: 'rough_wood', bark: 'pine_bark', hay: 'reed_roof_04', turf: 'grass_ground' }
+/** The farm's own two are seen from close by only on small things, so they are packed smaller */
+const SMALL = { hay: 640, turf: 512 }
+const [folder, ...only] = process.argv.slice(2)
 
-const read = (file, format) => {
+const read = (file, format, SIZE) => {
   const { stdout, status, stderr } = spawnSync('ffmpeg', ['-v', 'error', '-i', file, '-vf', `scale=${SIZE}:${SIZE}`, '-f', 'rawvideo', '-pix_fmt', format, '-'], { maxBuffer: 1 << 28 })
   if (status !== 0) throw new Error(String(stderr))
   return stdout
 }
 
-for (const [name, asset] of Object.entries(SCANS)) {
-  const light = read(`${folder}/${asset}-diffuse.jpg`, 'gray')
-  const normal = read(`${folder}/${asset}-nor_gl.png`, 'rgb24')
+for (const [name, asset] of Object.entries(SCANS).filter(([name]) => !only.length || only.includes(name))) {
+  const SIZE = SMALL[name] ?? 1024
+  const light = read(`${folder}/${asset}-diffuse.jpg`, 'gray', SIZE)
+  const normal = read(`${folder}/${asset}-nor_gl.png`, 'rgb24', SIZE)
   const mean = light.reduce((sum, v) => sum + v, 0) / light.length
   const spread = Math.sqrt(light.reduce((sum, v) => sum + (v - mean) ** 2, 0) / light.length) || 1
   const out = Buffer.alloc(SIZE * SIZE * 3)

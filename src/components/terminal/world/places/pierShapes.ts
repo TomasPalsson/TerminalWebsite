@@ -91,13 +91,3 @@ export function crate(x: number, y: number, z: number, turn: number, w = 0.62, h
   parts.push({ shape: slab(w - 0.04, 0.02, d - 0.04), color: '#33291f', at: at(0, 0.03, 0), turn: [0, turn, 0] })
   return parts
 }
-
-/** Lifebuoy standing on its edge, painted in four bands, axis along x */
-export function lifebuoy(at: Vec3, color = '#b4452f'): Part[] {
-  return [0, 1, 2, 3].map((i) => ({
-    shape: new THREE.TorusGeometry(0.3, 0.07, 10, 8, Math.PI / 2),
-    color: i % 2 ? '#d9d6cc' : color,
-    at,
-    turn: [0, Math.PI / 2, (i * Math.PI) / 2 + 0.2] as Vec3,
-  }))
-}

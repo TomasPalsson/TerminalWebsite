@@ -34,10 +34,16 @@ lists the makers (also `public/models/CREDITS.md`, `public/audio/world/CREDITS.m
   turned white in the shader, they flush when walked up on), a farm cat (`places/Cat.tsx`, kenchoo; one clip, the
   rest of its poses are made in code), real eiders on the fjord (museum scan, hens recoloured), an adult standing
   gull (MangyMedusa), dark sheep lifted, stumps reshaped, the flying owl coloured like the sitting one.
+- **Third wave**: a reindeer herd on the hill south of the wood (`places/Reindeer.tsx`, best3deu's low-poly model
+  with antlers and coat made in code; they watch and move off), the farm repainted from scans
+  (`places/farmMaterial.ts`: boards, straw bales, turf, lit rooms behind the windows), the pier with a scanned
+  rowing boat (donnichols), barrel, chest and lifebuoy (`scripts/bake-pier.mjs`). `world/strike.ts` frees the
+  world's shapes and textures on the way home (counts are flat from the second visit on).
 - **Known rough edges**: horses' fore hooves still step about 29% short at the tolt (hind are close now); the cat's
   sit is only passable from the side and its walk and leap were never seen moving; ptarmigan wings are flat sheets;
-  the flying owl keeps its cartoon eyes; dog.glb is 830 kB (five clips), everything else under 420 kB.
-  Models are 3.4 MB and recordings 1.1 MB in all.
+  the flying owl keeps its cartoon eyes. dog.glb was 830 kB and is 449 kB: `slack` and `packing` in its recipe
+  (`scripts/bake-tracks.mjs` drops the tracks of joints that never leave rest); everything else is under 420 kB.
+  Models are 3.7 MB and recordings 1.1 MB in all.
 
 ## Never checked
 - Nobody has listened to any sound or music, the new recordings included: they were picked by spectrum and their
@@ -54,7 +60,7 @@ lists the makers (also `public/models/CREDITS.md`, `public/audio/world/CREDITS.m
   card), which has only been timed on a machine without one. Time it on a real one with `recheck/door.mjs`.
 
 ## Commands
-- `npx tsc --noEmit && npm run lint && npx vitest run && npm run build` (1410 tests; lint has 74 warnings, 0 errors)
+- `npx tsc --noEmit && npm run lint && npx vitest run && npm run build` (lint over `src scripts` has 73 warnings, 0 errors)
 - `scripts/recheck/README.md`: scripts that walk through it all in a real browser and photograph it
 - `node scripts/score/render.mjs [night]` renders the music (needs ffmpeg)
 
