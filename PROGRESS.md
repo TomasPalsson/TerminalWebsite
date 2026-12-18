@@ -108,6 +108,23 @@ lists the makers (also `public/models/CREDITS.md`, `public/audio/world/CREDITS.m
   Still rough: the waterfall reads only from the shore side, geyser is hidden from the cabin by the farm, curtains
   are soft and the corona is not crisp, the moon does not move, animals and tufts are not kept off the geyser and
   waterfall, the waterfall's far rock swaps without a dither, nothing in the sky was seen in motion.
+- **Tenth wave (the game)**: Tómas asked to focus on the game. The twelve-lights hunt now has a goal line on stepping
+  out, lights that hide (dark beyond 12–22 m with a faint glint, some under the pier or deep in the ice cave),
+  warmer/colder words with each light's hint and a ping inside 25 m, the needle only after 75 s without a find, a
+  climbing note per catch and an aurora that stays brighter per light, the church bell raising pillars over every
+  light still out, five challenges (snowball the tree light down, race the sledge, catch the geyser burst with
+  signs as the pool rises, telescope star, crack the lake ice three times), an ending card with time and throws,
+  saved progress and "start the hunt over" on the map, aim assist for thumbs (README "The game: twelve lights";
+  `world/hunt*.ts`, `wispRules.ts`, `HuntHud.tsx`). Also: Yule by the visitor's calendar (`places/yule*`: thirteen
+  Yule Lads from 12 Dec, each with his own mischief and shy, the rest gathered by the elf rock, the shoe in the
+  window, the Yule Cat on the ridge, New Year rockets; `yuleClock.held` pins a date), waterfall/geyser reworked,
+  a NaN in the pier's bump shading that bloom spread into a white fog fixed at the source (`pierLook.ts`, guard
+  in `finiteLight.ts`), phone landscape gets the full height outdoors, map labels never overlap (`mapLabels.ts`),
+  sheep texture 768 px. Downloads: about 1.6 MB before the curtain, 6.45 MB of the world after a minute.
+  Still rough: the lads' beards read as icicles, the waterfall's stepped heads and snow slabs still look blocky,
+  the geyser's first wait can be 100 s, the cave light can read as the crystals' own glow, nobody has heard the
+  new sounds, nothing played on a real phone or GPU, the room's furniture (about 1.9 MB, unversioned) keeps
+  downloading during the first minute outside.
 - **Before deploying**: nothing left to do by hand. Production still serves glb, mp3 and webp as immutable for a
   year under unhashed names, so every baked file the world fetches is now asked for as `name?v=<hash of its bytes>`
   (`src/utils/assetVersions.ts`; table written by `node scripts/asset-versions.mjs`, which `npm run build` runs first

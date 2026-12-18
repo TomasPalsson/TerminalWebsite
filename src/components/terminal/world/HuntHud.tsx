@@ -1,0 +1,136 @@
+'use client'
+
+import React, { useEffect, useRef, useState } from 'react'
+import { sceneStore, useSceneStore } from '../sceneStore'
+import { LOST, LOST_AFTER, endingLines, greeting, pingEvery } from './huntRules'
+import { addHuntTime, flushHunt, huntRecord } from './huntRecord'
+import { huntNews, hush, say, showEnding, useHuntNews } from './huntNews'
+import { ping } from './huntSound'
+import { HIDDEN_LIGHTS } from './lightHunt'
+
+/** Whether this trip outdoors has been greeted yet: once a trip, not again after every sledge pull-up */
+let greeted = false
+
+/** Back indoors: the next trip out is greeted again, and nothing is left being said */
+export function endTrip() {
+  greeted = false
+  Object.assign(drift, { seconds: 0, found: -1, told: false })
+  flushHunt()
+  hush()
+}
+
+/** The goal, the first time; the count, on a return */
+function useGreeting() {
+  useEffect(() => {
+    if (greeted) return
+    greeted = true
+    const found = sceneStore.getState().lights.length
+    // A moment for the eyes to get used to the dark first
+    const timer = setTimeout(() => say(greeting(found, HIDDEN_LIGHTS.length), 6), 1500)
+    return () => clearTimeout(timer)
+  }, [])
+}
+
+/** Seconds this trip since a light last went home, and whether the bell has been suggested yet */
+const drift = { seconds: 0, found: -1, told: false }
+
+/** Seconds this trip since a light last went home (or since stepping out) */
+export const sinceFind = () => drift.seconds
+
+/** Counts the seconds spent outdoors while lights are still out there, and suggests the bell to somebody lost */
+function useHuntClock() {
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const found = sceneStore.getState().lights.length
+      if (found >= HIDDEN_LIGHTS.length) return
+      addHuntTime(1)
+      drift.seconds = found === drift.found ? drift.seconds + 1 : 0
+      drift.found = found
+      if (drift.seconds < LOST_AFTER || drift.told || huntNews().line) return
+      drift.told = true
+      say([LOST], 8)
+    }, 1000)
+    return () => {
+      clearInterval(timer)
+      flushHunt()
+    }
+  }, [])
+}
+
+/** A faint ping that comes quicker the nearer a light is: hot and cold by ear */
+function usePings(warmth: number) {
+  const latest = useRef(warmth)
+  useEffect(() => {
+    latest.current = warmth
+  }, [warmth])
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>
+    const tick = () => {
+      const w = latest.current
+      const { sound, sledging } = sceneStore.getState()
+      if (sound && !sledging && w > 0) ping(w)
+      timer = setTimeout(tick, Number.isFinite(pingEvery(w)) ? pingEvery(w) * 1000 : 500)
+    }
+    timer = setTimeout(tick, 500)
+    return () => clearTimeout(timer)
+  }, [])
+}
+
+/** One line in the terminal's voice: what the hunt has to say, or else the hint of the light that is near */
+function HuntLine({ hint }: { hint: string | null }) {
+  const line = useHuntNews((n) => n.line)
+  const nonce = useHuntNews((n) => n.nonce)
+  const text = line ?? hint
+  return (
+    <p key={line ? nonce : 'hint'} className={`basis-full max-w-[85vw] sm:max-w-md px-3 py-1.5 font-mono text-xs sm:text-sm text-gray-200 bg-black/70 border border-neutral-800 rounded-sm transition-opacity duration-700 ${text ? 'opacity-100' : 'opacity-0'}`}>
+      <span className="text-terminal">&gt; </span>
+      {text ?? ''}
+    </p>
+  )
+}
+
+/** Seconds the closing card stays up unless put away */
+const CARD = 16
+
+/** The closing moment: what was done, kept light, and an invitation to stay */
+function EndCard() {
+  const ending = useHuntNews((n) => n.ending)
+  const [lines, setLines] = useState<string[]>([])
+  useEffect(() => {
+    if (!ending) return
+    const show = setTimeout(() => setLines(endingLines(huntRecord())), 0)
+    const timer = setTimeout(() => showEnding(false), CARD * 1000)
+    return () => {
+      clearTimeout(show)
+      clearTimeout(timer)
+    }
+  }, [ending])
+  if (!ending || !lines.length) return null
+  const [title, score, invite] = lines
+  return (
+    <div className="absolute inset-x-4 top-[30%] flex justify-center">
+      <div className="flex flex-col items-center gap-2 max-w-md px-6 py-4 font-mono text-center bg-black/80 border border-terminal/50 rounded-lg shadow-lg">
+        <p className="text-lg sm:text-2xl text-terminal">{title}</p>
+        <p className="text-sm text-gray-200">{score}</p>
+        <p className="text-xs sm:text-sm text-gray-500">{invite}</p>
+        <button onClick={() => showEnding(false)} className="pointer-events-auto inline-flex items-center gap-2 px-4 py-2 font-mono text-sm transition rounded-sm text-terminal hover:bg-terminal hover:text-black">
+          keep wandering
+        </button>
+      </div>
+    </div>
+  )
+}
+
+/** Everything the hunt adds to the HUD: the greeting, the line, hot and cold by ear, and the ending */
+export function Hunt({ warmth, hint }: { warmth: number; hint: string | null }) {
+  useGreeting()
+  useHuntClock()
+  usePings(warmth)
+  return <HuntLine hint={hint} />
+}
+
+/** Up over the middle of the screen, apart from the row of pills */
+export function HuntEnding() {
+  const outside = useSceneStore((s) => s.place === 'world')
+  return outside ? <EndCard /> : null
+}

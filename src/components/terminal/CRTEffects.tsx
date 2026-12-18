@@ -5,8 +5,12 @@ import { Bloom, ChromaticAberration, N8AO, Noise, ToneMapping, Vignette } from '
 import { BlendFunction, ToneMappingMode } from 'postprocessing'
 import type { CRTEffectsProps } from '../../types/terminal3d'
 import { DEFAULT_CRT_SETTINGS } from '../../types/terminal3d'
+import { keepLightFinite } from './finiteLight'
 import { useSceneStore } from './sceneStore'
 import { QUALITY } from './quality'
+
+// Bloom turns one broken pixel into a fog: see finiteLight.ts
+keepLightFinite()
 
 /**
  * Camera and lens: contact shadows, glow around bright things, film response and a touch of grain.

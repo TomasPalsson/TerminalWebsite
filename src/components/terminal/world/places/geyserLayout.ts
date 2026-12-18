@@ -1,4 +1,5 @@
 import type { Solid } from '../colliders'
+import { WIND } from '../heath'
 import { groundAt, noise2, smoothstep } from '../terrain'
 
 /**
@@ -19,6 +20,24 @@ export const WATER = MOUND.rim - 0.1
 
 /** The posts of the ring that keeps people back, and the rope between them */
 export const RING = { r: 6.9, posts: 14, tall: 0.78, sag: 0.17 } as const
+
+/** Which way the wind carries what the geyser throws up, as an angle round the vent */
+export const DOWNWIND = Math.atan2(WIND[1], WIND[0])
+/** The three ways the overflow takes down the apron, as angles round the vent: the first is the one the wind helps */
+export const RUNS = [DOWNWIND + 0.25, DOWNWIND + 2.4, DOWNWIND - 2.0] as const
+
+/** How much a spot `r` metres from the vent towards `angle` is in one of those runs, 0..1: each wanders a little on its way down */
+export function runAt(angle: number, r: number): number {
+  return Math.max(
+    ...RUNS.map((run, n) => {
+      const off = angle - run - 0.14 * Math.sin(r * 1.7 + n * 2.1)
+      return smoothstep(0.3, 0.07, Math.abs(off - Math.PI * 2 * Math.round(off / (Math.PI * 2))))
+    })
+  )
+}
+
+/** Where the sign with its name stands: outside the rope, on the side one comes from the farm */
+export const SIGN = { x: SITE.x - RING.r - 1.6, z: SITE.z + 0.9 } as const
 
 /** How far the sinter reaches towards `angle`: no two sides of it are alike */
 export function reachAt(angle: number): number {
@@ -64,6 +83,9 @@ export function postAt(i: number): { x: number; z: number } {
 
 /** Height of the snow at a spot of the geyser's frame, above the snow at the vent */
 export const landAt = (x: number, z: number) => groundAt(SITE.x + x, SITE.z + z) - GROUND
+
+/** Whether a spot is on the geyser's ground: inside its rope, with `berth` metres to spare. Animals that roam and grass that grows ask this, and keep off. */
+export const atGeyser = (x: number, z: number, berth = 1.5) => Math.hypot(x - SITE.x, z - SITE.z) < RING.r + berth
 
 /** Nobody walks into the scalding pool, or through a post; the rope is stepped over */
 export const SOLIDS: Solid[] = [

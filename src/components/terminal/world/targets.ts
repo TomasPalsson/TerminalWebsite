@@ -1,8 +1,8 @@
 import { useEffect } from 'react'
 import * as THREE from 'three'
 
-/** Something a snowball can hit */
-export type Target = { at: THREE.Vector3; r: number; hit: (velocity: THREE.Vector3) => void }
+/** Something a snowball can hit; `assist`: a throw that is nearly at it is helped on its way (a thumb aims badly) */
+export type Target = { at: THREE.Vector3; r: number; hit: (velocity: THREE.Vector3) => void; assist?: boolean }
 
 const targets = new Set<Target>()
 
@@ -24,4 +24,43 @@ export function hitTarget(at: THREE.Vector3, velocity: THREE.Vector3): boolean {
     return true
   }
   return false
+}
+
+/** Furthest off an assisted target may be, in metres */
+const ASSIST_REACH = 30
+const TO = new THREE.Vector3()
+
+/**
+ * The velocity at `speed` that carries a ball thrown from `from` onto `to` under `gravity`, by the low arc, written
+ * to `out`; false when it cannot reach.
+ */
+export function lob(from: THREE.Vector3, to: THREE.Vector3, speed: number, gravity: number, out: THREE.Vector3): boolean {
+  const dx = to.x - from.x
+  const dz = to.z - from.z
+  const d = Math.hypot(dx, dz)
+  const h = to.y - from.y
+  const v2 = speed * speed
+  const room = v2 * v2 - gravity * (gravity * d * d + 2 * h * v2)
+  if (d < 1e-3 || room < 0) return false
+  const climb = Math.atan2(v2 - Math.sqrt(room), gravity * d)
+  out.set((dx / d) * Math.cos(climb) * speed, Math.sin(climb) * speed, (dz / d) * Math.cos(climb) * speed)
+  return true
+}
+
+/**
+ * A throw along `dir` (a unit vector) from `from` that is within `cone` radians of an assisted target is sent onto
+ * it: `out` becomes the velocity that hits it. True if one was found.
+ */
+export function assistAim(from: THREE.Vector3, dir: THREE.Vector3, speed: number, gravity: number, cone: number, out: THREE.Vector3): boolean {
+  let best: Target | null = null
+  let bestAngle = cone
+  for (const target of targets) {
+    if (!target.assist) continue
+    TO.subVectors(target.at, from)
+    const far = TO.length()
+    if (far > ASSIST_REACH || far < 0.5) continue
+    const angle = TO.angleTo(dir)
+    if (angle < bestAngle) [best, bestAngle] = [target, angle]
+  }
+  return best !== null && lob(from, best.at, speed, gravity, out)
 }

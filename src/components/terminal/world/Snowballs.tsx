@@ -5,8 +5,9 @@ import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { playFx } from '../../../utils/roomFx'
 import { sceneStore } from '../sceneStore'
+import { useTouchDevice } from '../useTouchDevice'
 import { floorAt } from './colliders'
-import { hitTarget } from './targets'
+import { assistAim, hitTarget } from './targets'
 import { wishes } from './wishes'
 
 const BALLS = 14
@@ -19,15 +20,20 @@ const COOLDOWN = 0.28
 type Ball = { at: THREE.Vector3; velocity: THREE.Vector3; flying: boolean }
 type Burst = { at: THREE.Vector3; age: number }
 
+/** How far off a target a throw may be, in radians, and still be helped onto it: a thumb aims worse than a mouse */
+const CONE = { thumb: 0.2, mouse: 0.07 } as const
+
 const DIR = new THREE.Vector3()
 
-function launch(balls: Ball[], index: number, camera: THREE.Camera) {
+function launch(balls: Ball[], index: number, camera: THREE.Camera, cone: number) {
   const ball = balls[index % BALLS]
   camera.getWorldDirection(DIR)
   ball.at.copy(camera.position).addScaledVector(DIR, 0.5)
   ball.at.y -= 0.18
-  ball.velocity.copy(DIR).multiplyScalar(SPEED)
-  ball.velocity.y += 1.8
+  if (!assistAim(ball.at, DIR, SPEED, GRAVITY, cone, ball.velocity)) {
+    ball.velocity.copy(DIR).multiplyScalar(SPEED)
+    ball.velocity.y += 1.8
+  }
   ball.flying = true
   if (sceneStore.getState().sound) playFx('whoosh')
 }
@@ -56,6 +62,7 @@ function burstPoints(bursts: Burst[], points: THREE.BufferAttribute, seeds: Floa
 /** Made and thrown with F or the right mouse button */
 export function Snowballs() {
   const camera = useThree((s) => s.camera)
+  const thumb = useTouchDevice()
   const mesh = useRef<THREE.InstancedMesh>(null)
   const dust = useRef<THREE.Points>(null)
   const state = useRef({ balls: Array.from({ length: BALLS }, (): Ball => ({ at: new THREE.Vector3(0, -999, 0), velocity: new THREE.Vector3(), flying: false })), bursts: Array.from({ length: 6 }, (): Burst => ({ at: new THREE.Vector3(), age: 9 })), thrown: 0, burst: 0, wait: 0, asked: wishes.throws })
@@ -73,7 +80,7 @@ export function Snowballs() {
       s.asked = wishes.throws
       if (s.wait <= 0 && !sceneStore.getState().travelling) {
         s.wait = COOLDOWN
-        launch(s.balls, s.thrown++, camera)
+        launch(s.balls, s.thrown++, camera, thumb ? CONE.thumb : CONE.mouse)
       }
     }
     const dt = Math.min(delta, 0.05) / 2

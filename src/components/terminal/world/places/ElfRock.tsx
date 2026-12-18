@@ -3,6 +3,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
+import type { Quality } from '../../quality'
+import { sceneStore } from '../../sceneStore'
 import { useSolids, type Solid } from '../colliders'
 import { useCreature } from '../creatures/models'
 import { useLamp, type Lamp } from '../lamps'
@@ -58,9 +60,10 @@ const STONE = new THREE.Vector3(0, 0.08, 2.55)
  * From this far off the rock is drawn in its lighter skin, the ferns without their glaze of frost, and the village
  * without whatever is under two pixels across on a large screen from where the walker stands (the further, the more
  * is left out). Over the last metres before that the two skins are drawn together and share the pixels out
- * (`ROCK_SHARE`), so the one thins out as the other fills in.
+ * (`ROCK_SHARE`), so the one thins out as the other fills in. On `minimal` that is from 30 m, so that the edge of the
+ * wood, which looks at the rock from 32 m, does without the finer skin's triangles.
  */
-const FAR = 60
+const FAR: Record<Quality, number> = { high: 60, medium: 60, low: 60, minimal: 30 }
 const OVER = 8
 /** Two pixels of a screen 1080 high, as a share of the distance */
 const TWO_PIXELS = 0.0014
@@ -74,7 +77,8 @@ function RockAndFrost({ built, look, lookFar, frost: glaze }: { built: Rock } & 
   const frost = useRef<THREE.Mesh>(null)
   useFrame(({ camera }) => {
     const away = Math.hypot(camera.position.x - X, camera.position.z - Z)
-    const near = 1 - THREE.MathUtils.smoothstep(away, FAR - OVER, FAR)
+    const far = FAR[sceneStore.getState().quality]
+    const near = 1 - THREE.MathUtils.smoothstep(away, far - OVER, far)
     ROCK_SHARE.value = near
     if (rock.current) rock.current.visible = near > 0
     if (rockFar.current) rockFar.current.visible = near < 1

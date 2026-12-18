@@ -3,6 +3,7 @@ import { box, tube, type Part } from '../../room/geometry'
 import { seededRandom } from '../../random'
 import { SEA_LEVEL, slopeAt } from '../terrain'
 import { made } from './farmSurface'
+import { atFoss } from './fossLayout'
 import { boulder, icicle, put, stones, type Lump } from './lighthouseGeometry'
 import { GROUND, NORTH, heightAt, toWorld } from './lighthouseLayout'
 import { kind } from './stoneSurface'
@@ -79,8 +80,10 @@ export function rimParts(shapes: THREE.BufferGeometry[]): Part[] {
       const [x, z] = [dx * rr, dz * rr]
       const y = Math.max(heightAt(x, z), SEA_LEVEL - GROUND) - size * 0.12
       const squash: [number, number, number] = [1.1 + random() * 0.4, 0.6 + random() * 0.3, 0.8 + random() * 0.3]
-      parts.push(...stones(shapes, [{ size, seed: k * 5 + j, squash, color: ROCKS[(k + j) % 4], at: [x, y + size * 0.3, z], yaw: random() * 6 }]))
-      if (random() < 0.8) parts.push(...spray(x, y + size * 0.3, z, size, k * 5 + j, random, [dx, dz]))
+      const rock = [...stones(shapes, [{ size, seed: k * 5 + j, squash, color: ROCKS[(k + j) % 4], at: [x, y + size * 0.3, z], yaw: random() * 6 }])]
+      if (random() < 0.8) rock.push(...spray(x, y + size * 0.3, z, size, k * 5 + j, random, [dx, dz]))
+      // None in the waterfall's hollow, which lies below the beach to the west: it would hide the pool from the sea
+      if (!atFoss(...toWorld(x, z))) parts.push(...rock)
     }
   }
   return parts

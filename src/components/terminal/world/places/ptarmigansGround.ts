@@ -1,5 +1,7 @@
 import { PLACES, SEA_LEVEL, groundAt, shoreAt, slopeAt } from '../terrain'
 import { SITE as CHURCH } from './churchLayout'
+import { atFoss } from './fossLayout'
+import { atGeyser } from './geyserLayout'
 
 /**
  * Where ptarmigans can be: open snow, away from everything people have built, the wood, the ice and the ways between
@@ -36,6 +38,8 @@ function fromWay(x: number, z: number, to: Spot): number {
 /** Nothing stands here that a low-flying bird would hit: no house, no tree */
 export function clearAir(x: number, z: number): boolean {
   if (inWood(x, z) || Math.hypot(x - CHURCH.x, z - CHURCH.z) < CHURCHYARD) return false
+  // Nor the waterfall and the geyser, which are no places on the map either
+  if (atFoss(x, z, 3) || atGeyser(x, z, 3)) return false
   return PLACE_LIST.every((p) => Math.hypot(x - p.x, z - p.z) > p.r + 3)
 }
 

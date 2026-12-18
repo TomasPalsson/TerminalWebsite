@@ -1,17 +1,18 @@
 'use client'
 
-import React, { useEffect, useMemo, useRef } from 'react'
+import React, { useEffect, useMemo } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { useSceneStore } from '../../sceneStore'
-import { useSolids } from '../colliders'
+import { useDecks, useSolids } from '../colliders'
 import { useCreature } from '../creatures/models'
 import { useScans } from '../scans'
 import { useNearShadow } from '../shade'
 import { iceGeometry, iceMaterial } from './fossIce'
-import { LIP, POOL, SOLIDS } from './fossLayout'
-import { mistGeometry, mistMaterial, thin } from './fossMist'
-import { fossGeometry } from './fossRock'
+import { DECKS, LIP, POOL, SIGN, SOLIDS } from './fossLayout'
+import { FAR, mistGeometry, mistMaterial, thin } from './fossMist'
+import { FOSS_FADE, fossGeometry, thinning } from './fossRock'
+import { NameSign } from './fossSign'
 import { REACH, Voice } from './fossSound'
 import { STRUCK, waterGeometry, waterMaterial } from './fossWater'
 import { stoneLook } from './stoneLook'
@@ -20,52 +21,44 @@ import { unitShapes } from './woodStones'
 
 /** Where the pool leaves its mark on the stones: dark and wet, a hand above the water */
 const MARK = { y: POOL.y, reach: 0.35, tint: [0.04, 0.045, 0.05] as [number, number, number], rough: 0.25 }
-/** From further off than this the cliff is drawn in plain lengths, without its joints and its fallen stone; a thrifty card sooner */
-const FINE_TO = { high: 60, medium: 60, low: 38, minimal: 38 } as const
-/** The ice and the mist are let go from here: the white of the water is what is seen from further */
-const SMALL_TO = 120
+/** How far off the small things (fallen stone, shingle, the ledge's heads) have thinned out to nothing; a thrifty card sooner. They thin over the ten metres before. */
+const FINE_TO = { high: 64, medium: 64, low: 40, minimal: 40 } as const
 const SIDE = new THREE.Vector3()
 
-/** Draws the cliff in full or in plain lengths */
-function show(full: THREE.Mesh | null, plain: THREE.Mesh | null, fine: boolean) {
-  if (full) full.visible = fine
-  if (plain) plain.visible = !fine
-}
-
-/** The cliff, its cap and the stones at its foot: one of two shapes by how far off the walker is */
+/** The lava, its columns and the stones at its foot: one shape, of which the small things are let go far off */
 function Rock() {
   const scans = useScans()
   const { scene: rocks } = useCreature('rocks')
-  const shapes = useMemo(() => [true, false].map((fine) => fossGeometry(unitShapes(rocks), fine)), [rocks])
-  const look = useMemo(() => stoneLook({ scans, rocks: rockPictures(rocks), line: MARK, key: 'foss' }), [scans, rocks])
+  const shape = useMemo(() => fossGeometry(unitShapes(rocks)), [rocks])
+  const look = useMemo(() => thinning(stoneLook({ scans, rocks: rockPictures(rocks), line: MARK, key: 'foss' })), [scans, rocks])
   const quality = useSceneStore((s) => s.quality)
-  const near = useNearShadow<THREE.Mesh>(LIP.x, LIP.z + 4, 14)
-  const far = useRef<THREE.Mesh>(null)
+  const mesh = useNearShadow<THREE.Mesh>(LIP.x, LIP.z + 3, 15)
   useEffect(
     () => () => {
-      shapes.forEach((shape) => shape.dispose())
+      shape.dispose()
       look.dispose()
     },
-    [shapes, look]
+    [shape, look]
   )
   useSolids(SOLIDS)
+  useDecks(DECKS)
   useFrame(({ camera }) => {
-    const fine = Math.hypot(camera.position.x - LIP.x, camera.position.z - LIP.z) < FINE_TO[quality]
-    show(near.current, far.current, fine)
+    const gone = FINE_TO[quality]
+    FOSS_FADE.value.set(gone - 10, gone)
+    // Its ball's middle is the nearest the small things can be said to be: past that by its reach, none is left to draw
+    const ball = shape.boundingSphere as THREE.Sphere
+    const all = camera.position.distanceTo(ball.center) - ball.radius < gone
+    shape.setDrawRange(0, all ? Infinity : shape.userData.far)
   })
-  return (
-    <>
-      <mesh ref={near} geometry={shapes[0]} material={look} receiveShadow raycast={() => null} />
-      <mesh ref={far} geometry={shapes[1]} material={look} visible={false} raycast={() => null} />
-    </>
-  )
+  return <mesh ref={mesh} geometry={shape} material={look} receiveShadow raycast={() => null} />
 }
 
 /**
- * Foss: a waterfall off a bench of basalt on the north face of the west hill, half frozen. A brook comes down
- * the hill between iced edges, crosses the bench and drops eight metres from the lip of the cap rock into a pool
- * with a rim of ice, then runs out over a bar of boulders to the sea. Curtains of icicles hang either side of
- * the live water; behind it the columns stand back under the cap, and one can walk through.
+ * Foss: a waterfall on the north face of the west hill, half frozen, after Svartifoss. A brook wanders down the
+ * hill between banks of snow, crosses a shoulder of lava and drops eight metres from the lip of its cap rock into
+ * a horseshoe of hanging basalt columns, into a pool with a rim of ice, and runs out over shingle to the sea.
+ * Organ pipes of blue ice hang either side of the live water and a mound of rime has grown beside the plunge.
+ * Behind the water a ledge of broken column heads leads through from one side to the other.
  */
 export function Foss() {
   const ice = useMemo(() => ({ shape: iceGeometry(), look: iceMaterial() }), [])
@@ -73,7 +66,7 @@ export function Foss() {
   const mist = useMemo(() => ({ cloud: mistGeometry(), look: mistMaterial() }), [])
   const voice = useMemo(() => new Voice(), [])
   const quality = useSceneStore((s) => s.quality)
-  const small = useRef<THREE.Group>(null)
+  const puffs = React.useRef<THREE.Mesh>(null)
   useEffect(
     () => () => {
       for (const thing of [ice.shape, ice.look, water.shape, water.look, mist.cloud, mist.look]) thing.dispose()
@@ -86,7 +79,8 @@ export function Foss() {
   useFrame(({ camera }) => {
     const [dx, dz] = [LIP.x - camera.position.x, LIP.z - camera.position.z]
     const far = Math.hypot(dx, dz)
-    if (small.current) small.current.visible = far < SMALL_TO
+    // The mist has thinned to nothing by then (its shader's doing), so nothing is seen to go
+    if (puffs.current) puffs.current.visible = far < FAR.to + 12
     if (far > REACH + 5) return
     camera.getWorldDirection(SIDE)
     // To the right of where the walker looks is positive
@@ -96,11 +90,10 @@ export function Foss() {
   return (
     <>
       <Rock />
-      <mesh geometry={water.shape} material={water.look} raycast={() => null} />
-      <group ref={small}>
-        <mesh geometry={ice.shape} material={ice.look} raycast={() => null} />
-        <mesh geometry={mist.cloud} material={mist.look} position={[STRUCK.x, STRUCK.y, STRUCK.z]} raycast={() => null} />
-      </group>
+      <mesh geometry={ice.shape} material={ice.look} raycast={() => null} />
+      <mesh geometry={water.shape} material={water.look} renderOrder={1} raycast={() => null} />
+      <mesh ref={puffs} geometry={mist.cloud} material={mist.look} position={[STRUCK.x, STRUCK.y, STRUCK.z]} renderOrder={2} raycast={() => null} />
+      <NameSign name="Foss" at={SIGN} toward={LIP} />
     </>
   )
 }

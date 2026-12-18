@@ -22,7 +22,7 @@ export const ASSET_VERSION_TABLE: Record<string, string> = {
   '/models/world/rocks.glb': '0cfbdc6478',
   '/models/world/rowboat.glb': 'd7e1dcf484',
   '/models/world/seal.glb': 'e7b93fcbf7',
-  '/models/world/sheep.glb': '30013874c9',
+  '/models/world/sheep.glb': 'd1950fd224',
   '/models/world/stump.glb': '3d8b0cf151',
   '/models/world/swan.glb': 'edd5752c6e',
   '/models/world/whale.glb': 'a30a94dd5b',

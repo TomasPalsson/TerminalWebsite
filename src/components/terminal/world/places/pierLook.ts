@@ -49,6 +49,16 @@ const WEATHER = /* glsl */ `
 `
 
 /**
+ * Where the card cannot tell how the surface runs across the pixel (it reads no change in position from one pixel to
+ * the next), three's bump turns the normal into something that is not a number, and bloom spreads that over the pier
+ * as a white fog: the unbumped normal is used there instead.
+ */
+const SAFE_BUMP = /* glsl */ `
+  #include <normal_fragment_maps>
+  if (any(isnan(normal)) || any(isinf(normal))) normal = nonPerturbedNormal;
+`
+
+/**
  * A material for the pier's own woodwork, which is coloured vertex by vertex: the photographed planks are laid over
  * it wherever it is not snow, and it is wet in patches. `bump` is how deep the grain is cut.
  */
@@ -57,6 +67,7 @@ export function boardMaterial(planks: THREE.Texture, relief: THREE.Texture, bump
   material.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${PATCHES}`)
+      .replace('#include <normal_fragment_maps>', SAFE_BUMP)
       .replace('#include <map_fragment>', GRAIN)
       .replace('#include <lights_physical_fragment>', WEATHER)
   }

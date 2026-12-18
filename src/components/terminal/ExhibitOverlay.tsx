@@ -131,8 +131,9 @@ export function WalkHud() {
         </button>
       )}
       <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-3 h-3 rounded-full border border-terminal/80" />
-      {target && (
-        <div className="absolute left-1/2 top-1/2 translate-x-4 translate-y-3 px-2 py-1 font-mono text-xs bg-black/80 border border-terminal/50 rounded-sm text-white whitespace-nowrap">
+      {/* Outdoors a thumb has a button with the same words on it, so the label would only cover the view */}
+      {target && !(touch && outside) && (
+        <div className="absolute left-1/2 top-1/2 max-w-[calc(50%-1.5rem)] sm:max-w-none translate-x-4 translate-y-3 px-2 py-1 font-mono text-xs bg-black/80 border border-terminal/50 rounded-sm text-white sm:whitespace-nowrap">
           <span className="text-terminal">[E]</span> {target}
         </div>
       )}

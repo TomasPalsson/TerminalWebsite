@@ -88,7 +88,7 @@ is seen from where it matters.
   nothing pops. `COVER` is the tier rule: high 30 m and at most 420 tufts + 60 stalks (24k triangles, 2 draw
   calls), medium 26 m and 300 + 44, low 20 m and 170 + 24 of 55% of the spots, minimal 11 m and 40 tufts of 30%
   (1.9k triangles). Where the grass is thicker than that the ring draws in rather than leave gaps.
-- **The elf rock** from further than 60 m: a skin of 0.14 m cells instead of 0.09, no frost, and of the village only
+- **The elf rock** from further than 60 m (30 m on `minimal`): a skin of 0.14 m cells instead of 0.09, no frost, and of the village only
   what is bigger than two pixels (`cornersOfSize`: the parts are sorted by size, so it is a draw range). Over the
   8 m before that both skins are drawn, each on its share of the pixels (`ROCK_SHARE`), so nothing jumps.
 - **The cabin** is two views of the same buffers, the front and the rest (`cabinSides.ts`), each drawn only if its
@@ -172,9 +172,50 @@ wakes it. So for a place:
   `earshot.ts` with the spots it is heard from, and fetched when the walker comes within reach of one; `playRecording`
   is unchanged and still answers false (make the sound yourself) until the file is there, and asks for it if nobody has.
   A new recording must be added to `HEARD_FROM` or `AT_ONCE` there: the types insist.
+- **How much** (bytes on the wire, measured on the built site, December 2026): the curtain waits for 1.6 MB (the
+  world's code 0.3 MB, the seven scans 1.3 MB); the wood's needles (0.18 MB) and all 24 models (3.8 MB) come while
+  the walker is still indoors or within the first half minute outside, in the order above; recordings are 0.6 to
+  0.75 MB at the door (the campfire's comes as soon as it is in earshot), 0.84 MB after a minute at the cabin, 1.0 MB
+  once every place has been visited. All the world's own files together: about 6.6 MB. Largest single files: pier,
+  rowboat, camp, horse, fishing boat, dog, sheep (each 0.26 to 0.33 MB); the largest scans are snow and rock (0.3 MB
+  each, 1024 px).
 
 This needs React's `Activity`, which the React inside Next has and the one the tests run on has not; without it the
 world is built at the door, a piece at a time.
+
+## The game: twelve lights
+
+The hunt is the game outside, and it should stay quiet: one line of the terminal's voice at a time, no numbers flying.
+
+- **The lights** (`lightHunt.ts` `HIDDEN_LIGHTS`, drawn by `HiddenLights.tsx`): one per place, ids are the places'
+  (the farm's has fallen into the geyser east of it). Each has a `hint`, a `challenge` and a `reveal`. Seven are
+  `walk`: go up to it (within 2.1 m along the ground and 1.9 m up or down, so not from the pier's boards over the one
+  under them). Some hide where one has to look: under the land end of the pier, deep in the ice cave behind its
+  crystals, behind the elves' house. Five have to be won (`wispRules.ts`, a small state machine each): `snowball` (up
+  in a tree of the wood, a target for `targets.ts`), `sledge` (rides along with the sledge and races home part way
+  down), `geyser` (goes up with an eruption seen from near; HiddenLights keeps its own `Cycle` from
+  `places/geyserCycle.ts`, in step with the geyser's, and tells the HUD how long till the next burst), `stars` (waits
+  high over star hill until the telescope is used, then comes down to the walker), `ice` (frozen in under the lake's
+  ice: three cracks free it, from jumps landing near it or snowballs on the ice; a phone has no jump). At most half
+  are won; the first ones near the door stay plain.
+- **Hiding** (`glowAt` in `huntRules.ts`): a light shows itself only within its `reveal` metres (12 to 22; the first
+  by the door 28, the star over the hill always), fading in from the edge; beyond, a faint glint every nine seconds
+  gives it away to whoever is looking that way. A light under something keeps its folds low (`squat`).
+- **Finding them**: inside `NEAR` metres hot and cold (a word, the hint and a faint ping that comes quicker;
+  `huntRules.ts`); the geyser's and the ice's hints say how far along they are (`liveHint`). The needle that points
+  from afar comes out only after `NEEDLE_AFTER` seconds without a find. Tolling the church bell (`tollForLights`;
+  its hit box reaches down to the snow in the gateway, so it is rung from the ground) stands every light still out
+  there up as a pillar for twelve seconds; the HUD suggests it once a trip to somebody who has found nothing for a
+  while.
+- **Throwing on a phone**: a target with `assist` (the tree's light, the ice) catches a throw within 0.2 radians of it
+  on a phone (0.07 with a mouse): the ball is sent on the arc that lands on it (`assistAim`).
+- **Catching one**: it spirals home, rings its own note of a scale that climbs with every catch (`huntSound.ts`),
+  the terminal says how many are home, and the aurora stays a little brighter for each (`huntSky.home` in
+  `skyStep.ts`). The last raises the storm, turns the head up at the sky and puts up a closing card with the time
+  hunted and snowballs thrown (`huntRecord.ts`, kept in `localStorage` beside the found ids); place names wait while it
+  is up.
+- **Again**: the map offers to start over (R, or the button on a phone).
+- `scripts/recheck/outside.mjs` plays all of it, every challenge included.
 
 ## Sights that are not places
 
@@ -218,3 +259,24 @@ them for the map, which names them smaller than the places.
   hollow that is the one thing here written into `terrain.ts` (the last entry of `HILLS`, a negative one). The
   columns stand back under the cap behind the fall, so one can walk through; `fossLayout.ts` has the solids that
   keep the walker out of the bench, from the beach and from the hill.
+- **Yule** (`places/Yule.tsx`, `yule*.ts`) is not a sight and is on no map: it is there for whoever comes on the right
+  day of their own calendar (`yuleCalendar.ts`, pure functions of a `Date` in the visitor's time zone; `yuleClock.held`
+  pins a moment for tests and photographs, as `skyClock.held` does). 12 December to 6 January the Yule lad of the
+  day (the one who came down last night, after Christmas the one who leaves today) is at his mischief at a spot of
+  his own (`yuleLads.ts`): one figure built in code on eleven bones (`yuleFigure.ts`, every piece rigid on one bone,
+  one skinned mesh, smooth, every joint capped by a ball on the bone below it so no pose opens a gap, about
+  6.6k triangles, 2.9k on `low` / `minimal`), a pose per lad (`yulePose.ts`) and a shy mind (`yuleMind.ts`: stops dead
+  when stared at, runs behind his cover when somebody comes within 6 m, squats, peeks, comes back). He has a `Watch`
+  like any animal and is left alone past 90 m. The others down from the mountains stand in a ring round a peat
+  smoulder south-west of the elf rock (`yuleGathering.ts`): coarser figures (about 2.9k triangles each), posed once
+  and baked into one still mesh, one draw call, not drawn past 130 m; 12 / 10 / 6 / 3 of them by tier. They go when
+  somebody comes within 16 m without looking at them (or walks in among them) and are back once nobody is within
+  32 m looking their way. The rest of the year small boot prints lead off to the mountains.
+  A shoe stands on the cabin's window sill through December (a gift or a potato in it from the 12th), a candle and
+  leaf bread in the window and a paper star in the church's from the first Sunday of Advent; the Yule Cat (the farm
+  cat's model 46 times its size, black, posed once a showing) stands on the rim for a few seconds every minute and
+  a half from 1 December; New Year's Eve has a bonfire on the far shore and rockets round the visitor's midnight,
+  6 January elf lights round the elf rock (`yuleSky.ts`, one cloud of points each, worked out in the shader).
+  `yuleTier.ts` thins sparks, dancers, prints and the ring on `low` / `minimal`. Nothing is downloaded for any of it.
+  To see another day, set `yuleClock.held = new Date(2026, 11, 24, 21)` (months count from 0) before the world
+  mounts, from a test or a throwaway component; `null` goes back to the browser's clock.

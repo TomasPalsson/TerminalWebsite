@@ -26,6 +26,7 @@ import { StarHill } from './StarHill'
 import { Swans } from './Swans'
 import { Whale } from './Whale'
 import { Wood } from './Wood'
+import { Yule } from './Yule'
 
 /** Everything that stands in the world, one file each. See ../README.md. */
 export const PLACES_ON_STAGE: [string, ComponentType][] = [
@@ -56,4 +57,5 @@ export const PLACES_ON_STAGE: [string, ComponentType][] = [
   ['swans', Swans],
   ['whale', Whale],
   ['wood', Wood],
+  ['yule', Yule],
 ]

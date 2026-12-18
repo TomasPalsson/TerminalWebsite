@@ -73,7 +73,7 @@ export const CREATURES = {
     length: 1.2,
     // Its one clip is a quiet idle; the flock moves the bones itself, so no clip is kept (the morph targets are)
     clips: /^$/,
-    texture: 1024,
+    texture: 768,
     normalTexture: 512,
     quality: 78,
   },

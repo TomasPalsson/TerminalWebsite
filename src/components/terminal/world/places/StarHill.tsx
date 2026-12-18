@@ -8,6 +8,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { Touchable } from '../../touch/Touchable'
 import { useDecks, useSolids } from '../colliders'
 import { useCreature } from '../creatures/models'
+import { lookThroughTelescope } from '../lightHunt'
 import { useLamp, type Lamp } from '../lamps'
 import { useScans } from '../scans'
 import { seat, sitDown } from '../seat'
@@ -30,7 +31,14 @@ import { unitShapes } from './woodStones'
 const SHADOW_REACH = 6
 /** The telescope on its tripod is the tallest thing up here, in metres */
 const TALLEST = 1.8
-const SHOW = { label: 'Telescope · join the stars', fx: 'chime', act: () => void toggle(sky.show, seconds()) } as const
+const SHOW = {
+  label: 'Telescope · join the stars',
+  fx: 'chime',
+  act: () => {
+    toggle(sky.show, seconds())
+    lookThroughTelescope()
+  },
+} as const
 const SIT = {
   label: 'Bench · sit and look up',
   fx: 'thud',

@@ -22,6 +22,14 @@ export const TALLEST = 15
 export const G = 9.8
 /** Seconds after a burst at which the bowl starts to empty, is empty, starts to fill and is full again */
 export const DRAIN = { from: 5.6, empty: 9.5, fill: 13, full: 34 } as const
+/** How much higher than the column its steam climbs (metres), and the shortest and longest a puff of it is seen (seconds): it is what shows over the farm's roofs */
+export const PLUME = { climb: 9, least: 14, most: 28 } as const
+/** How far the pool rises and sinks as it breathes, at its most restless, metres */
+export const BREATH = 0.13
+/** Seconds before a burst from which the pool spits: small splashes, more and higher as the burst nears */
+export const SPITS = 13
+/** How long the sinter stays wet after a burst: seconds till it starts to dry, and till it is dry */
+export const DRY = { from: 22, to: 58 } as const
 /** How far the water sinks into the bowl when it has all run back, metres */
 export const SINK = 1.25
 
@@ -50,14 +58,19 @@ export function domeAt(until: number): number {
 
 /**
  * Where the pool's surface stands against a full bowl, metres (negative is sunk): run back down the pipe after a
- * burst, filling again, and heaving a hand's breadth up and down, harder as the next eruption nears.
+ * burst, filling again, heaving a hand's breadth up and down and breathing, harder as the next eruption nears.
  */
 export function surfaceAt(t: number, since: number, until: number): number {
   const sunk = SINK * (smoothstep(DRAIN.from, DRAIN.empty, since) - smoothstep(DRAIN.fill, DRAIN.full, since))
   const restless = 0.35 + 0.65 * smoothstep(14, 0, until)
   const heave = 0.035 * restless * (Math.sin(t * 1.9) * Math.sin(t * 0.43 + 1) + 0.5 * Math.sin(t * 3.1 + 2))
-  return heave * (1 - sunk / SINK) - sunk
+  // And it breathes: every eight seconds or so it wells up over the lip, and is sucked back down
+  const breath = BREATH * restless * Math.sin(t * 0.8) * Math.abs(Math.sin(t * 0.8))
+  return (heave + breath) * (1 - sunk / SINK) - sunk
 }
+
+/** How wet the fallen water has left the sinter `since` seconds after a burst, 0..1 */
+export const wetAt = (since: number) => (since < 0 ? 0 : smoothstep(0.6, 2.8, since) * (1 - smoothstep(DRY.from, DRY.to, since)))
 
 /** What happened since the clock was last asked: the dome began to swell, or the column left the pool */
 export type Happening = { kind: 'swell' | 'burst'; burst: Burst }

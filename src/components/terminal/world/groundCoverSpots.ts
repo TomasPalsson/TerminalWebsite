@@ -1,6 +1,8 @@
 import { seededRandom } from '../random'
 import { BARE, HEATH_GRID, HEATH_SIZE, THIN, WIND, heath } from './heath'
 import { FX, FZ, GATE, PEN } from './places/farmLayout'
+import { atFoss } from './places/fossLayout'
+import { atGeyser } from './places/geyserLayout'
 import { layoutWood } from './places/woodLayout'
 import { SEA_LEVEL, groundAt, noise2, shoreAt, slopeAt, smoothstep } from './terrain'
 
@@ -85,6 +87,8 @@ export function coverSpots(): Spot[] {
   byFence(dice, known)
   // Nothing roots on rock, which is what shows wherever the land is this steep
   known = known.filter((spot) => Math.hypot(...slopeAt(spot.x, spot.z)) < STEEP)
+  // Nor in the waterfall's rock and water, nor on the geyser's scalded ground
+  known = known.filter((spot) => !atFoss(spot.x, spot.z) && !atGeyser(spot.x, spot.z))
   return known
 }
 

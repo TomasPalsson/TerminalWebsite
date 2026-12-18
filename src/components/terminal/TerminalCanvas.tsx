@@ -40,13 +40,16 @@ function LoadingOverlay({ progress }: { progress: number }) {
 /** Offered once the lightest setting still crawls, e.g. without any graphics card */
 function SlowHint() {
   const tooSlow = useSceneStore((s) => s.quality === 'minimal' && s.fps > 0 && s.fps < 15)
-  // Outdoors the top row is the lights, the map and the way back to the terminal: on a phone this would lie over them
+  // Outdoors the top row is the lights, the map and the way back to the terminal, and under it what the terminal says
+  // across the width of a phone: there it sits between the thumbs, over the hint at the bottom, on every screen
   const outdoors = useSceneStore((s) => s.place === 'world')
-  if (!tooSlow) return null
+  // The map would lie under it
+  const map = useSceneStore((s) => s.map && s.place === 'world')
+  if (!tooSlow || map) return null
   return (
     <a
       href="/terminal"
-      className={`absolute right-3 z-20 px-3 py-1.5 font-mono text-xs rounded-sm bg-black/80 border border-terminal/50 text-terminal transition hover:bg-terminal hover:text-black ${outdoors ? 'top-14' : 'top-3'}`}
+      className={`absolute z-20 px-3 py-1.5 font-mono text-xs whitespace-nowrap rounded-sm bg-black/80 border border-terminal/50 text-terminal transition hover:bg-terminal hover:text-black ${outdoors ? 'bottom-14 left-1/2 -translate-x-1/2' : 'right-3 top-3'}`}
     >
       Running slowly? Open the 2D terminal
     </a>
@@ -99,6 +102,9 @@ export default function TerminalCanvas() {
   const effects = useSceneStore((s) => s.effects)
   const sound = useSceneStore((s) => s.sound)
   const touch = useTouchDevice()
+  // A phone held sideways is too short for the bars and the world both: outside, the world gets the whole height
+  const outdoors = useSceneStore((s) => s.place === 'world' && s.walk)
+  const bars = outdoors ? 'contents [@media(max-height:500px)]:hidden' : 'contents'
   const playClick = useKeyClick(sound)
   const [buffer, setBuffer] = useState<string[]>([])
   const boot = useSceneBoot()
@@ -109,7 +115,9 @@ export default function TerminalCanvas() {
   return (
     <KeyPressProvider onKeyPress={playClick} headless>
       <div className="flex flex-col h-[calc(100dvh-40px)] pt-2 bg-black text-white" onClick={releaseFocus}>
-        <SceneToolbar />
+        <div className={bars}>
+          <SceneToolbar />
+        </div>
         <div className="flex-1 min-h-0 relative">
           {/* Headless terminal for buffer */}
           <TerminalHandler headless onBufferChange={setBuffer} onLiveChange={setLive} />
@@ -125,8 +133,10 @@ export default function TerminalCanvas() {
           <RoomSound />
           <SlowHint />
         </div>
-        {touch && <TouchControls />}
-        <SceneStatusBar />
+        <div className={bars}>
+          {touch && <TouchControls />}
+          <SceneStatusBar />
+        </div>
       </div>
     </KeyPressProvider>
   )

@@ -1,0 +1,104 @@
+import { describe, expect, it } from 'vitest'
+import { GLINT_EVERY, NEAR, NEEDLE_AFTER, caughtLine, duration, endingLines, geyserSign, glowAt, greeting, iceSign, needleOut, noteOf, pingEvery, warmth, warmthWord } from './huntRules'
+
+describe('hot and cold', () => {
+  it('is cold out of range and grows steadily warmer to hot on the spot', () => {
+    expect(warmth(NEAR)).toBe(0)
+    expect(warmth(200)).toBe(0)
+    expect(warmth(2)).toBe(1)
+    const steps = [NEAR - 1, NEAR * 0.75, NEAR * 0.5, NEAR * 0.25, 5, 2].map(warmth)
+    steps.slice(1).forEach((w, i) => expect(w).toBeGreaterThan(steps[i]))
+  })
+
+  it('has a word for every warmth, and runs from cool to hot as a light comes near', () => {
+    expect(warmthWord(warmth(100))).toBe('cold')
+    expect(warmthWord(warmth(NEAR - 3))).toBe('cool')
+    expect(warmthWord(warmth(3))).toBe('hot')
+    expect(new Set([NEAR - 3, NEAR * 0.6, NEAR * 0.35, 5, 2].map((m) => warmthWord(warmth(m)))).size).toBeGreaterThanOrEqual(4)
+  })
+
+  it('pings quicker the nearer, and not at all when cold', () => {
+    expect(pingEvery(0)).toBe(Infinity)
+    expect(pingEvery(0.1)).toBeGreaterThan(pingEvery(0.9))
+    expect(pingEvery(1)).toBeGreaterThan(0.2)
+  })
+})
+
+describe('hiding', () => {
+  /** Brightest it shows over a whole cycle of glints */
+  const most = (metres: number, reveal: number) => Math.max(...Array.from({ length: 200 }, (_, i) => glowAt(metres, reveal, (i / 200) * GLINT_EVERY)))
+  /** Darkest it is over a cycle: what it shows between glints */
+  const least = (metres: number, reveal: number) => Math.min(...Array.from({ length: 200 }, (_, i) => glowAt(metres, reveal, (i / 200) * GLINT_EVERY)))
+
+  it('shows whole near by, fades out towards the edge of its reach, and is dark far off', () => {
+    expect(least(3, 14)).toBe(1)
+    expect(least(12, 14)).toBeLessThan(0.2)
+    expect(least(10, 14)).toBeGreaterThan(least(12, 14))
+    expect(most(60, 14)).toBe(0)
+  })
+
+  it('gives itself away by a faint glint now and then from a little further than it shows', () => {
+    expect(least(20, 14)).toBe(0)
+    expect(most(20, 14)).toBeGreaterThan(0.1)
+    expect(most(20, 14)).toBeLessThan(0.5)
+  })
+
+  it('stands up for the bell from anywhere', () => {
+    expect(glowAt(200, 14, 0.5 * GLINT_EVERY, 1)).toBe(1)
+  })
+
+  it('brings the needle only after a while without a find', () => {
+    expect(needleOut(0)).toBe(false)
+    expect(needleOut(NEEDLE_AFTER - 1)).toBe(false)
+    expect(needleOut(NEEDLE_AFTER)).toBe(true)
+  })
+
+  it('says what the geyser is doing to somebody waiting, and how the ice is cracking', () => {
+    expect(geyserSign(90)).toMatch(/minute/)
+    expect(geyserSign(30)).toMatch(/breathes/)
+    expect(geyserSign(10)).toMatch(/rising/)
+    expect(geyserSign(2)).toMatch(/here it comes/)
+    expect(iceSign(0, 3)).toMatch(/jump/)
+    expect(iceSign(0, 3, true)).not.toMatch(/jump/)
+    expect(iceSign(1, 3)).toMatch(/cracks/)
+    expect(iceSign(2, 3)).toMatch(/once more/)
+  })
+})
+
+describe('the catch', () => {
+  it('rings a scale that climbs with every light, and stays where an ear likes it', () => {
+    const notes = Array.from({ length: 12 }, (_, i) => noteOf(i + 1))
+    notes.slice(1).forEach((f, i) => expect(f).toBeGreaterThan(notes[i]))
+    expect(notes[0]).toBeCloseTo(392, 0)
+    expect(notes[5]).toBeCloseTo(784, 0)
+    expect(notes[11]).toBeLessThan(2000)
+  })
+
+  it('says how many are home and how many to go', () => {
+    expect(caughtLine(3, 12)).toBe('3 of 12 home. the sky grows brighter. 9 to go.')
+    expect(caughtLine(12, 12)).toBe('every light is home.')
+  })
+})
+
+describe('what the terminal says', () => {
+  it('sets the goal the first time out, briefly, and counts on a return', () => {
+    const first = greeting(0, 12)
+    expect(first[0]).toMatch(/12 pieces of the northern lights/)
+    expect(first.length).toBeLessThanOrEqual(2)
+    first.forEach((line) => expect(line.length).toBeLessThan(90))
+    expect(greeting(5, 12)).toEqual(['welcome back. 5 of 12 lights are home.'])
+    expect(greeting(12, 12)[0]).toMatch(/every light/)
+  })
+
+  it('keeps the score light: how long, and how many snowballs', () => {
+    expect(endingLines({ seconds: 1100, throws: 1 })).toEqual(['every light is home', 'found in 18 min · 1 snowball thrown', 'the sky is yours. keep wandering, or start over from the map.'])
+    expect(endingLines({ seconds: 40, throws: 7 })[1]).toBe('found in 40 s · 7 snowballs thrown')
+  })
+
+  it('reads a duration aloud', () => {
+    expect(duration(0)).toBe('0 s')
+    expect(duration(59)).toBe('59 s')
+    expect(duration(90)).toBe('2 min')
+    expect(duration(3900)).toBe('1 h 05 min')
+  })
+})

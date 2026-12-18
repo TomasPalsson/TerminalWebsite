@@ -8,6 +8,7 @@ import { Touchable } from '../../touch/Touchable'
 import { useSolids } from '../colliders'
 import { useCreature } from '../creatures/models'
 import { useLamp, type Lamp } from '../lamps'
+import { tollForLights } from '../lightHunt'
 import { useScans } from '../scans'
 import { STACK_AT, STACK_SIZE } from './churchBack'
 import { RINGING, hourTurned, strokes, swing } from './churchBell'
@@ -22,9 +23,14 @@ const flicker = () => 0.9 + 0.1 * Math.sin(performance.now() * 0.011) * Math.sin
 const LAMP_AT = toWorld(LANTERN.x, LANTERN.z)
 const LAMP: Lamp = { at: [LAMP_AT.x, FLOOR + LANTERN.y, LAMP_AT.z], color: '#ffad5c', intensity: 2.8, distance: 8, level: flicker }
 const BELL_AT = new THREE.Vector3(toWorld(BELL.x, BELL.z).x, FLOOR + BELL.y, toWorld(BELL.x, BELL.z).z)
-/** The hit box is the bell and the rope led down to the post */
-const HIT_AT: [number, number, number] = [0.3, 2.1, GATE.z + 0.05]
-const HIT_SIZE: [number, number, number] = [1.3, 1.9, 0.5]
+/**
+ * The hit box is the bell, the rope led down to the post, and the gateway under them down to the snow, which lies
+ * well below the church's floor here: so the rope is found by somebody standing at the gate, on a phone too
+ */
+const GATE_SNOW = landAt(0, GATE.z) + 0.2
+const HIT_TOP = 3.05
+const HIT_AT: [number, number, number] = [0.15, (GATE_SNOW + HIT_TOP) / 2, GATE.z]
+const HIT_SIZE: [number, number, number] = [1.6, HIT_TOP - GATE_SNOW, 1.8]
 /** No water stands against anything here: the line the stone material draws is put out of sight */
 const NO_WATER = { y: -50, reach: 0.1, tint: [0.3, 0.3, 0.3] as [number, number, number], rough: 0.8 }
 /** Whoever walks round the back walks round the stacked sods too */
@@ -66,6 +72,8 @@ function GateBell({ look }: { look: THREE.Material }) {
       act: () => {
         rung.current.at = clock.elapsedTime
         for (const stroke of strokes()) toll(stroke.strength, far.current, stroke.at)
+        // The lost lights answer the bell
+        tollForLights()
       },
     }),
     [clock]

@@ -4,33 +4,42 @@ import React, { useEffect, useRef, useState } from 'react'
 import { ArrowUp, Map as MapIcon, Snowflake, Sparkles } from 'lucide-react'
 import { useSceneStore, sceneStore } from '../sceneStore'
 import { touchAimed } from '../touch/TouchWorld'
-import { useTouchDevice } from '../useTouchDevice'
-import { HIDDEN_LIGHTS, nearestLight } from './lightHunt'
+import { isTouchDevice, useTouchDevice } from '../useTouchDevice'
+import { Hunt, HuntEnding, endTrip, sinceFind } from './HuntHud'
+import { useHuntNews } from './huntNews'
+import { NEAR, needleOut, warmth, warmthWord } from './huntRules'
+import { HIDDEN_LIGHTS, liveHint, nearestLight } from './lightHunt'
 import { travel } from './place'
 import { PLACES, placeAt, type PlaceId } from './terrain'
 import { throwSnowball } from './wishes'
 import { whereabouts } from './whereabouts'
 import { WorldMap } from './WorldMap'
 
+/** Where the visitor is, as the HUD needs it; `needle`: it has been long enough without a find for the needle to come out */
+type Here = { place: PlaceId | null; bearing: number; metres: number; hint: string | null; needle: boolean }
+
 /** Looks at where the visitor is a few times a second, which is as often as text needs */
 function useWhereabouts() {
-  const [here, setHere] = useState<{ place: PlaceId | null; bearing: number; metres: number }>({ place: null, bearing: 0, metres: 0 })
+  const [here, setHere] = useState<Here>({ place: null, bearing: 0, metres: Infinity, hint: null, needle: false })
   const lights = useSceneStore((s) => s.lights)
   useEffect(() => {
     const timer = setInterval(() => {
       const { x, z, yaw } = whereabouts
       const light = nearestLight(x, z, lights)
       const bearing = light ? Math.atan2(light.x - x, -(light.z - z)) + yaw : 0
-      setHere({ place: placeAt(x, z), bearing, metres: light ? Math.round(Math.hypot(light.x - x, light.z - z)) : 0 })
+      const metres = light ? Math.round(Math.hypot(light.x - x, light.z - z)) : Infinity
+      setHere({ place: placeAt(x, z), bearing, metres, hint: light && metres < NEAR ? liveHint(light, isTouchDevice()) : null, needle: needleOut(sinceFind()) })
     }, 160)
     return () => clearInterval(timer)
   }, [lights])
   return here
 }
 
-/** The name of a place, on the way in */
+/** The name of a place, on the way in; held back while the hunt's closing card is up */
 function PlaceName({ place }: { place: PlaceId | null }) {
-  const [shown, setShown] = useState<PlaceId | null>(null)
+  const ending = useHuntNews((n) => n.ending)
+  const [named, setShown] = useState<PlaceId | null>(null)
+  const shown = ending ? null : named
   const last = useRef<PlaceId | null>(null)
   useEffect(() => {
     if (!place || place === last.current) return
@@ -51,8 +60,8 @@ function PlaceName({ place }: { place: PlaceId | null }) {
 
 const PILL = 'inline-flex items-center gap-2 px-3 py-1.5 font-mono text-xs bg-black/70 border border-neutral-800 rounded-full text-gray-300'
 
-/** How many lights are home, and which way the next one is */
-function Lights({ bearing, metres }: { bearing: number; metres: number }) {
+/** How many lights are home, and which way the next one is: hot and cold when near, and the needle from afar once searching has gone on a while */
+function Lights({ bearing, metres, needle: out }: { bearing: number; metres: number; needle: boolean }) {
   const found = useSceneStore((s) => s.lights.length)
   const all = found >= HIDDEN_LIGHTS.length
   const needle = useRef<SVGSVGElement>(null)
@@ -63,10 +72,11 @@ function Lights({ bearing, metres }: { bearing: number; metres: number }) {
     <span className={PILL}>
       <Sparkles size={12} className="text-terminal" />
       {all ? 'every light is home' : `${found}/${HIDDEN_LIGHTS.length} lights`}
-      {!all && (
+      {!all && (metres < NEAR || !out) && <span className="text-terminal">{warmthWord(warmth(metres))}</span>}
+      {!all && metres >= NEAR && out && (
         <>
           <ArrowUp ref={needle} size={14} className="text-terminal transition-transform" />
-          {metres} m
+          {Number.isFinite(metres) && `${metres} m`}
         </>
       )}
     </span>
@@ -93,8 +103,12 @@ function ThumbButtons() {
 
 /** Everything written over the world outside */
 export function WorldHud() {
+  const indoors = useSceneStore((s) => s.place === 'room')
+  useEffect(() => {
+    if (indoors) endTrip()
+  }, [indoors])
   const outside = useSceneStore((s) => s.place === 'world' && s.walk && !s.travelling)
-  if (!outside) return null
+  if (!outside) return <HuntEnding />
   return <Outside />
 }
 
@@ -105,8 +119,8 @@ function Outside() {
   return (
     <div className="absolute inset-0 z-20 pointer-events-none">
       <PlaceName place={here.place} />
-      <div className="absolute left-4 top-4 flex flex-wrap items-center gap-2">
-        <Lights bearing={here.bearing} metres={here.metres} />
+      <div className="absolute left-4 right-4 top-4 flex flex-wrap items-center gap-2">
+        <Lights bearing={here.bearing} metres={here.metres} needle={here.needle} />
         <button onClick={() => sceneStore.toggle('map')} className={`${PILL} pointer-events-auto transition hover:text-terminal`}>
           <MapIcon size={12} className="text-terminal" />
           Map{!touch && ' (M)'}
@@ -116,7 +130,9 @@ function Outside() {
             Terminal
           </button>
         )}
+        <Hunt warmth={warmth(here.metres)} hint={here.hint} />
       </div>
+      <HuntEnding />
       {touch && <ThumbButtons />}
       {map && <WorldMap here={here.place} />}
     </div>

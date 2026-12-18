@@ -26,7 +26,10 @@ export const onFootfall = (listener: (foot: Foot) => void) => {
   }
 }
 
-type Gait = { velocity: THREE.Vector3; rise: number; feet: number; walked: number; left: boolean; bob: number }
+/** `last`: where the eyes were at the end of the last frame */
+type Gait = { velocity: THREE.Vector3; rise: number; feet: number; walked: number; left: boolean; bob: number; last: THREE.Vector3 }
+/** Further than this in one frame, in metres, is no step but being put down somewhere else */
+const BEAMED = 4
 const FORWARD = new THREE.Vector3()
 const RIGHT = new THREE.Vector3()
 const WANT = new THREE.Vector3()
@@ -69,7 +72,7 @@ function step(gait: Gait, at: THREE.Vector3, place: Place) {
 
 /** Moves the camera on foot */
 export function useStride(walk: boolean, place: Place, movesRef: React.RefObject<Moves>) {
-  const gait = useRef<Gait>({ velocity: new THREE.Vector3(), rise: 0, feet: NaN, walked: 0, left: false, bob: 0 })
+  const gait = useRef<Gait>({ velocity: new THREE.Vector3(), rise: 0, feet: NaN, walked: 0, left: false, bob: 0, last: new THREE.Vector3() })
   useEffect(() => {
     gait.current.velocity.set(0, 0, 0)
     gait.current.feet = NaN
@@ -93,6 +96,8 @@ export function useStride(walk: boolean, place: Place, movesRef: React.RefObject
     }
     const g = gait.current
     const delta = Math.min(frame, 0.05)
+    // Put down somewhere else in one frame (a test, a pull-up): stand there at once rather than fall or climb to it
+    if (Math.hypot(camera.position.x - g.last.x, camera.position.z - g.last.z) > BEAMED) g.feet = NaN
     if (Number.isNaN(g.feet)) g.feet = arena.floor(camera.position.x, camera.position.z)
     BEFORE.copy(camera.position)
     g.velocity.lerp(wanted(camera, movesRef.current, arena.speed), 1 - Math.exp(-arena.grip(camera.position.x, camera.position.z) * delta))
@@ -109,5 +114,6 @@ export function useStride(walk: boolean, place: Place, movesRef: React.RefObject
     // A nod with every step, gone when standing still
     g.bob = THREE.MathUtils.damp(g.bob, airborne ? 0 : Math.min(1, g.velocity.length() / arena.speed), 8, delta)
     camera.position.y = g.feet + arena.eye + Math.sin((g.walked / STRIDE) * Math.PI) * 0.028 * g.bob
+    g.last.copy(camera.position)
   })
 }

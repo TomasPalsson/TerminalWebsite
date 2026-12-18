@@ -4,9 +4,14 @@ import { withinEarshot } from '../earshot'
 import { PLACES, groundAt } from '../terrain'
 import { SIGHTS } from '../sights'
 import { geyserGeometry, moundShape } from './geyserBuild'
-import { Cycle, DOME, DRAIN, QUIET, SINK, TALLEST, TWICE, columnAt, domeAt, surfaceAt } from './geyserCycle'
-import { PUFFS, jetGeometry, jetMaterial, launch, thin } from './geyserJet'
-import { GROUND, MOUND, POOL, RING, SITE, SOLIDS, WATER, bowlAt, landAt, postAt, reachAt, sinterAt, widthAt } from './geyserLayout'
+import { columnGeometry, columnMaterial, shoot, STANDS } from './geyserColumn'
+import { BREATH, Cycle, DOME, DRAIN, DRY, JET, QUIET, SINK, SPITS, TALLEST, TWICE, columnAt, domeAt, surfaceAt, wetAt } from './geyserCycle'
+import { PUFFS, RUNOFF, SHEET, SPIT, jetGeometry, jetMaterial, launch, thin, warn } from './geyserJet'
+import { GROUND, MOUND, POOL, RING, SIGN, SITE, SOLIDS, WATER, atGeyser, bowlAt, landAt, postAt, reachAt, sinterAt, widthAt } from './geyserLayout'
+import { coverSpots } from '../groundCoverSpots'
+import { dry } from './foxBrain'
+import { clearAir } from './ptarmigansGround'
+import { LAND } from './reindeerGround'
 import { layoutWood } from './woodLayout'
 
 /** Every burst of the first hour */
@@ -71,10 +76,37 @@ describe('when the geyser goes off', () => {
     expect(domeAt(0.001)).toBeGreaterThan(0.99)
     expect(domeAt(-0.1)).toBe(0)
     expect(surfaceAt(3, (DRAIN.empty + DRAIN.fill) / 2, 60)).toBeCloseTo(-SINK, 5)
-    for (let t = 0; t < 40; t += 0.7) expect(Math.abs(surfaceAt(t, DRAIN.full + t, 30))).toBeLessThan(0.09)
+    // Full, it breathes: up and down by a hand, never still and never over its rim
+    const levels = Array.from({ length: 60 }, (_, n) => surfaceAt(n * 0.7, DRAIN.full + n * 0.7, 30))
+    for (const level of levels) expect(Math.abs(level)).toBeLessThan(BREATH + 0.09)
+    expect(Math.max(...levels) - Math.min(...levels)).toBeGreaterThan(BREATH * 0.7)
+    expect(BREATH).toBeLessThan(MOUND.rim - WATER + 0.1)
     expect(DRAIN.full).toBeLessThan(QUIET.least - 10)
     // The bowl is never asked to hold water below its pipe
     expect(SINK).toBeLessThan(MOUND.bowl * 0.62 + 0.1)
+  })
+})
+
+describe('what an eruption leaves behind', () => {
+  it('wets the sinter within seconds and lets it dry before the next', () => {
+    expect(wetAt(-1)).toBe(0)
+    expect(wetAt(0)).toBe(0)
+    expect(wetAt(4)).toBeCloseTo(1, 5)
+    expect(wetAt(DRY.to + 1)).toBe(0)
+    expect(DRY.to).toBeLessThan(QUIET.least)
+    for (let s = 3; s < DRY.to; s += 2) expect(wetAt(s + 2)).toBeLessThanOrEqual(wetAt(s))
+  })
+
+  it('spits before it domes, and its jet stands only while there is water in the air', () => {
+    expect(SPITS).toBeGreaterThan(DOME * 3)
+    expect(STANDS).toBeGreaterThan(JET)
+    expect(columnAt(STANDS + 2, 1)).toBe(0)
+    const column = columnMaterial()
+    shoot(column, { at: 12, power: 0.8 })
+    expect(column.burst.toArray()).toEqual([12, 0.8])
+    const tube = columnGeometry()
+    expect(tube.index ? tube.index.count / 3 : tube.attributes.position.count / 3).toBeLessThan(1500)
+    expect(tube.boundingSphere?.radius).toBeGreaterThan(TALLEST / 2)
   })
 })
 
@@ -103,6 +135,19 @@ describe('where the geyser stands', () => {
       expect(sinterAt(Math.cos(a) * (POOL.r + 0.1), Math.sin(a) * (POOL.r + 0.1))).toBeGreaterThan(WATER)
       expect(sinterAt(Math.cos(a) * reach, Math.sin(a) * reach)).toBeLessThan(0)
     }
+  })
+
+  it('is left alone by fox, reindeer, ptarmigan and grass, and its sign stands outside the rope', () => {
+    for (const [x, z] of [[SITE.x, SITE.z], [SITE.x + 4, SITE.z - 3], [SITE.x - RING.r, SITE.z]]) {
+      expect(atGeyser(x, z)).toBe(true)
+      expect(dry(groundAt, x, z)).toBe(false)
+      expect(LAND.open(x, z)).toBe(false)
+      expect(clearAir(x, z)).toBe(false)
+    }
+    expect(atGeyser(SITE.x + 12, SITE.z)).toBe(false)
+    expect(dry(groundAt, SITE.x + 12, SITE.z)).toBe(true)
+    expect(coverSpots().some((s) => atGeyser(s.x, s.z))).toBe(false)
+    expect(Math.hypot(SIGN.x - SITE.x, SIGN.z - SITE.z)).toBeGreaterThan(RING.r + 1)
   })
 
   it('keeps the walker out of the pool and lets them between the posts', () => {
@@ -144,7 +189,12 @@ describe('what the geyser is built of', () => {
     expect(PUFFS.minimal).toBeLessThan(PUFFS.high / 3)
     // The first puffs are a fair share of water, steam and wisp
     const kinds = Array.from(cloud.attributes.aKind.array as Float32Array).slice(0, PUFFS.minimal)
-    for (const kind of [0, 1, 2]) expect(kinds.filter((k) => k === kind).length).toBeGreaterThanOrEqual(PUFFS.minimal / 4.2)
+    for (const kind of [0, 1, 2]) expect(kinds.filter((k) => k === kind).length).toBeGreaterThanOrEqual(PUFFS.minimal / 6.5)
+    for (const kind of [SHEET, RUNOFF, SPIT]) expect(kinds.includes(kind)).toBe(true)
+    warn(jet, 80, false)
+    expect(jet.next.value).toBe(80)
+    warn(jet, 85, true)
+    expect(jet.next.value).toBeGreaterThan(1000)
     launch(jet, { at: 30, power: 0.9 }, 1)
     launch(jet, { at: 35, power: 0.5 }, 2)
     expect(jet.bursts.map((b) => b.x).sort()).toEqual([30, 35])
