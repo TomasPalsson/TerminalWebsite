@@ -20,7 +20,7 @@ export type SwayOptions = {
 }
 
 const VERTEX_PARS = /* glsl */ `
-  uniform float uTime;
+  uniform float uTime, uWind;
   uniform float uHeight;
   uniform float uAmp;
   uniform float uFlutter;
@@ -135,8 +135,8 @@ const SWAY = /* glsl */ `
   float ph = treeAt.x * 0.37 + treeAt.z * 0.23;
   float hh = clamp(position.y / uHeight, 0.0, 1.0);
   float rr = length(position.xz);
-  // A breath of wind that crosses the wood, so neighbours do not move as one
-  float gust = 0.6 + 0.4 * sin(uTime * 0.23 + treeAt.x * 0.045 - treeAt.z * 0.03);
+  // A breath of wind that crosses the wood, so neighbours do not move as one; harder when the weather blows (uWind)
+  float gust = (0.6 + 0.4 * sin(uTime * 0.23 + treeAt.x * 0.045 - treeAt.z * 0.03)) * uWind;
   float lean = (sin(uTime * 0.55 + ph) * 0.7 + sin(uTime * 1.31 + ph * 1.7) * 0.3) * gust;
   ${SHAKE}
   transformed.x += lean * uAmp * hh * hh;
@@ -166,6 +166,7 @@ export function swayMaterial({ height, amp, flutter, shake, key, needles, span }
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
       uTime: worldUniforms.uTime,
+      uWind: worldUniforms.uWind,
       uAuroraTint: worldUniforms.uAuroraTint,
       uHeight: { value: height },
       uAmp: { value: amp },

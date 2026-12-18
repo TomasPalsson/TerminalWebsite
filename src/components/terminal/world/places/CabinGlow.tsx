@@ -40,7 +40,7 @@ export function CabinGlow() {
     const m = new THREE.ShaderMaterial({
       vertexShader: VERT,
       fragmentShader: FRAG,
-      uniforms: { uMap: { value: map }, uTime: worldUniforms.uTime, uCat: { value: CAT } },
+      uniforms: { uMap: { value: map }, uTime: worldUniforms.uTime, uWind: worldUniforms.uWind, uCat: { value: CAT } },
       transparent: true,
       depthWrite: false,
       side: THREE.DoubleSide,

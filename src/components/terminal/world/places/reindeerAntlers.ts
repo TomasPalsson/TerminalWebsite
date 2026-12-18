@@ -153,3 +153,33 @@ export function antlers(size: number, gap: number): THREE.BufferGeometry | null 
   geometry.setIndex(shape.index)
   return geometry
 }
+
+/**
+ * The animal's skin and its antlers as one shape, so that the two are one draw call. `crown` must already lie in the
+ * skin's own space as it was bound; it is tied wholly to bone number `bone`, and `aBone` says of every corner
+ * whether it is antler (1) or hide (0). A baked skin is packed as whole numbers: the copy is plain floats.
+ */
+export function crowned(skin: THREE.BufferGeometry, crown: THREE.BufferGeometry | null, bone: number): THREE.BufferGeometry {
+  const [hide, horn] = [skin.attributes.position.count, crown?.attributes.position.count ?? 0]
+  const made = new THREE.BufferGeometry()
+  for (const [name, from] of Object.entries(skin.attributes)) {
+    const size = from.itemSize
+    const to = new THREE.BufferAttribute(name === 'skinIndex' ? new Uint16Array((hide + horn) * size) : new Float32Array((hide + horn) * size), size)
+    const own = crown?.attributes[name]
+    for (let k = 0; k < size; k++) {
+      for (let i = 0; i < hide; i++) to.setComponent(i, k, from.getComponent(i, k))
+      for (let i = 0; own && i < horn; i++) to.setComponent(hide + i, k, own.getComponent(i, k))
+    }
+    made.setAttribute(name, to)
+  }
+  const flag = new Float32Array(hide + horn).fill(1, hide)
+  made.setAttribute('aBone', new THREE.BufferAttribute(flag, 1))
+  for (let i = hide; i < hide + horn; i++) {
+    made.attributes.skinIndex?.setX(i, bone)
+    made.attributes.skinWeight?.setX(i, 1)
+  }
+  const index = skin.index ? Array.from(skin.index.array) : Array.from({ length: hide }, (_, i) => i)
+  for (const i of crown?.index?.array ?? []) index.push(hide + i)
+  made.setIndex(index)
+  return made
+}

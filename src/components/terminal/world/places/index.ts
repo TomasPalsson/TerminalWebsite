@@ -10,7 +10,9 @@ import { Eagle } from './Eagle'
 import { ElfRock } from './ElfRock'
 import { Farm } from './Farm'
 import { FishingBoat } from './FishingBoat'
+import { Foss } from './Foss'
 import { Fox } from './Fox'
+import { Geyser } from './Geyser'
 import { Horses } from './Horses'
 import { HotSpring } from './HotSpring'
 import { IceCave } from './IceCave'
@@ -38,7 +40,9 @@ export const PLACES_ON_STAGE: [string, ComponentType][] = [
   ['elfRock', ElfRock],
   ['farm', Farm],
   ['fishingBoat', FishingBoat],
+  ['foss', Foss],
   ['fox', Fox],
+  ['geyser', Geyser],
   ['horses', Horses],
   ['hotSpring', HotSpring],
   ['iceCave', IceCave],

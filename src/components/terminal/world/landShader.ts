@@ -12,7 +12,8 @@ import { SCAN_PARS } from './scans'
  * Counted per pixel of level snow: 2 noise and 3 picture lookups, 3 more lookups within 30 m of the walker, and 6 noise
  * on a slope (before the tile: 23 noise and 6 lookups everywhere). Rock (6 lookups, as before), heath (3 noise and 3
  * lookups) and beach (3) pay for themselves only where they are. On low quality the lookups
- * near the walker are left out and the heath is flat colours streaked with the drifts' own backs: no lookup, no noise of its own.
+ * near the walker are left out and the heath is tussocks dealt one to a square (4 hashes), streaked with the drifts' own
+ * backs further off: no lookup, no noise of its own.
  */
 export const LAND_PARS = /* glsl */ `
   varying vec3 vPlace;
@@ -29,6 +30,16 @@ export const LAND_PARS = /* glsl */ `
   float downhill(vec3 p, vec3 n, float across, float up) {
     vec2 w = abs(n.xz) / (abs(n.x) + abs(n.z) + 0.001);
     return w.x * noise(vec2(p.z * across, p.y * up)) + w.y * noise(vec2(p.x * across + 31.0, p.y * up));
+  }
+  /** One tussock to a square of the grid, each off centre and its own size: how high it stands here, which way it leans and its tone */
+  float tussock(vec2 grid, float seed, out vec2 lean, out float tone) {
+    vec2 square = floor(grid);
+    float dice = hash21(square + seed + 40.0);
+    tone = hash21(square + seed + 3.0);
+    float size = mix(0.26, 0.48, tone);
+    vec2 off = (fract(grid) - 0.5 - (vec2(dice, fract(dice * 37.0)) - 0.5) * (1.0 - 2.0 * size)) / size;
+    lean = off;
+    return dice < 0.14 ? 0.0 : smoothstep(0.0, 0.9, 1.0 - dot(off, off));
   }
 `
 
@@ -118,11 +129,21 @@ export const LAND_SURFACE = /* glsl */ `
       }
       strawy = smoothstep(0.5, 0.72, fleck) * (1.0 - stony);
     } else {
-      // A slow device has no picture of turf: the backs of the drifts lie across the heath in streaks instead,
-      // from the picture of packed snow that is read anyway, and it shows between them, lighter and darker
-      clump = patchy * 0.4 + (1.0 - small.z) * 0.62;
-      tuft.w = (0.5 - large.z) * 0.7 + (patchy - 0.5) * 0.5;
-      strawy = smoothstep(0.55, 0.8, large.z + patchy * 0.3) * 0.8;
+      // A slow device has no picture of turf: tussocks are dealt out instead, one to a square at two sizes, pushed
+      // about by the picture of packed snow that is read anyway so that no rows show; each is a dome with its own
+      // tone, snow between them. Far off, where a tussock is under a pixel, the drifts' backs streak the heath.
+      vec2 push = (small.xy - 0.5) * 0.7 + (large.xy - 0.5) * 2.4;
+      vec2 hump = vec2(0.0);
+      float tall = tussock(vPlace.xz * 2.3 + push, 0.0, hump, shade);
+      vec2 humpSmall = vec2(0.0);
+      float toneSmall = 0.5;
+      float low = tussock(vPlace.xz * 5.9 + push * 2.0 + 13.0, 20.0, humpSmall, toneSmall);
+      float drawn = smoothstep(0.5, 0.2, max(length(pdx.xz), length(pdy.xz)) * 2.3);
+      float dome = max(tall, low * 0.6) * drawn;
+      clump = patchy * 0.4 + (1.0 - small.z) * 0.62 + (dome - 0.35) * 0.2 * drawn;
+      tuft.xyz = vec3(hump.x, 0.0, hump.y) * tall * drawn * 1.3 + vec3(humpSmall.x, 0.0, humpSmall.y) * low * drawn * 0.7;
+      tuft.w = mix((0.5 - large.z) * 0.7, dome * 0.55 - 0.36 + (shade - 0.5) * 0.25 + (0.5 - small.z) * 0.3, drawn) + (patchy - 0.5) * 0.4;
+      strawy = mix(smoothstep(0.55, 0.8, large.z + patchy * 0.3) * 0.8, step(0.62, toneSmall) * smoothstep(0.0, 0.25, low * 0.6 - tall) * 0.9, drawn);
     }
     // Snow lies in every hollow: at the edge only the tops stand out of it, in the heart only the hollows hold any
     float level = mix(0.64, 0.3, heart);

@@ -1,8 +1,9 @@
+import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import { seededRandom } from '../../random'
 import { SEA_LEVEL, groundAt, shoreAt } from '../terrain'
 import { Eagle, HEED, LIMIT, NEAR, REST, YELPS, YELP_EVERY } from './eagleMind'
-import { REACH, ROCK, TOP, rockGeometry, stackAt } from './eagleRock'
+import { DROP, PERCH, REACH, ROCK, TOP, heightNear, rockGeometry, stackParts } from './eagleRock'
 import { YELP } from './eagleSound'
 import { SKERRY } from './sealsLayout'
 
@@ -13,21 +14,58 @@ describe("the eagle's rock", () => {
     expect(Math.hypot(ROCK.x - SKERRY.x, ROCK.z - SKERRY.z)).toBeGreaterThan(20)
   })
 
-  it('is level on top where the bird sits, and under water all round', () => {
-    expect(stackAt(ROCK.x, ROCK.z)).toBeCloseTo(TOP, 1)
-    expect(stackAt(ROCK.x + 0.1, ROCK.z + 0.35)).toBeCloseTo(TOP, 1)
-    for (let a = 0; a < 6.28; a += 0.4) expect(stackAt(ROCK.x + Math.sin(a) * REACH, ROCK.z + Math.cos(a) * REACH)).toBeLessThan(-0.4)
+  /** Stand-ins for the scanned rocks: lumps two metres across, unwrapped, as `unitShapes` hands them over */
+  const shapes = [new THREE.IcosahedronGeometry(1, 2), new THREE.DodecahedronGeometry(1, 1)]
+
+  it('is piled of scanned rocks: a big one, a knob for the bird and smaller ones at its foot, none far from the middle', () => {
+    const parts = stackParts(shapes)
+    expect(parts.length).toBeGreaterThan(4)
+    for (const { shape } of parts) {
+      expect(shape.userData.kind).toBe('rock')
+      shape.computeBoundingSphere()
+      const ball = shape.boundingSphere as THREE.Sphere
+      expect(Math.hypot(ball.center.x - ROCK.x, ball.center.z - ROCK.z) + ball.radius * 0.6).toBeLessThan(REACH)
+    }
   })
 
-  it('is one coloured mesh of what stands out of the sea, with a ball to be culled by', () => {
-    const shape = rockGeometry()
+  it('is cut off level at the top, where the bird grips, and its shoulder lies well under that so the tail hangs free', () => {
+    const [main, knob] = stackParts(shapes).map((part) => part.shape)
+    expect(heightNear(knob, PERCH.x, PERCH.z, 0.6)).toBeGreaterThan(TOP)
+    expect(heightNear(main, PERCH.x + 0.04, PERCH.z + 0.14, 0.45)).toBeCloseTo(TOP - DROP, 5)
+    const shape = rockGeometry(shapes)
     const position = shape.attributes.position
-    expect(shape.attributes.color.count).toBe(position.count)
-    expect((shape.index?.count ?? 0) / 3).toBeLessThan(8000)
-    let top = -Infinity
-    for (let i = 0; i < position.count; i++) top = Math.max(top, position.getY(i))
-    expect(top - SEA_LEVEL).toBeCloseTo(TOP, 1)
+    let [top, level] = [-Infinity, 0]
+    for (let i = 0; i < position.count; i++) {
+      top = Math.max(top, position.getY(i))
+      if (Math.abs(position.getY(i) - SEA_LEVEL - TOP) < 1e-5) level++
+    }
+    expect(top - SEA_LEVEL).toBeCloseTo(TOP, 4)
+    expect(level).toBeGreaterThan(3)
+    expect(DROP).toBeGreaterThan(0.33)
+  })
+
+  it('is one mesh with a ball to be culled by: snow on top, wet at the waterline, whitewash under the perch', () => {
+    const shape = rockGeometry(shapes)
+    const { position, aCoat, color, normal } = shape.attributes
+    expect((shape.index?.count ?? position.count) / 3).toBeLessThan(8000)
     expect(shape.boundingSphere?.radius).toBeGreaterThan(1)
+    let [snowy, wet, snowInSpray, white] = [0, 0, 0, 0]
+    for (let i = 0; i < position.count; i++) {
+      const up = position.getY(i) - SEA_LEVEL
+      if (aCoat.getY(i) > 0.9) snowy++
+      if (aCoat.getZ(i) > 0.9) wet++
+      if (aCoat.getY(i) > 0.3 && up < 0.1) snowInSpray++
+      if (aCoat.getY(i) > 0.5) expect(normal.getY(i)).toBeGreaterThan(0.5)
+      if (color.getX(i) > 0.4) {
+        white++
+        expect(up).toBeGreaterThan(0.3)
+        expect(Math.hypot(position.getX(i) - ROCK.x - PERCH.x, position.getZ(i) - ROCK.z - PERCH.z)).toBeLessThan(1.2)
+      }
+    }
+    expect(snowy).toBeGreaterThan(10)
+    expect(wet).toBeGreaterThan(10)
+    expect(snowInSpray).toBe(0)
+    expect(white).toBeGreaterThan(3)
   })
 })
 

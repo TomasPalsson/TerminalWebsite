@@ -9,6 +9,7 @@ import { useSolids } from '../colliders'
 import { useCreature } from '../creatures/models'
 import { useLamp, type Lamp } from '../lamps'
 import { useScans } from '../scans'
+import { STACK_AT, STACK_SIZE } from './churchBack'
 import { RINGING, hourTurned, strokes, swing } from './churchBell'
 import { BELL, FACING, FLOOR, GATE, LANTERN, NAVE, SITE, SOLIDS, landAt, toWorld } from './churchLayout'
 import { toll } from './churchSound'
@@ -26,6 +27,8 @@ const HIT_AT: [number, number, number] = [0.3, 2.1, GATE.z + 0.05]
 const HIT_SIZE: [number, number, number] = [1.3, 1.9, 0.5]
 /** No water stands against anything here: the line the stone material draws is put out of sight */
 const NO_WATER = { y: -50, reach: 0.1, tint: [0.3, 0.3, 0.3] as [number, number, number], rough: 0.8 }
+/** Whoever walks round the back walks round the stacked sods too */
+const IN_THE_WAY = [...SOLIDS, { ...toWorld(STACK_AT.x, STACK_AT.z), w: STACK_SIZE.w, d: STACK_SIZE.d, turn: FACING }]
 /** How hard the bell is struck when the hour turns, against a pull on the rope */
 const HOUR_STROKE = 0.7
 /** When the bell was last set swinging (the frame clock's seconds), the visitor's clock when last read, and when that was */
@@ -84,7 +87,7 @@ export function Church() {
   const scans = useScans()
   const { scene: rocks } = useCreature('rocks')
   const still = useMemo(() => stillGeometry(unitShapes(rocks)), [rocks])
-  const look = useMemo(() => stoneLook({ scans, rocks: rockPictures(rocks), line: NO_WATER, key: 'church' }), [scans, rocks])
+  const look = useMemo(() => stoneLook({ scans, rocks: rockPictures(rocks), line: NO_WATER, key: 'church', tar: 1 }), [scans, rocks])
   const flame = useMemo(() => flameGeometry(), [])
   useEffect(
     () => () => {
@@ -92,7 +95,7 @@ export function Church() {
     },
     [still, look, flame]
   )
-  useSolids(SOLIDS)
+  useSolids(IN_THE_WAY)
   useLamp(LAMP)
 
   return (

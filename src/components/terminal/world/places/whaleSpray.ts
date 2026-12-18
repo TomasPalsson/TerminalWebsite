@@ -5,6 +5,12 @@ import { worldUniforms } from '../worldUniforms'
 
 /** The clock every burst and ring is measured against: the whale's own, which never jumps */
 export const fxClock = { value: 0 }
+/**
+ * Everything that happens on the water happens in this ball: the whale's box and the widest ring it throws, the
+ * eiders off the beach and the seals' skerry. Foam and spray are placed by their shaders and are culled by it.
+ */
+export const WATERS = new THREE.Sphere(new THREE.Vector3(8, SEA_LEVEL, -95), 90)
+
 /** Pixels per metre at one metre away; kept current by Whale */
 export const fxScale = { value: 900 }
 
@@ -185,8 +191,8 @@ export function createSpray(random: () => number): Spray {
     transparent: true,
     depthWrite: false,
   })
+  g.boundingSphere = WATERS
   const points = new THREE.Points(g, material)
-  points.frustumCulled = false
   points.raycast = () => null
   let next = 0
   const burst: Spray['burst'] = (kind, at, yaw, power, slots = 1) => {

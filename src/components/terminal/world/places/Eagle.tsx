@@ -5,20 +5,25 @@ import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { seededRandom } from '../../random'
 import { meshesOf, plainGeometry, useCreature } from '../creatures/models'
+import { useScans } from '../scans'
 import { useTarget, type Target } from '../targets'
 import { SEA_LEVEL } from '../terrain'
 import { birdMaterial, type Head } from './birdsLook'
 import { Eagle as Mind } from './eagleMind'
-import { ROCK, TOP, rockGeometry } from './eagleRock'
+import { PERCH, ROCK, TOP, rockGeometry } from './eagleRock'
 import { yelps } from './eagleSound'
-import { skerryMaterial } from './sealsSkerry'
+import { stoneLook } from './stoneLook'
+import { rockPictures } from './stoneSurface'
+import { unitShapes } from './woodStones'
 
 /** Where its neck is, in the baked model's own metres: above this the scan is turned as its head (lower, the wrists of its wings stand as high as its neck) */
 const NECK = { x: -0.11, y: 0.915, z: 0.03, soft: 0.035 }
-/** The branch it grips is this high up the model: that much of it (wing tips, tail) hangs down behind the rock's lip */
+/** The branch it grips is this high up the model: that much of it (wing tips, tail) hangs down beside the knob it sits on */
 const GRIP = 0.33
-/** Where it sits: at the landward lip of the rock's top, breast to the beach, a little askew */
-const SEAT = new THREE.Vector3(ROCK.x + 0.1, SEA_LEVEL + TOP - GRIP, ROCK.z + 0.35)
+/** Where it sits: on the knob at the landward lip of the rock, breast to the beach, a little askew */
+const SEAT = new THREE.Vector3(ROCK.x + PERCH.x, SEA_LEVEL + TOP - GRIP, ROCK.z + PERCH.z)
+/** Dark wrack where the sea washes the rock, a hand or two above the water */
+const TIDE = { y: SEA_LEVEL, reach: 0.6, tint: [0.035, 0.032, 0.014] as [number, number, number], rough: 0.3 }
 const FACING = 0.3
 const AIM = new THREE.Vector3(SEAT.x, SEAT.y + 0.7, SEAT.z)
 /** From further than this nobody can tell whether its head moves */
@@ -41,7 +46,9 @@ export function Eagle() {
   const model = useCreature('eagle')
   const shape = useMemo(() => plainGeometry(meshesOf(model.scene)[0]), [model])
   const coat = useMemo(() => birdMaterial(meshesOf(model.scene)[0].material as THREE.Material, { neck: NECK, rim: 0.7, lift: 0.07 }), [model])
-  const rock = useMemo(() => ({ shape: rockGeometry(), stone: skerryMaterial() }), [])
+  const scans = useScans()
+  const { scene: rocks } = useCreature('rocks')
+  const rock = useMemo(() => ({ shape: rockGeometry(unitShapes(rocks)), stone: stoneLook({ scans, rocks: rockPictures(rocks), line: TIDE, key: 'eagle' }) }), [scans, rocks])
   const mind = useMemo(() => new Mind(seededRandom(23)), [])
   const target = useMemo<Target>(() => ({ at: AIM, r: 1.1, hit: () => mind.startle() }), [mind])
   const bird = useRef<THREE.Mesh>(null)

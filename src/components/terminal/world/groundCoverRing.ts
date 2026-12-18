@@ -108,7 +108,7 @@ export class Ring {
 
 const VERTEX_PARS = /* glsl */ `
   attribute float aBend;
-  uniform float uTime, uStorm;
+  uniform float uTime, uStorm, uWind;
   uniform vec2 uReach;
 `
 
@@ -126,7 +126,7 @@ const SWAY = /* glsl */ `
   float dice = fract(sin(dot(rootAt.xz, vec2(12.9898, 78.233))) * 43758.5453);
   float gust = 0.6 + 0.4 * sin(uTime * 0.23 + rootAt.x * 0.045 - rootAt.z * 0.03);
   float shiver = sin(uTime * 1.9 + dice * 6.28 + rootAt.x * 0.7) * 0.6 + sin(uTime * 4.3 + dice * 40.0 + position.y * 9.0) * 0.4;
-  float give = aBend * length(instanceMatrix[1].xyz) * grown * (0.022 + 0.09 * uStorm);
+  float give = aBend * length(instanceMatrix[1].xyz) * grown * (0.022 * uWind + 0.09 * uStorm);
   mvPosition.xz += vec2(${WIND[0].toFixed(2)}, ${WIND[1].toFixed(2)}) * (0.8 + shiver * gust) * give;
   mvPosition = modelViewMatrix * mvPosition;
   gl_Position = projectionMatrix * mvPosition;
@@ -146,7 +146,7 @@ const AURORA = /* glsl */ `
 export function coverMaterial(reach: { value: THREE.Vector2 }): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.9, envMapIntensity: 0.35 })
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { uTime: worldUniforms.uTime, uStorm: worldUniforms.uStorm, uAuroraTint: worldUniforms.uAuroraTint, uReach: reach })
+    Object.assign(shader.uniforms, { uTime: worldUniforms.uTime, uStorm: worldUniforms.uStorm, uWind: worldUniforms.uWind, uAuroraTint: worldUniforms.uAuroraTint, uReach: reach })
     shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${VERTEX_PARS}`).replace('#include <begin_vertex>', GROW).replace('#include <project_vertex>', SWAY)
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform vec3 uAuroraTint;')

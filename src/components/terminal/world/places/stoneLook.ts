@@ -8,6 +8,7 @@ import { KIND } from './stoneSurface'
 const PARS = /* glsl */ `
   uniform sampler2D uScanSnow, uScanRock, uScanWood, uScanTurf, uRocks, uRocksLean;
   uniform vec3 uLine, uLineTint, uAuroraTint;
+  uniform float uTar;
   varying vec3 vLook, vCoat, vObj, vEye;
   ${SCAN_PARS}
   ${SCAN_ALONG}
@@ -54,8 +55,10 @@ const WOOD = /* glsl */ `
     diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 + seen.w * 0.3) * mix(0.72, 1.0, height), timber, bare);
     seen *= vec4(vec3(mix(0.55, 1.0, bare)), 0.0);
     glow *= 1.0 - bare;
+    // Tarred boards (uTar, the church): black, but the tar shines where it has not weathered off
+    tar = uTar * (1.0 - bare) * (1.0 - smoothstep(0.02, 0.05, max(vColor.r, max(vColor.g, vColor.b))));
   }
-  rough = 0.86 - seen.w * 0.12;
+  rough = mix(0.86 - seen.w * 0.12, 0.38 + seen.w * 0.2, tar);
 `
 
 /** A photographed rock: scanned by daylight on a mossy bank, here basalt at night that keeps a little of its moss */
@@ -153,6 +156,7 @@ const FRAGMENT = /* glsl */ `#include <emissivemap_fragment>
     float glow = vCoat.x;
     vec3 shining = vec3(0.0);
     float snow = 0.0;
+    float tar = 0.0;
     if (kind < ${LOOK.plain}.5) { ${PLAIN} }
     else if (kind < ${LOOK.paint}.5) { ${WOOD} }
     else if (kind < ${KIND.rock - 1}.5) rough = 0.25;
@@ -167,6 +171,13 @@ const FRAGMENT = /* glsl */ `#include <emissivemap_fragment>
     normal = normalize((viewMatrix * vec4(normalize(out_ + seen.xyz * close), 0.0)).xyz);
     diffuseColor.rgb *= max(0.15, 1.0 + seen.w * mix(0.6, 1.0, close));
     roughnessFactor = clamp(rough, 0.1, 1.0);
+    if (tar > 0.0) {
+      // What a tarred board shows at night is the sky in it: most where it is looked along, and by its grain
+      vec3 leanT = normalize(out_ + seen.xyz * 1.6), eyeT = normalize(cameraPosition - at);
+      float alongT = 0.07 + 0.45 * pow(1.0 - max(dot(leanT, eyeT), 0.0), 3.0);
+      float skyT = smoothstep(-0.35, 0.5, reflect(-eyeT, leanT).y);
+      shining += tar * (1.0 - snow) * alongT * skyT * (vec3(0.3, 0.42, 0.62) * 0.4 + uAuroraTint * 0.32) * (1.0 + seen.w * 1.5);
+    }
     float skyFacing = max(out_.y, 0.0);
     // Snow takes the light of the curtains overhead exactly as the land's snow does, so that the two do not part
     vec3 sky = mix(vec3(0.4, 0.55, 0.8) * (0.012 + 0.07 * skyFacing), uAuroraTint * (0.35 + 0.65 * out_.y) * 0.085, snow);
@@ -180,6 +191,8 @@ export type StoneLook = {
   rocks: { color: THREE.Texture; lean: THREE.Texture }
   /** Where the water stands in the thing's own space, how far up it leaves its mark, in what colour, and how rough the mark is */
   line: { y: number; reach: number; tint: [number, number, number]; rough: number }
+  /** 1 where boards painted black are tarred and shine (the church); left out, paint is paint */
+  tar?: number
   key: string
 }
 
@@ -188,7 +201,7 @@ export type StoneLook = {
  * `aLook` (farmSurface.ts, stoneSurface.ts), then water, then snow, by `aCoat`. It covers itself, so scans.ts is
  * told to leave it alone.
  */
-export function stoneLook({ scans, rocks, line, key }: StoneLook): THREE.MeshStandardMaterial {
+export function stoneLook({ scans, rocks, line, key, tar = 0 }: StoneLook): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86 })
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
@@ -201,6 +214,7 @@ export function stoneLook({ scans, rocks, line, key }: StoneLook): THREE.MeshSta
       uLine: { value: new THREE.Vector3(line.y, line.reach, line.rough) },
       uLineTint: { value: new THREE.Vector3(...line.tint) },
       uAuroraTint: worldUniforms.uAuroraTint,
+      uTar: { value: tar },
     })
     shader.vertexShader = shader.vertexShader
       .replace('void main() {', 'attribute vec3 aLook, aCoat;\nvarying vec3 vLook, vCoat, vObj, vEye;\nvoid main() {')

@@ -53,6 +53,8 @@ export function trodden(middle: Spot, random: () => number, open: (x: number, z:
 }
 
 const UP = new THREE.Vector3(0, 1, 0)
+/** A print reaches this far from its middle, metres */
+const REACH = 0.1
 const [POSE, NORMAL, TILT] = [new THREE.Object3D(), new THREE.Vector3(), new THREE.Quaternion()]
 
 /** All the prints as one draw call: lay one with `stamp`; when there are too many the oldest goes */
@@ -65,7 +67,8 @@ export class Tracks {
     const material = new THREE.MeshBasicMaterial({ map: hoofTexture(), transparent: true, depthWrite: false, opacity: 0.55, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 })
     this.mesh = new THREE.InstancedMesh(geometry, material, PRINTS)
     this.mesh.count = 0
-    this.mesh.frustumCulled = false
+    // Culled by a ball that grows with the ground trodden: its middle is the first print laid
+    this.mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(), -1)
     this.mesh.raycast = () => null
   }
 
@@ -79,6 +82,9 @@ export class Tracks {
     this.next += 1
     this.mesh.count = Math.min(PRINTS, this.next)
     this.mesh.instanceMatrix.needsUpdate = true
+    const ball = this.mesh.boundingSphere as THREE.Sphere
+    if (ball.radius < 0) ball.set(POSE.position, REACH)
+    else ball.radius = Math.max(ball.radius, ball.center.distanceTo(POSE.position) + REACH)
   }
 
   dispose() {

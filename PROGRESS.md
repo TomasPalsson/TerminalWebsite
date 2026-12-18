@@ -93,6 +93,21 @@ lists the makers (also `public/models/CREDITS.md`, `public/audio/world/CREDITS.m
   Still rough: church back gable is a black plane, swan wings never open, the eagle's rock is nearly black, low
   and minimal heath is flat streaks, elf rock and far land swap at 60 m without a dither, door on high is 147
   calls (target was 135), the leak count steps once after the first light is lit and is flat after (not traced).
+- **Ninth wave**: the sky has a life (README "The sky and the weather over a visit"; everything follows from seconds
+  since stepping out, `skyClock.held` pins a moment). Aurora substorm every 190 s (`skyLife.ts`,
+  `auroraShader.ts`): quiet arc in the north, breakup with folding rayed curtains, patches; first breakup about
+  22 s after the door (`STEPPING_OUT`; the door faces south so the first seconds are stars only — Tómas to decide).
+  Shooting stars, a fireball, a satellite (`skyStreaks.ts`, none on minimal). Weather cycle of 285 s: diamond dust,
+  a cloud veil, a snow shower down the wind; `worldUniforms.uWind/uActivity/uWeather` shared by trees, tufts,
+  smoke. Two more sights: a geyser east of the farm at (75, 14) erupting every 60–100 s (`places/geyser*`) and a
+  half-frozen waterfall west of the lighthouse at (-85, -33) (`places/foss*`, one negative hill in `terrain.ts`).
+  Door on high is 129 draw calls (cairn lights merged, antlers skinned into the reindeer, steam/prints/whale
+  culled). The leak step after a light is room furniture and kept downloads first drawn, not a leak (README).
+  Church gable boarded with tar sheen, eagle's rock rebuilt from shore rocks, elf rock dithers over 52–60 m,
+  low/minimal heath has tussocks.
+  Still rough: the waterfall reads only from the shore side, geyser is hidden from the cabin by the farm, curtains
+  are soft and the corona is not crisp, the moon does not move, animals and tufts are not kept off the geyser and
+  waterfall, the waterfall's far rock swaps without a dither, nothing in the sky was seen in motion.
 - **Before deploying**: nothing left to do by hand. Production still serves glb, mp3 and webp as immutable for a
   year under unhashed names, so every baked file the world fetches is now asked for as `name?v=<hash of its bytes>`
   (`src/utils/assetVersions.ts`; table written by `node scripts/asset-versions.mjs`, which `npm run build` runs first

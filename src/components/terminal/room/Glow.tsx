@@ -24,6 +24,12 @@ const FRAG = /* glsl */ `
   }
 `
 
+/** The paint of a pool, for whoever lays many of one colour as a single mesh; its brightness is `uLevel` */
+export function glowMaterial(color: string): THREE.ShaderMaterial {
+  const uniforms = { uColor: { value: new THREE.Color(color) }, uLevel: { value: 0 } }
+  return new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })
+}
+
 type GlowProps = {
   at: [number, number, number]
   size: [number, number]

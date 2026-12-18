@@ -33,6 +33,8 @@ export const PLACES: Record<PlaceId, Place> = {
 /** [x, z, height, radius] of every rise worth naming */
 const HILLS: [number, number, number, number][] = [
   [-29, 25, 6.5, 13], [-66, 50, 17, 26], [94, -22, 15, 21], [66, 60, 4, 14], [-95, -8, 14, 26], [40, 92, 12, 26], [-60, 102, 10, 24], [-24, -2, 1.4, 9], [14, 30, 1.8, 10],
+  // Not a rise: the hollow the waterfall has dug at its foot (places/fossLayout.ts)
+  [-85, -34.6, -2.9, 3.4],
 ]
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v))

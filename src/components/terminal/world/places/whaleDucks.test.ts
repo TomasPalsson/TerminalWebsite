@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { SEA_LEVEL, groundAt } from '../terrain'
 import { isHen, plumage } from './whaleDuckLook'
 import { DIVE_RADIUS, makeDucks, stepDuck } from './whaleDucks'
+import { BOX } from './whaleSchedule'
 import { arrivesAfter, hearing, songPlan } from './whaleSound'
+import { WATERS } from './whaleSpray'
 
 const FAR = { x: 0, z: 40 }
 
@@ -81,5 +83,24 @@ describe('whale sound', () => {
         if (i > 0) expect(m.at).toBeGreaterThan(song[i - 1].at)
       })
     }
+  })
+})
+
+describe('the ball foam and spray are culled by', () => {
+  /** The widest ring the whale throws, as the foam's shader draws it (whaleDirector.ts, whaleFoam.ts) */
+  const RING = 38 * 1.25
+
+  it('holds every eider and the widest ring from every corner of the whale\'s water', () => {
+    const inside = (x: number, z: number) => Math.hypot(x - WATERS.center.x, z - WATERS.center.z) <= WATERS.radius
+    for (const duck of makeDucks()) expect(inside(duck.x, duck.z)).toBe(true)
+    for (const x of [BOX.x0, BOX.x1]) {
+      for (const z of [BOX.z0, BOX.z1]) {
+        for (let a = 0; a < 6.3; a += 0.2) expect(inside(x + Math.cos(a) * RING, z + Math.sin(a) * RING)).toBe(true)
+      }
+    }
+  })
+
+  it('stops short of the cabin, so nothing on the water is drawn from the door looking inland', () => {
+    expect(WATERS.center.z + WATERS.radius).toBeLessThan(0)
   })
 })

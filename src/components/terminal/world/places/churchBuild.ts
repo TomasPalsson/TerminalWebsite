@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { box, tube, type Part } from '../../room/geometry'
 import { seededRandom } from '../../random'
 import { made, sawn } from './farmSurface'
+import { backParts } from './churchBack'
 import { LANTERN, NAVE, RIDGE } from './churchLayout'
 import { glowing, kind } from './stoneSurface'
 
@@ -20,6 +21,8 @@ export const PITCH = Math.atan(NAVE.rise / (NAVE.w / 2))
 /** The lit window over the door: its middle, width and height */
 export const WINDOW = { y: 2.62, w: 0.5, h: 0.56 } as const
 export const DOORWAY = { w: 0.84, h: 1.78 } as const
+/** The small window over the altar, in the back gable */
+export const BACK_WINDOW = { y: 1.5, w: 0.5, h: 0.62 } as const
 /** How much the pane of the back window glows by itself (`aCoat.x`): candlelight through old glass */
 const CANDLE = 0.8
 
@@ -35,19 +38,46 @@ const shade = (color: string, k: number) => `#${new THREE.Color(color).multiplyS
 /** A sawn board, its grain along its length */
 export const board = (w: number, h: number, d: number) => sawn(box(w, h, d, 0.001))
 
-/** One gable end of upright tarred boards, cut to the roof's slope, with white boards up both slopes and down both corners */
-function gable(z: number, face: number, seed: number): Part[] {
+/** How far a batten stands proud of the boards whose joint it covers, and how wide it is */
+export const BATTEN = { proud: 0.026, w: 0.052 } as const
+
+/** A door or a window in a gable: half its width with its frame, and from where to where it stands */
+type Hole = { half: number; from: number; to: number }
+
+/** The stretches of an upright at `x`, from the ground to `top`, that no opening takes: a batten stops at a frame */
+export function clearOf(x: number, top: number, holes: Hole[]): [number, number][] {
+  let runs: [number, number][] = [[-0.3, top]]
+  for (const hole of holes.filter((h) => Math.abs(x) < h.half)) {
+    runs = runs.flatMap(([from, to]): [number, number][] => [[from, Math.min(to, hole.from)], [Math.max(from, hole.to), to]])
+  }
+  return runs.filter(([from, to]) => to - from > 0.05)
+}
+
+/** How high the boards stand at a place across the gable: to the wall plate at the corners, to the ridge in the middle */
+const boardTop = (x: number) => NAVE.wall + 0.3 + NAVE.rise * Math.max(0, 1 - Math.abs(x) / (NAVE.w / 2))
+
+/**
+ * One gable end of upright tarred boards, cut to the roof's slope, a batten over every joint (so the wall has a
+ * relief the moon can find), no two boards quite in one plane, with white boards up both slopes and down both corners
+ */
+function gable(z: number, face: number, seed: number, holes: Hole[]): Part[] {
   const random = seededRandom(seed)
   const count = 18
+  const wide = NAVE.w / count
   const boards = Array.from({ length: count }, (_, i) => {
-    const x = -NAVE.w / 2 + ((i + 0.5) * NAVE.w) / count
-    const h = NAVE.wall + 0.3 + NAVE.rise * Math.max(0, 1 - Math.abs(x) / (NAVE.w / 2))
-    return put(board(NAVE.w / count + 0.004, h, 0.045), shade(TAR, 0.8 + random() * 0.5), [x, h / 2 - 0.3, z + face * random() * 0.006])
+    const x = -NAVE.w / 2 + (i + 0.5) * wide
+    const h = boardTop(x)
+    return put(board(wide + 0.004, h, 0.045), shade(TAR, 0.8 + random() * 0.5), [x, h / 2 - 0.3, z + face * random() * 0.006], [0, (random() - 0.5) * 0.05, 0])
   })
+  const battens = Array.from({ length: count - 1 }, (_, i) => -NAVE.w / 2 + (i + 1) * wide).flatMap((x) =>
+    clearOf(x, boardTop(x) - 0.04, holes).map(([from, to]) =>
+      put(board(BATTEN.w, to - from, 0.03), shade(TAR, 0.75 + random() * 0.6), [x + (random() - 0.5) * 0.008, (from + to) / 2, z + face * BATTEN.proud], [0, (random() - 0.5) * 0.06, 0])
+    )
+  )
   const long = NAVE.w / 2 / Math.cos(PITCH) + 0.22
-  const barges = [-1, 1].map((side) => put(board(long, 0.24, 0.05), TRIM, [side * (NAVE.w / 4 + 0.03), NAVE.wall + NAVE.rise / 2 + 0.03, z + face * 0.05], [0, 0, -side * PITCH]))
-  const corners = [-1, 1].map((side) => put(board(0.13, NAVE.wall + 0.25, 0.05), TRIM, [side * (NAVE.w / 2 - 0.05), NAVE.wall / 2 - 0.12, z + face * 0.05]))
-  return made('paint', [...boards, ...barges, ...corners])
+  const barges = [-1, 1].map((side) => put(board(long, 0.24, 0.05), TRIM, [side * (NAVE.w / 4 + 0.03), NAVE.wall + NAVE.rise / 2 + 0.03, z + face * 0.07], [0, 0, -side * PITCH]))
+  const corners = [-1, 1].map((side) => put(board(0.13, NAVE.wall + 0.25, 0.05), TRIM, [side * (NAVE.w / 2 - 0.05), NAVE.wall / 2 - 0.12, z + face * 0.07]))
+  return made('paint', [...boards, ...battens, ...barges, ...corners])
 }
 
 /** A plank door in its white frame, on strap hinges, with a ring to pull it to */
@@ -86,7 +116,8 @@ function window(): Part[] {
 
 /** The back has one small window too, over the altar: a single candle burns there, far dimmer than the lamp at the front */
 function backWindow(): Part[] {
-  const [z, y, w, h] = [-FRONT - 0.03, 1.5, 0.5, 0.62]
+  const z = -FRONT - 0.03
+  const { y, w, h } = BACK_WINDOW
   return [
     ...made('paint', [
       put(board(w + 0.2, 0.08, 0.1), TRIM, [0, y + h / 2 + 0.04, z - 0.03]),
@@ -118,4 +149,10 @@ function lantern(): Part[] {
 }
 
 /** All the timber and iron of the church itself */
-export const timberParts = (): Part[] => [...gable(FRONT, 1, 31), ...gable(-FRONT, -1, 47), ...door(), ...window(), ...backWindow(), ...ridgeCross(), ...lantern()]
+const FRONT_HOLES: Hole[] = [
+  { half: DOORWAY.w / 2 + 0.17, from: -0.3, to: DOORWAY.h + 0.16 },
+  { half: WINDOW.w / 2 + 0.12, from: WINDOW.y - WINDOW.h / 2 - 0.06, to: WINDOW.y + WINDOW.h / 2 + 0.08 },
+]
+const BACK_HOLES: Hole[] = [{ half: BACK_WINDOW.w / 2 + 0.12, from: BACK_WINDOW.y - BACK_WINDOW.h / 2 - 0.06, to: BACK_WINDOW.y + BACK_WINDOW.h / 2 + 0.08 }]
+
+export const timberParts = (): Part[] => [...gable(FRONT, 1, 31, FRONT_HOLES), ...gable(-FRONT, -1, 47, BACK_HOLES), ...door(), ...window(), ...backWindow(), ...backParts(), ...ridgeCross(), ...lantern()]

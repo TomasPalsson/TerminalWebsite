@@ -1,4 +1,5 @@
 import { RECORDING_KEYS, wantRecording, type RecordingKey } from '../../../utils/recordings'
+import { SITE as GEYSER_SITE } from './places/geyserLayout'
 import { PLACES } from './terrain'
 
 /**
@@ -19,6 +20,9 @@ const HORSES: Spot = { x: 15, z: 34, r: 60 }
 const SPRING: Spot = { x: spring.x, z: spring.z, r: 30 }
 /** Round the cave: it drips and creaks for those inside */
 const CAVE: Spot = { x: cave.x, z: cave.z, r: 35 }
+
+/** Round the geyser (places/Geyser.tsx): its pool simmers for somebody at the rope */
+const GEYSER: Spot = { x: GEYSER_SITE.x, z: GEYSER_SITE.z, r: 42 }
 
 /** Every recording that is not fetched at once must stand here, or it would only come after its first try at playing */
 export const HEARD_FROM: Record<Later, readonly Spot[]> = {
@@ -42,7 +46,7 @@ export const HEARD_FROM: Record<Later, readonly Spot[]> = {
   owlHoot: [{ x: 60, z: 51, r: 55 }],
   // The fox keeps near the walker wherever they go
   foxBark: [{ x: 0, z: 0, r: Infinity }],
-  simmer: [SPRING],
+  simmer: [SPRING, GEYSER],
   drip: [SPRING, CAVE],
   iceCrack: [CAVE],
 }

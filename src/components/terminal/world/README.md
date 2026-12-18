@@ -66,8 +66,12 @@ is seen from where it matters.
   the two halves of the wood share one (`standOf`), since nobody that far off stands between them. Snow knocked off a
   tree is kept per tree (`Loads`) and carried to whichever level draws it. Stumps and prints are let go past `small`.
   Rocks are a mesh per 44 m square.
-- **Cairns** are a mesh each: the stones are hidden past 62 m (40 on `low` / `minimal`), the flame and its glow are
-  what is seen from further and stay. They thin out pixel by pixel over the ten metres before (`CAIRN_FADE`).
+- **Cairns** are a mesh each for the stones, hidden past 62 m (40 on `low` / `minimal`); all the flames are one
+  mesh and all their pools of light another, which are what is seen from further and stay (left out only when no
+  lantern is in the picture). The stones thin out pixel by pixel over the ten metres before (`CAIRN_FADE`).
+- **Nothing is drawn unseen for want of a bound**: breath (`horsesSteam.tsx`), the reindeer's prints, the campfire's
+  flames, sparks and smoke, the whale and its spray and foam each carry a ball that holds wherever they can get to,
+  and are culled by it. A reindeer's antlers are part of its skinned mesh (`crowned` in `reindeerAntlers.ts`).
 - **The ice cave**: the vault, the ice and the columns have true bounds and are culled; from further than 46 m (26)
   the floor's stones are hidden and the snow caps are the light ones.
 - **The land** (`landTiles.ts`, `Land.tsx`) is 48 tiles of 36 m (the 16 that lie wholly under the sea are not made).
@@ -85,7 +89,8 @@ is seen from where it matters.
   calls), medium 26 m and 300 + 44, low 20 m and 170 + 24 of 55% of the spots, minimal 11 m and 40 tufts of 30%
   (1.9k triangles). Where the grass is thicker than that the ring draws in rather than leave gaps.
 - **The elf rock** from further than 60 m: a skin of 0.14 m cells instead of 0.09, no frost, and of the village only
-  what is bigger than two pixels (`cornersOfSize`: the parts are sorted by size, so it is a draw range).
+  what is bigger than two pixels (`cornersOfSize`: the parts are sorted by size, so it is a draw range). Over the
+  8 m before that both skins are drawn, each on its share of the pixels (`ROCK_SHARE`), so nothing jumps.
 - **The cabin** is two views of the same buffers, the front and the rest (`cabinSides.ts`), each drawn only if its
   box is in the picture: from the door the house is at the walker's back, and no ball round it could tell.
 - **Shadows** (`shade.ts`). `useNearShadow(x, z, reach, tall)` lets a place cast only while it is near enough for
@@ -104,6 +109,29 @@ is seen from where it matters.
 `stride.ts` walking · `sky.ts` the sky as a GLSL function, used by the dome and mirrored by the sea · `Atmosphere.tsx`
 aurora, sea, snowfall, light · `place.ts` going through the door in the dark · `lamps.ts` lending lights out.
 
+## The sky and the weather over a visit
+
+All of it follows from the seconds since somebody stepped out (`skyLife.ts`; `skyStep.ts` writes it to the shared
+uniforms once a frame, before anything else runs). A photograph or a test sets `skyClock.held` and gets that moment.
+
+- **The aurora** lives through a substorm every 190 s (`substorm(t)`): a quiet arc low in the north that brightens and
+  creeps south, a breakup twenty seconds after the door (rayed curtains fold, race overhead and run together into a
+  corona, with the pink hem of an active curtain), then pulsating patches. `auroraShader.ts` draws it into the same
+  panorama as before, at fewer noise a step. The storm of the twelve lights is a breakup that does not end.
+- **Read it** as `worldUniforms.uActivity` (0.1 arc, 0.3 patches, 1 breakup). `uAuroraTint` already follows it.
+- **The weather** turns every 285 s (`weatherAt(t)`): still clear air with diamond dust round the lamps and a plain
+  ring round the moon; a veil of high cloud (stars dim, the moon wears a corona); wind; a snow shower that comes down
+  the fjord as a wall of falling streaks, snows the walker in and passes. `worldUniforms.uWeather` carries it and
+  `uWind` how hard it blows: 0.5 calm, 1 as it always was, over 2 in a gust. Trees, tufts, the cabin's smoke, the
+  fire and the flakes multiply by it; a new thing that sways should too.
+- **Crossing the sky** (`skyStreaks.ts`, `Streaks.tsx`): shooting stars from one radiant, a fireball every 140 s that
+  leaves a train, a satellite that goes out in the earth's shadow. One draw call of at most nine strips; they are
+  kept above 17 degrees because the far mountains are painted on the sky.
+- **Tiers** (`SKY_TIER`): `minimal` has no streaks, no sheets of far snow and no diamond dust; `low` fewer of each.
+  Under `uThrift` the veil is 2 noise a sky pixel instead of 4 and a sheet 1 instead of 2; on a clear night neither
+  is worked out. No picture is read that was not read before, and nothing is downloaded.
+- The moon does not move: its direction is baked into eight shaders and the shadow map would crawl.
+
 ## Before the door opens
 
 From the moment somebody gets up to walk, `Backstage.tsx` keeps a world built behind the door, asleep: React draws it
@@ -119,6 +147,11 @@ wakes it. So for a place:
   stage (React Three Fiber only frees what was written as an element; a `geometry={...}` prop or a `<primitive>` it
   leaves on the graphics card). Downloads marked with `keep()` stay for the next visit, and materials keep their
   shaders. A place frees by itself only what it holds off the stage: render targets, spares not in the scene.
+- `leak.mjs` shows one step that is not a leak, on the trip after a light is first lit (+47 shapes, +30 pictures
+  when measured): coming home with a light puts the walker down at another spot of the room, and the furniture seen
+  from there for the first time is sent to the card then (the room is never taken down); and the kept downloads
+  first seen from that light's spot (birds, the pier's planks, the eagle's and seals' pictures) stay as `keep()`
+  says. Each new spot does it once; plain trips after it leave nothing (0 and 0).
 - Each place has its own `Suspense`: one that waits for a download holds nobody else up, and one that comes after the
   curtain has risen is compiled by itself and then shown (`Latecomer` in `World.tsx`).
 - The curtain waits for the world's code and the seven scans of `scans.ts`, and for nothing else: no model, no recording.
@@ -169,4 +202,19 @@ them for the map, which names them smaller than the places.
   `low` and `minimal`.
 - **Eagle's rock** (`places/Eagle.tsx`, `eagle*.ts`), a stack in the fjord west of the seals. A scanned mount of a
   white-tailed eagle (201 kB), one draw call, its head turned by the shader as the perched owl's is; the rock is a
-  height field coloured as the seals' skerry is, one more. It is out of reach on purpose: the scan cannot fly.
+  pile of the scanned shore rocks in the stone look (snow on top, wet and dark at the waterline, whitewash under
+  the perch), one more. It is out of reach on purpose: the scan cannot fly.
+- **Geyser** (`places/Geyser.tsx`, `geyser*.ts`), on the flat east of the farm at (75, 14). A sinter mound with a
+  roped-off pool, 3 draw calls and 5k triangles: the still part (stone look), the pool, and one cloud of at most 170
+  puffs (140 / 85 / 50 on medium / low / minimal) that is the column, its steam and the wisp over the pool. `Cycle`
+  (`geyserCycle.ts`) is its clock on the world's time: 60 to 100 s of quiet, a dome, a burst of 10 to 15 m, one time
+  in three a second smaller one; the puffs work out where they are from two numbers a burst, so nothing is uploaded
+  while it plays. Sound is made of noise (`waterNoise.ts`); by the rope the pool simmers with the hot spring's
+  recording, which `earshot.ts` fetches there.
+- **Waterfall** (`places/Foss.tsx`, `foss*.ts`), off a bench of basalt on the north face of the west hill, lip at
+  (-85, -33). 4 draw calls: rock (19k triangles near, 8k in plain columns from 60 m, 38 m on `low` / `minimal`; it
+  throws a shadow only near), ice (1.4k), all live water as one sheet and shader (1.7k: brook, fall, pool, outflow)
+  and mist (78 / 60 / 30 / 14 puffs, no drops on `minimal`); ice and mist are hidden past 120 m. The pool lies in a
+  hollow that is the one thing here written into `terrain.ts` (the last entry of `HILLS`, a negative one). The
+  columns stand back under the cap behind the fall, so one can walk through; `fossLayout.ts` has the solids that
+  keep the walker out of the bench, from the beach and from the hill.

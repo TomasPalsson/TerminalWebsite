@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { SEA_LEVEL } from '../terrain'
 import { worldUniforms } from '../worldUniforms'
-import { fxClock } from './whaleSpray'
+import { WATERS, fxClock } from './whaleSpray'
 
 const RINGS = 28
 
@@ -76,8 +76,8 @@ export function createFoam(clock: { value: number } = fxClock): Foam {
     polygonOffset: true,
     polygonOffsetFactor: -2,
   })
+  geometry.boundingSphere = WATERS
   const mesh = new THREE.Mesh(geometry, material)
-  mesh.frustumCulled = false
   mesh.renderOrder = 2
   mesh.raycast = () => null
   let next = 0

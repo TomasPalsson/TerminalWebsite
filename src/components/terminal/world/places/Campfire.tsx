@@ -45,6 +45,16 @@ function staticsOf(camp: THREE.Object3D): { statics: THREE.BufferGeometry; trifl
   return { statics: casting, trifles: small }
 }
 
+/**
+ * The flames, the sparks and the smoke are moved by their shaders, so each is culled by a ball of the fire's own
+ * space that holds all they do: smoke climbs twelve metres in its ten seconds and leans five down the wind.
+ */
+const AIR = new THREE.Sphere(new THREE.Vector3(1.5, 6, 0.5), 9.5)
+const inAir = <T extends THREE.BufferGeometry>(shape: T): T => {
+  shape.boundingSphere = AIR
+  return shape
+}
+
 /** Everything drawn, built once: seven meshes */
 function useFireParts() {
   const scans = useScans()
@@ -57,11 +67,11 @@ function useFireParts() {
       groundMaterial: groundMaterial(burntPicture(camp)),
       coals: coalsGeometry(),
       coalsMaterial: coalsMaterial(),
-      flames: flameGeometry(),
+      flames: inAir(flameGeometry()),
       flameMaterial: flameMaterial(),
-      sparks: sparkGeometry(),
+      sparks: inAir(sparkGeometry()),
       sparkMaterial: sparkMaterial(),
-      smoke: smokeGeometry(),
+      smoke: inAir(smokeGeometry()),
       smokeMaterial: smokeMaterial(),
     }),
     [scans, camp]
@@ -181,9 +191,9 @@ export function Campfire() {
         {p.trifles && <mesh geometry={p.trifles} material={p.heated} receiveShadow />}
         <mesh geometry={p.ground} material={p.groundMaterial} position={[0, 0.045, 0]} renderOrder={1} />
         <mesh geometry={p.coals} material={p.coalsMaterial} />
-        <mesh geometry={p.flames} material={p.flameMaterial} renderOrder={3} frustumCulled={false} />
-        <points geometry={p.sparks} material={p.sparkMaterial} renderOrder={4} frustumCulled={false} />
-        <mesh geometry={p.smoke} material={p.smokeMaterial} renderOrder={5} frustumCulled={false} />
+        <mesh geometry={p.flames} material={p.flameMaterial} renderOrder={3} />
+        <points geometry={p.sparks} material={p.sparkMaterial} renderOrder={4} />
+        <mesh geometry={p.smoke} material={p.smokeMaterial} renderOrder={5} />
       </group>
       <Touches />
     </>

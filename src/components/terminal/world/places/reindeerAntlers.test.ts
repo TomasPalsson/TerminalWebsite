@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
-import { TALL, antlerVertices, antlered, antlers } from './reindeerAntlers'
+import { TALL, antlerVertices, antlered, antlers, crowned } from './reindeerAntlers'
 
 /** A body from the ground to y = 1, an eye near the top of it, and an antler on each side from y = 1.5 to y = 2 */
 function creature(): THREE.BufferGeometry {
@@ -90,5 +90,48 @@ describe('antlers grown for an animal', () => {
       mean.fromBufferAttribute(n, ia).add(b.fromBufferAttribute(n, ib)).add(c.fromBufferAttribute(n, ic))
       expect(face.dot(mean)).toBeGreaterThan(0)
     }
+  })
+})
+
+describe('skin and antlers as one shape', () => {
+  /** A skin packed as a baked one is: whole numbers that stand for fractions, three corners tied to bones 0 to 2 */
+  const skin = () => {
+    const geometry = new THREE.BufferGeometry()
+    geometry.setAttribute('position', new THREE.BufferAttribute(new Int16Array([0, 0, 0, 32767, 0, 0, 0, 32767, 0]), 3, true))
+    geometry.setAttribute('normal', new THREE.BufferAttribute(new Int8Array([0, 0, 127, 0, 0, 127, 0, 0, 127]), 3, true))
+    geometry.setAttribute('uv', new THREE.BufferAttribute(new Uint16Array([0, 0, 65535, 0, 0, 65535]), 2, true))
+    geometry.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint8Array([0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0]), 4))
+    geometry.setAttribute('skinWeight', new THREE.BufferAttribute(new Uint8Array([255, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0]), 4, true))
+    geometry.setIndex([0, 1, 2])
+    return geometry
+  }
+
+  it('keeps the skin as it was and hangs the antlers on one bone', () => {
+    const pair = antlers(1, 0.07) as THREE.BufferGeometry
+    const horn = pair.attributes.position.count
+    const made = crowned(skin(), pair, 7)
+    expect(made.attributes.position.count).toBe(3 + horn)
+    expect(made.attributes.position.getX(1)).toBeCloseTo(1, 4)
+    expect(made.attributes.uv.getY(2)).toBeCloseTo(1, 4)
+    expect(made.attributes.skinIndex.getX(2)).toBe(2)
+    expect(made.attributes.skinWeight.getX(2)).toBeCloseTo(1, 4)
+    for (const i of [3, 3 + horn - 1]) {
+      expect(made.attributes.aBone.getX(i)).toBe(1)
+      expect([made.attributes.skinIndex.getX(i), made.attributes.skinIndex.getY(i)]).toEqual([7, 0])
+      expect([made.attributes.skinWeight.getX(i), made.attributes.skinWeight.getY(i)]).toEqual([1, 0])
+      expect(made.attributes.position.getY(i)).toBeCloseTo(pair.attributes.position.getY(i - 3), 5)
+    }
+    expect(made.attributes.aBone.getX(0)).toBe(0)
+    const index = Array.from(made.index?.array ?? [])
+    expect(index.slice(0, 3)).toEqual([0, 1, 2])
+    expect(index.length).toBe(3 + (pair.index?.count ?? 0))
+    expect(Math.min(...index.slice(3))).toBe(3)
+    expect(Math.max(...index)).toBe(3 + horn - 1)
+  })
+
+  it('makes a skin without antlers all hide', () => {
+    const made = crowned(skin(), null, -1)
+    expect(Array.from(made.attributes.aBone.array)).toEqual([0, 0, 0])
+    expect(made.index?.count).toBe(3)
   })
 })

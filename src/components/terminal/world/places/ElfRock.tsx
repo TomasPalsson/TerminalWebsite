@@ -13,7 +13,7 @@ import { buildElfRock, cornersOfSize, type Rock } from './elfRockBuild'
 import { giftGeometries } from './elfRockGifts'
 import { live, resetLife, useLife } from './elfRockLife'
 import { glowMaterial, levels, setFlow, spriteMaterial } from './elfRockMagic'
-import { elfRockLook } from './elfRockLook'
+import { ROCK_SHARE, elfRockLook } from './elfRockLook'
 import { fernMaterial, frostMaterial, villageMaterial } from './elfRockShaders'
 import { TRUNKS } from './elfRockTrees'
 import { ElfRockTouch } from './elfRockTouch'
@@ -57,32 +57,34 @@ const STONE = new THREE.Vector3(0, 0.08, 2.55)
 /**
  * From this far off the rock is drawn in its lighter skin, the ferns without their glaze of frost, and the village
  * without whatever is under two pixels across on a large screen from where the walker stands (the further, the more
- * is left out). It all comes back a few metres nearer than it went.
+ * is left out). Over the last metres before that the two skins are drawn together and share the pixels out
+ * (`ROCK_SHARE`), so the one thins out as the other fills in.
  */
 const FAR = 60
-const NEARER = 5
+const OVER = 8
 /** Two pixels of a screen 1080 high, as a share of the distance */
 const TWO_PIXELS = 0.0014
 
-type Looks = { look: THREE.Material; frost: THREE.Material }
+type Looks = { look: THREE.Material; lookFar: THREE.Material; frost: THREE.Material }
 
 /** The rock and the frost on the ferns, which are what changes with the distance */
-function RockAndFrost({ built, look, frost: glaze }: { built: Rock } & Looks) {
+function RockAndFrost({ built, look, lookFar, frost: glaze }: { built: Rock } & Looks) {
   const rock = useRef<THREE.Mesh>(null)
+  const rockFar = useRef<THREE.Mesh>(null)
   const frost = useRef<THREE.Mesh>(null)
-  const far = useRef(false)
   useFrame(({ camera }) => {
     const away = Math.hypot(camera.position.x - X, camera.position.z - Z)
-    if (far.current ? away < FAR - NEARER : away > FAR) {
-      far.current = !far.current
-      if (rock.current) rock.current.geometry = far.current ? built.rockFar : built.rock
-      if (frost.current) frost.current.visible = !far.current
-    }
-    built.village.setDrawRange(0, far.current ? cornersOfSize(built, away * TWO_PIXELS) : Infinity)
+    const near = 1 - THREE.MathUtils.smoothstep(away, FAR - OVER, FAR)
+    ROCK_SHARE.value = near
+    if (rock.current) rock.current.visible = near > 0
+    if (rockFar.current) rockFar.current.visible = near < 1
+    if (frost.current) frost.current.visible = near > 0
+    built.village.setDrawRange(0, near > 0 ? Infinity : cornersOfSize(built, away * TWO_PIXELS))
   })
   return (
     <>
       <mesh ref={rock} geometry={built.rock} material={look} receiveShadow />
+      <mesh ref={rockFar} geometry={built.rockFar} material={lookFar} receiveShadow />
       <mesh ref={frost} geometry={built.ferns} material={glaze} />
     </>
   )
@@ -95,6 +97,7 @@ export function ElfRock() {
   const built = useMemo(() => buildElfRock(unitShapes(rocks)), [rocks])
   const gifts = useMemo(() => giftGeometries(), [])
   const look = useMemo(() => elfRockLook(scans, rockPictures(rocks).color), [scans, rocks])
+  const lookFar = useMemo(() => elfRockLook(scans, rockPictures(rocks).color, true), [scans, rocks])
   const materials = useMemo(() => ({ village: villageMaterial(), glow: glowMaterial(), fern: fernMaterial(), frost: frostMaterial(), sprites: spriteMaterial() }), [])
   const group = useRef<THREE.Group>(null)
   const present = useRef<THREE.Group>(null)
@@ -108,7 +111,7 @@ export function ElfRock() {
   }, [])
   // Everything built here is ours to hand back
   useEffect(() => () => [built.rock, built.rockFar, built.village, built.glow, built.ferns, built.sprites, ...gifts].forEach((g) => g.dispose()), [built, gifts])
-  useEffect(() => () => [look, ...Object.values(materials)].forEach((m) => m.dispose()), [look, materials])
+  useEffect(() => () => [look, lookFar, ...Object.values(materials)].forEach((m) => m.dispose()), [look, lookFar, materials])
   useLife(group, STONE, setGift)
   // The gift pops in when it arrives or changes
   useFrame(() => {
@@ -117,7 +120,7 @@ export function ElfRock() {
   })
   return (
     <group ref={group} position={[X, Y0, Z]} rotation={[0, YAW, 0]}>
-      <RockAndFrost built={built} look={look} frost={materials.frost} />
+      <RockAndFrost built={built} look={look} lookFar={lookFar} frost={materials.frost} />
       <mesh geometry={built.village} material={materials.village} receiveShadow />
       <mesh geometry={built.glow} material={materials.glow} />
       <mesh geometry={built.ferns} material={materials.fern} receiveShadow />

@@ -37,6 +37,9 @@ export type Breather = { nose: THREE.Vector3; ahead: THREE.Vector3; speed: numbe
 
 const UP = new THREE.Vector3(0, 1, 0)
 const [side, nostril] = [new THREE.Vector3(), new THREE.Vector3()]
+/** How big a puff gets, metres across: the ball it is culled by is that much wider than the puffs' middles */
+const WIDE = 0.3
+const PUFF = new THREE.Vector3()
 
 /** Breath that smokes in the cold, rising and thinning on the wind */
 export class SteamSim {
@@ -45,6 +48,8 @@ export class SteamSim {
   private age: Float32Array
   private vel: Float32Array
   private last: Float32Array
+  /** All the breath there is lies in this ball, so that none is drawn while it is out of the picture */
+  private readonly ball = new THREE.Sphere()
 
   constructor(horses: number) {
     const n = horses * 2 * PER_NOSTRIL
@@ -53,6 +58,28 @@ export class SteamSim {
     this.last = new Float32Array(horses * 2)
     this.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage))
     this.geometry.setAttribute('aPuff', new THREE.BufferAttribute(new Float32Array(n * 2).fill(1), 2).setUsage(THREE.DynamicDrawUsage))
+    this.geometry.boundingSphere = this.ball
+  }
+
+  /** Puts the ball round the puffs that are in the air: their middle, and as far as the furthest lies from it */
+  private bound(pos: THREE.BufferAttribute) {
+    const { age, ball } = this
+    let live = 0
+    PUFF.set(0, 0, 0)
+    for (let p = 0; p < age.length; p++) {
+      if (age[p] >= LIFE) continue
+      PUFF.x += pos.getX(p)
+      PUFF.y += pos.getY(p)
+      PUFF.z += pos.getZ(p)
+      live += 1
+    }
+    ball.radius = 0
+    if (!live) return
+    ball.center.copy(PUFF).divideScalar(live)
+    for (let p = 0; p < age.length; p++) {
+      if (age[p] < LIFE) ball.radius = Math.max(ball.radius, ball.center.distanceTo(PUFF.fromBufferAttribute(pos, p)))
+    }
+    ball.radius += WIDE
   }
 
   /** Moves every puff on, and lets each horse that is breathing out start new ones */
@@ -72,6 +99,7 @@ export class SteamSim {
     })
     pos.needsUpdate = true
     puff.needsUpdate = true
+    this.bound(pos)
   }
 
   /** One puff: ages, is born again at the nostril if it is time, drifts */
@@ -98,5 +126,5 @@ export class SteamSim {
 }
 
 export function Steam({ sim }: { sim: SteamSim }) {
-  return <points geometry={sim.geometry} material={sim.material} frustumCulled={false} renderOrder={5} />
+  return <points geometry={sim.geometry} material={sim.material} renderOrder={5} />
 }

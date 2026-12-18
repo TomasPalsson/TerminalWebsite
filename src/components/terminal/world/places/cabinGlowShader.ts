@@ -11,7 +11,7 @@ const SMOKE_PLACE = /* glsl */ `
   // Where a puff is, and how wide: it climbs, the wind leans it over and it spreads as it goes
   vec4 smokePlace(vec4 seed, out float age) {
     age = fract(uTime / ${SMOKE_LIFE.toFixed(1)} + seed.x);
-    float gust = 0.75 + 0.25 * sin(uTime * 0.13 + 1.0) + 0.12 * sin(uTime * 0.41);
+    float gust = (0.75 + 0.25 * sin(uTime * 0.13 + 1.0) + 0.12 * sin(uTime * 0.41)) * (0.55 + 0.45 * uWind);
     vec2 wind = vec2(1.0, 0.3) * gust;
     vec3 at = vec3(${STOVE.x.toFixed(2)}, 5.5, ${STOVE.z.toFixed(2)});
     at.y += age * 4.6 * (1.0 - age * 0.35);
@@ -25,7 +25,7 @@ export const VERT = /* glsl */ `
   attribute float aKind;
   attribute vec4 aA;
   attribute vec4 aB;
-  uniform float uTime;
+  uniform float uTime, uWind;
   varying vec2 vUv;
   varying float vKind;
   varying float vAge;

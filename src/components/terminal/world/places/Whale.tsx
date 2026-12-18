@@ -42,10 +42,17 @@ function seat(mesh: THREE.InstancedMesh, time: number, shown: number) {
   mesh.instanceMatrix.needsUpdate = true
 }
 
+/** The shader bends the whale and throws its flukes about, so it is culled by a ball half as wide again as the whale lying straight */
+function withRoom(shape: THREE.BufferGeometry): THREE.BufferGeometry {
+  shape.computeBoundingSphere()
+  if (shape.boundingSphere) shape.boundingSphere.radius *= 1.5
+  return shape
+}
+
 /** The humpback in the fjord, the moment people will tell others about, and the eiders by the beach */
 export function Whale() {
   const model = useCreature('whale')
-  const geometry = useMemo(() => dressWhale(plainGeometry(meshesOf(model.scene)[0])), [model])
+  const geometry = useMemo(() => withRoom(dressWhale(plainGeometry(meshesOf(model.scene)[0]))), [model])
   const material = useMemo(() => whaleMaterial(meshesOf(model.scene)[0].material as THREE.MeshStandardMaterial), [model])
   const duck = useCreature('eider')
   const ducks = useMemo(() => plainGeometry(meshesOf(duck.scene)[0]), [duck])
@@ -105,7 +112,7 @@ export function Whale() {
   return (
     <>
       <group ref={body}>
-        <mesh geometry={geometry} material={material} frustumCulled={false} />
+        <mesh geometry={geometry} material={material} />
       </group>
       <instancedMesh ref={eiders} args={[ducks, duckSkin, EIDERS]} />
       <primitive object={spray.points} />

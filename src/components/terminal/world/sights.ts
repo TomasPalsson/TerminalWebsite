@@ -1,5 +1,7 @@
 import { SITE } from './places/churchLayout'
 import { ANCHOR } from './places/fishingBoatSwell'
+import { LIP } from './places/fossLayout'
+import { SITE as GEYSER } from './places/geyserLayout'
 import { BLUFF } from './places/puffinsLayout'
 import { ROCK } from './places/eagleRock'
 import { ROOST } from './places/swansLayout'
@@ -16,4 +18,6 @@ export const SIGHTS: readonly Sight[] = [
   { x: ANCHOR.x, z: ANCHOR.z, name: 'Fishing boat' },
   { x: ROOST.x, z: ROOST.z, name: 'Whooper swans' },
   { x: ROCK.x, z: ROCK.z, name: "Eagle's rock" },
+  { x: GEYSER.x, z: GEYSER.z, name: 'Geyser' },
+  { x: LIP.x, z: LIP.z, name: 'Waterfall' },
 ]

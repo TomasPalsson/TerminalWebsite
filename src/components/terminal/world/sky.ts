@@ -1,5 +1,7 @@
 import * as THREE from 'three'
 import { SKY_LIB, WIDE_NOISE } from '../skyShaders'
+import { WIND } from './heath'
+import { WEATHER } from './skyLife'
 
 /** Where the moon stands: east of the fjord, a third of the way up */
 export const MOON = new THREE.Vector3(0.62, 0.52, -0.58).normalize()
@@ -7,12 +9,45 @@ export const MOON = new THREE.Vector3(0.62, 0.52, -0.58).normalize()
 const EAST = new THREE.Vector3(0, 1, 0).cross(MOON).normalize()
 const NORTH = MOON.clone().cross(EAST)
 
+/** Metres up at which the shower's cloud lies, as the sky draws it */
+export const CLOUD_BASE = 220
+
+/**
+ * How much cloud hides the sky in a direction, 0 to 1: the veil of thin high cloud that drifts over, and the cloud
+ * a snow shower comes under (a band across the wind, seen from where the camera stands). Needs noise, `uTime`,
+ * `uThrift` and `uWeather` before it. Nothing is worked out on a clear night; under `uThrift` the veil is 2 noise
+ * instead of 4.
+ */
+export const CLOUD_COVER = /* glsl */ `
+  float cloudCover(vec3 d) {
+    float cover = 0.0;
+    float up = max(d.y, 0.0);
+    if (uWeather.x > 0.01) {
+      // Combed out along the wind, as cirrus is
+      vec2 c = d.xz / (up + 0.24) * mat2(${WIND[0].toFixed(2)}, ${(-WIND[1]).toFixed(2)}, ${WIND[1].toFixed(2)}, ${WIND[0].toFixed(2)}) * vec2(0.55, 1.5) + vec2(uTime * 0.016, 0.0);
+      float n = uThrift > 0.5 ? noise(c) * 0.62 + noise(c * 2.6 + 3.1) * 0.38 : fbm(c) * 1.07;
+      cover = smoothstep(0.6 - 0.4 * uWeather.x, 0.9 - 0.3 * uWeather.x, n) * min(1.0, uWeather.x * 1.6);
+    }
+    if (uWeather.y > 0.01) {
+      float along = dot(cameraPosition.xz, vec2(${WIND[0].toFixed(2)}, ${WIND[1].toFixed(2)})) + ${CLOUD_BASE.toFixed(1)} * dot(d.xz, vec2(${WIND[0].toFixed(2)}, ${WIND[1].toFixed(2)})) / max(d.y, 0.02);
+      cover = max(cover, smoothstep(210.0, 90.0, abs(along - uWeather.z)) * min(1.0, uWeather.y * 1.5));
+    }
+    return cover;
+  }
+  /** How hard it snows where the camera stands, 0 to 1: from inside a shower nothing far off is seen */
+  float snowedIn() {
+    return uWeather.y * smoothstep(${WEATHER.shower.half.toFixed(1)}, ${(WEATHER.shower.half * 0.45).toFixed(1)}, abs(dot(cameraPosition.xz, vec2(${WIND[0].toFixed(2)}, ${WIND[1].toFixed(2)})) - uWeather.z));
+  }
+`
+
 /** Sky, stars and far mountains all the way round; shared by the dome and everything that mirrors it */
 export const WORLD_SKY = /* glsl */ `
   #define WORLD
   ${WIDE_NOISE}
   ${SKY_LIB}
   uniform float uStorm, uThrift;
+  uniform vec4 uWeather;
+  ${CLOUD_COVER}
   const vec3 MOON = vec3(${MOON.toArray().map((v) => v.toFixed(5)).join(',')});
 
   const vec3 MOON_EAST = vec3(${EAST.toArray().map((v) => v.toFixed(5)).join(',')});
@@ -22,21 +57,29 @@ export const WORLD_SKY = /* glsl */ `
   const vec3 GALAXY_ALONG = vec3(-0.62470, 0.0, 0.78087);
   const vec3 GALAXY_UP = vec3(-0.19677, 0.96773, -0.15741);
 
-  /** The moon: its face with the seas on it, the glow round it, and the ring that ice in the air draws 22 degrees out */
-  vec3 moonlight(vec3 d) {
+  /**
+   * The moon: its face with the seas on it, the glow round it, and the ring that ice in the air draws 22 degrees
+   * out, plainer the more ice there is. Behind cloud (cover) it is dimmer and wears a corona: a pale disc of light
+   * with a rusty rim, and a faint second ring.
+   */
+  vec3 moonlight(vec3 d, float cover) {
     float c = dot(d, MOON);
     if (c < 0.86) return vec3(0.0);
     float off = acos(min(c, 1.0));
     vec3 col = vec3(0.30, 0.42, 0.60) * (pow(c, 900.0) * 0.55 + pow(c, 60.0) * 0.10);
     float ring = (off - 0.384) / 0.03;
     // Red on the inside of the ring, as the real one is
-    col += mix(vec3(0.34, 0.30, 0.30), vec3(0.24, 0.32, 0.42), smoothstep(-1.0, 1.0, ring)) * exp(-ring * ring) * 0.028;
+    col += mix(vec3(0.34, 0.30, 0.30), vec3(0.24, 0.32, 0.42), smoothstep(-1.0, 1.0, ring)) * exp(-ring * ring) * 0.028 * (0.6 + 1.4 * max(cover, uWeather.w));
+    if (cover > 0.0) {
+      vec2 rim = (off - vec2(0.047, 0.078)) / 0.013;
+      col += cover * (vec3(0.50, 0.58, 0.66) * exp(-off * off / 0.0011) * 0.7 + vec3(0.60, 0.34, 0.16) * exp(-rim.x * rim.x) * 0.32 + vec3(0.16, 0.36, 0.38) * exp(-rim.y * rim.y) * 0.11);
+    }
     float disc = smoothstep(0.0212, 0.0196, off);
     if (disc > 0.0) {
       vec2 face = vec2(dot(d, MOON_EAST), dot(d, MOON_NORTH)) / 0.0205;
       float seas = smoothstep(0.42, 0.62, fbm(face * 1.5 + vec2(4.2, 1.3))) * smoothstep(1.0, 0.5, length(face + vec2(0.15, -0.1)));
       float limb = sqrt(max(0.0, 1.0 - dot(face, face)));
-      col += vec3(0.95, 0.97, 1.0) * disc * (1.0 - 0.6 * seas) * (0.62 + 0.38 * limb) * 2.4;
+      col += vec3(0.95, 0.97, 1.0) * disc * (1.0 - 0.6 * seas) * (0.62 + 0.38 * limb) * 2.4 * (1.0 - 0.5 * cover);
     }
     return col;
   }
@@ -87,30 +130,8 @@ export const WORLD_SKY = /* glsl */ `
     return col;
   }
 
-  /** One now and then; in a storm they rain */
-  vec3 meteors(float az, float el) {
-    vec3 col = vec3(0.0);
-    for (float i = 0.0; i < 3.0; i += 1.0) {
-      float period = mix(11.0 + i * 7.0, 1.6 + i * 0.7, uStorm);
-      float turn = uTime / period + i * 0.37;
-      float n = floor(turn);
-      float k = fract(turn) * period / 0.9;
-      if (k > 1.0) continue;
-      vec2 from = vec2((hash21(vec2(n, i + 2.0)) - 0.5) * 6.2, 0.45 + hash21(vec2(n, i + 5.0)) * 0.7);
-      vec2 way = normalize(vec2(hash21(vec2(n, i + 8.0)) - 0.5, -0.25 - hash21(vec2(n, i + 11.0)) * 0.4));
-      vec2 head = from + way * k * 0.55;
-      vec2 p = vec2(az, el) - head;
-      // The sky's width shrinks towards the top
-      p.x *= cos(el);
-      float behind = clamp(dot(p, -way), 0.0, 0.16);
-      float d = length(p + way * behind);
-      col += vec3(0.85, 1.0, 0.95) * smoothstep(0.0032, 0.0, d) * (1.0 - behind / 0.16) * sin(k * 3.14159) * 3.0;
-    }
-    return col;
-  }
-
   /**
-   * Everything overhead in one direction. whole: 1 for the sky itself; 0 leaves out stars, Milky Way and meteors,
+   * Everything overhead in one direction. whole: 1 for the sky itself; 0 leaves out stars, Milky Way and cloud,
    * for water that is too restless to show them. haze: what far things fade into, that way.
    */
   vec3 night(vec3 d, float whole, out vec3 haze) {
@@ -122,15 +143,21 @@ export const WORLD_SKY = /* glsl */ `
     vec3 col = mix(haze, vec3(0.0022, 0.005, 0.017), smoothstep(0.0, 0.75, up));
     vec3 curtains = aurora(az, up);
     float open = smoothstep(0.04, 0.22, el);
+    float cover = 0.0;
     if (whole > 0.5) {
-      col += starfield(d) * smoothstep(0.05, 0.3, el) * (1.0 - min(0.75, dot(curtains, vec3(0.33))));
-      col += (milkyWay(d) + meteors(az, el)) * open;
+      cover = max(cloudCover(d), snowedIn());
+      col += starfield(d) * smoothstep(0.05, 0.3, el) * (1.0 - min(0.75, dot(curtains, vec3(0.33)))) * (1.0 - cover) * (1.0 - cover);
+      col += milkyWay(d) * open * (1.0 - cover);
     }
-    col += curtains;
+    col += curtains * (1.0 - 0.6 * cover);
+    // Cloud is lit from behind by the moon, most where it stands near it, and takes the colour of the sky's glow
+    if (cover > 0.0) col += cover * (vec3(0.016, 0.022, 0.032) + glow * 0.11 + vec3(0.30, 0.42, 0.60) * (0.012 + 0.11 * pow(max(dot(d, MOON), 0.0), 5.0)));
     vec4 land = range(az, up, haze, glow);
     col = mix(col, land.rgb, land.a);
     if (abs(az) < 1.5) col += town(az, up) * 2.2;
-    col += moonlight(d) * open;
+    // Falling snow hides the far shore
+    if (whole > 0.5 && uWeather.y > 0.01) col = mix(col, vec3(0.030, 0.040, 0.056) + glow * 0.1, snowedIn() * 0.95);
+    col += moonlight(d, cover) * open;
     // The foot of the mountains sinks in mist over the water
     return mix(col, haze, smoothstep(0.03, 0.0, el));
   }

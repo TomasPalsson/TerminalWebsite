@@ -71,11 +71,24 @@ const FRAGMENT = /* glsl */ `#include <emissivemap_fragment>
 `
 
 /**
+ * Far off the rock is drawn from a lighter skin (elfRockBuild's `rockFar`). So that the one is not there one step and
+ * the other the next, the two are drawn together over a few metres and share the pixels out between them: `x` of
+ * this is the share the nearer skin keeps (1 close by, 0 far off). ElfRock.tsx sets it by how far the walker is.
+ */
+export const ROCK_SHARE = { value: 1 }
+/** The same screen-door as the wood's and the cairns': a pixel belongs to the nearer skin when its number is under the share */
+const SHARED = (far: boolean) => /* glsl */ `
+  float doorR = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
+  if (${far ? 'doorR < uRockShare' : 'doorR >= uRockShare'}) discard;
+`
+
+/**
  * What the elf rock itself is drawn with: photographed rock laid over its skin from three sides, coarse for the
  * crags and fine for the grain, the scanned stones (`aLook.z` 1, their place on rocks.glb's picture in xy) with their
- * own picture, then lichen, moss and snow. `rocks` is that picture (stoneSurface's `rockPictures`).
+ * own picture, then lichen, moss and snow. `rocks` is that picture (stoneSurface's `rockPictures`). `far` makes it
+ * the lighter skin's: it takes the pixels the nearer skin leaves.
  */
-export function elfRockLook(scans: Scans, rocks: THREE.Texture): THREE.MeshStandardMaterial {
+export function elfRockLook(scans: Scans, rocks: THREE.Texture, far = false): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.9 })
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
@@ -85,13 +98,14 @@ export function elfRockLook(scans: Scans, rocks: THREE.Texture): THREE.MeshStand
       uRocks: { value: rocks },
       uAuroraTint: worldUniforms.uAuroraTint,
       uTime: worldUniforms.uTime,
+      uRockShare: ROCK_SHARE,
     })
     shader.vertexShader = shader.vertexShader
       .replace('void main() {', 'attribute vec3 aLook;\nvarying vec3 vLook, vObj;\nvoid main() {')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vLook = aLook;\n  vObj = position;')
-    shader.fragmentShader = shader.fragmentShader.replace('void main() {', `${PARS}\nvoid main() {`).replace('#include <emissivemap_fragment>', FRAGMENT)
+    shader.fragmentShader = shader.fragmentShader.replace('void main() {', `${PARS}\nuniform float uRockShare;\nvoid main() {${SHARED(far)}`).replace('#include <emissivemap_fragment>', FRAGMENT)
   }
-  material.customProgramCacheKey = () => 'elf-rock-look'
+  material.customProgramCacheKey = () => `elf-rock-look${far ? '-far' : ''}`
   material.userData.scanned = true
   return material
 }
