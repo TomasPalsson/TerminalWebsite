@@ -1,6 +1,8 @@
 import { createContext } from 'react'
 import { sceneStore, type Place } from '../sceneStore'
 import { preloadCreatures } from './creatures/models'
+import { preloadScans } from './scans'
+import { wantWorld } from './staging'
 
 /** Which of the two a component stands in, so things outside cannot be touched from indoors */
 export const PlaceContext = createContext<Place>('room')
@@ -8,9 +10,14 @@ export const PlaceContext = createContext<Place>('room')
 /** Seconds the screen takes to go black, and to come back */
 export const FADE_SECONDS = 0.45
 
-/** Loads the world's code, textures, shaders and animals; asked for as soon as somebody gets up to walk */
+/**
+ * Loads the world's code, pictures and animals, and has it built out of sight (see Backstage); asked for as soon as
+ * somebody gets up to walk
+ */
 export const loadWorld = () => {
   preloadCreatures()
+  preloadScans()
+  wantWorld()
   return import('./World')
 }
 

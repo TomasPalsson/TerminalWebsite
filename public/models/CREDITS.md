@@ -27,4 +27,7 @@ Baked by `scripts/bake-creatures.mjs` from Sketchfab; simplified, resized and re
 - `world/owlFlying.glb`: "Day 20 - Snowy Owl" by LillyanneTr, CC BY 4.0, https://sketchfab.com/3d-models/745c105544784b9a80bbec49cccd1580
 - `world/raven.glb`: "Crow" by alexanders823, CC BY 4.0, https://sketchfab.com/3d-models/d5a9b0df4da3493688b63ce42c8a83e2
 - `world/gull.glb`: "Seagull" by Dayvable, CC BY 4.0, https://sketchfab.com/3d-models/dc42ffc81c86480e9e7f7752fa134174
-- `world/gullStanding.glb`: "Herring Gull" by cmp_innovation_studio (Carnegie Museum of Natural History), CC BY 4.0, https://sketchfab.com/3d-models/cb1b6006dbb64f5ba321abf27e0f97f9
+- `world/gullStanding.glb`: "Seagull" by MangyMedusa, CC BY 4.0, https://sketchfab.com/3d-models/dd79fddb754f47caa3145e7d184e3e58
+- `world/ptarmigan.glb`: "Ruffed Grouse" by cmp_innovation_studio (Carnegie Museum of Natural History), CC BY 4.0, https://sketchfab.com/3d-models/e0f2d244cdd74403a9a1796eb9951981 (a ruffed grouse standing in for its cousin the rock ptarmigan: turned white, with a black tail and eye stripe, here)
+- `world/cat.glb`: "Bicolor Cat" by kenchoo, CC BY 4.0, https://sketchfab.com/3d-models/e623a618ca344a8393d7ba4d63ec23cf (rebuilt and rigged from "3d modelling my cat: Fripouille" by guillaume bolis, CC BY 4.0)
+- `world/eider.glb`: "King Eider" by cmp_innovation_studio (Carnegie Museum of Natural History), CC BY 4.0, https://sketchfab.com/3d-models/439f390151ee46638d3933af8013449f (named a king eider on its page, the mount is a common eider drake; its tray and legs are cut away, and the hens are the same bird coloured brown here)

@@ -73,9 +73,33 @@
   },
   {
     "file": "gullStanding.glb",
-    "title": "Herring Gull",
+    "title": "Seagull",
+    "author": "MangyMedusa",
+    "licence": "CC BY 4.0",
+    "url": "https://sketchfab.com/3d-models/dd79fddb754f47caa3145e7d184e3e58"
+  },
+  {
+    "file": "ptarmigan.glb",
+    "title": "Ruffed Grouse",
     "author": "cmp_innovation_studio (Carnegie Museum of Natural History)",
     "licence": "CC BY 4.0",
-    "url": "https://sketchfab.com/3d-models/cb1b6006dbb64f5ba321abf27e0f97f9"
+    "url": "https://sketchfab.com/3d-models/e0f2d244cdd74403a9a1796eb9951981",
+    "note": "a ruffed grouse standing in for its cousin the rock ptarmigan: turned white, with a black tail and eye stripe, here"
+  },
+  {
+    "file": "cat.glb",
+    "title": "Bicolor Cat",
+    "author": "kenchoo",
+    "licence": "CC BY 4.0",
+    "url": "https://sketchfab.com/3d-models/e623a618ca344a8393d7ba4d63ec23cf",
+    "note": "rebuilt and rigged from \"3d modelling my cat: Fripouille\" by guillaume bolis, CC BY 4.0"
+  },
+  {
+    "file": "eider.glb",
+    "title": "King Eider",
+    "author": "cmp_innovation_studio (Carnegie Museum of Natural History)",
+    "licence": "CC BY 4.0",
+    "url": "https://sketchfab.com/3d-models/439f390151ee46638d3933af8013449f",
+    "note": "named a king eider on its page, the mount is a common eider drake; its tray and legs are cut away, and the hens are the same bird coloured brown here"
   }
 ]

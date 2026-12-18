@@ -41,6 +41,9 @@ export class DogBody {
   private readonly tail: (THREE.Object3D | undefined)[]
   private readonly spine: THREE.Object3D | undefined
   private coat: THREE.MeshStandardMaterial | undefined
+  /** Every joint that is turned on top of its clip, and where the clip alone last left it */
+  private readonly turned: THREE.Object3D[]
+  private readonly posed: THREE.Quaternion[]
   /** Where the legs are in their round, in turns; only ever counted up here */
   phase = 0
   private doing = ''
@@ -60,6 +63,8 @@ export class DogBody {
     this.neck = ['neck_base_jnt', 'neck_mid_jnt', 'head_jnt'].map(find)
     this.tail = ['tail_1_jnt', 'tail_2_jnt', 'tail_3_jnt', 'tail_4_jnt'].map(find)
     this.spine = find('spine_1_jnt')
+    this.turned = [...this.legs.flat(), ...this.neck, ...this.tail, this.spine].filter((b): b is THREE.Object3D => !!b)
+    this.posed = this.turned.map((bone) => bone.quaternion.clone())
     this.actor.play(CLIP.sit, { fade: 0 })
   }
 
@@ -75,7 +80,10 @@ export class DogBody {
   /** One frame: `floor` is the height of the ground at a point, `time` any running clock in seconds */
   pose(mind: DogMind, dt: number, time: number, floor: (x: number, z: number) => number) {
     this.act(mind)
+    // The mixer leaves a joint alone when its clip has not moved, so last frame's turns are taken off first
+    this.turned.forEach((bone, i) => bone.quaternion.copy(this.posed[i]))
     this.actor.update(dt)
+    this.turned.forEach((bone, i) => this.posed[i].copy(bone.quaternion))
     const [sin, cos] = [Math.sin(mind.heading), Math.cos(mind.heading)]
     const going = smoothstep(0.05, 0.5, mind.speed)
     this.phase += (mind.speed * dt) / strideAt(mind.speed)

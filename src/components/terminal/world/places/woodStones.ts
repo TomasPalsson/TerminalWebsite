@@ -14,25 +14,23 @@ type Look = {
   cap: number
   /** How far up the foot the drift reaches, in metres */
   drift: number
-  skirt: number
   /** How much of the scan's own colour is taken away, and what the rest is tinted: the scans are of warm daylight, the land is basalt at night */
   grey: number
   tint: [number, number, number]
 }
 
 const VERTEX_PARS = /* glsl */ `
-  uniform float uSkirt;
   attribute float aFoot;
   varying float vFoot;
   varying vec3 vAt;
 `
 
-/** How far above the snow a point is: written into a rock when it is laid down, worked out for a stump from how it is sunk */
+/** How far above the snow a point is: written into a rock when it is laid down, into the stump for its size as scanned */
 const VERTEX = /* glsl */ `
   vec4 at4 = vec4(transformed, 1.0);
   #ifdef USE_INSTANCING
     at4 = instanceMatrix * at4;
-    vFoot = (position.y - uSkirt) * length(instanceMatrix[1].xyz);
+    vFoot = aFoot * length(instanceMatrix[1].xyz);
   #else
     vFoot = aFoot;
   #endif
@@ -47,16 +45,18 @@ const SNOW = /* glsl */ `
   float drift = smoothstep(uDrift, uDrift * 0.2, vFoot + (lumps - 0.5) * uDrift * 0.8);
   float snow = max(cap, drift);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))), uGrey) * uTint;
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.9, 0.96) * (0.95 + 0.1 * grain(vAt * 31.0)), snow);
+  // At the very foot the snow is the drift round a thing, which should not stand out from the snow it lies on
+  float lying = 1.0 - smoothstep(0.04, 0.1, vFoot);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.9, 0.96) * (0.95 + 0.1 * grain(vAt * 31.0)) * (1.0 - 0.1 * lying), snow);
   roughnessFactor = mix(roughnessFactor, 0.85, snow);
   normal = normalize(mix(normal, normalize(vNormal), snow * 0.8));
 `
 
 /** The scan's own colours and surface, darkened to a winter night, with snow lying on it */
-function snowed(from: THREE.MeshStandardMaterial, { cap, drift, skirt, grey, tint }: Look, key: string): THREE.MeshStandardMaterial {
+function snowed(from: THREE.MeshStandardMaterial, { cap, drift, grey, tint }: Look, key: string): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({ map: from.map, normalMap: from.normalMap, roughness: 0.92 })
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { uAuroraTint: worldUniforms.uAuroraTint, uSkirt: { value: skirt }, uCap: { value: cap }, uDrift: { value: drift }, uGrey: { value: grey }, uTint: { value: new THREE.Vector3(...tint) } })
+    Object.assign(shader.uniforms, { uAuroraTint: worldUniforms.uAuroraTint, uCap: { value: cap }, uDrift: { value: drift }, uGrey: { value: grey }, uTint: { value: new THREE.Vector3(...tint) } })
     shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${VERTEX_PARS}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${VERTEX}`)
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\nuniform vec3 uAuroraTint;\nuniform float uCap;\nuniform float uDrift;\nuniform float uGrey;\nuniform vec3 uTint;\nvarying float vFoot;\nvarying vec3 vAt;\n${GRAIN}`)
@@ -65,7 +65,7 @@ function snowed(from: THREE.MeshStandardMaterial, { cap, drift, skirt, grey, tin
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
-        totalEmissiveRadiance += diffuseColor.rgb * mix(vec3(0.16, 0.18, 0.23), vec3(0.075, 0.095, 0.14) + uAuroraTint * 0.07, snow);`
+        totalEmissiveRadiance += diffuseColor.rgb * mix(vec3(0.16, 0.18, 0.23), mix(vec3(0.075, 0.095, 0.14) + uAuroraTint * 0.07, uAuroraTint * 0.085, lying), snow);`
       )
   }
   material.customProgramCacheKey = () => `stone-${key}`
@@ -133,22 +133,71 @@ export function rockGeometry(shapes: THREE.BufferGeometry[], rocks: Rock[]): THR
 
 /** The scanned rocks of one part of the land, as a single mesh */
 export function rocksMesh(model: THREE.Object3D, rocks: Rock[]): THREE.Mesh {
-  const mesh = new THREE.Mesh(rockGeometry(unitShapes(model), rocks), snowed(skinOf(model), { cap: 0.42, drift: 0.2, skirt: 0, grey: 0.7, tint: [1.5, 1.6, 1.85] }, 'rocks'))
+  const mesh = new THREE.Mesh(rockGeometry(unitShapes(model), rocks), snowed(skinOf(model), { cap: 0.42, drift: 0.2, grey: 0.7, tint: [1.5, 1.6, 1.85] }, 'rocks'))
   mesh.castShadow = mesh.receiveShadow = true
   return mesh
 }
 
-/** Where a stump stands and how big: the scan's skirt of forest floor goes under the ground */
+/**
+ * Where a stump stands and how big: the scan's skirt of forest floor goes under the ground, and the whole of it leans
+ * with the land (its sides stay upright), so the drift at its foot lies on the snow all the way round.
+ */
 export function stumpMatrix(stump: Stump, into: THREE.Matrix4): THREE.Matrix4 {
   const { q, e, p, s } = SCRATCH
   const wide = stump.radius / STUMP_RADIUS
   const tall = wide * stump.tall
-  return into.compose(p.set(stump.x, groundAt(stump.x, stump.z) - STUMP_SKIRT * tall, stump.z), q.setFromEuler(e.set(0, stump.yaw, 0)), s.set(wide, tall, wide))
+  into.compose(p.set(0, -STUMP_SKIRT * tall, 0), q.setFromEuler(e.set(0, stump.yaw, 0)), s.set(wide, tall, wide))
+  const [slopeX, slopeZ] = slopeAt(stump.x, stump.z)
+  const m = into.elements
+  for (let column = 0; column < 16; column += 4) m[column + 1] += slopeX * m[column] + slopeZ * m[column + 2]
+  return into.setPosition(stump.x, groundAt(stump.x, stump.z) + m[13], stump.z)
+}
+
+/** What is made of the scan: where its wood begins, how much taller that stands, where it is sawn off, and the drift */
+const STUMP_SHAPE = { wood: 0.27, waist: 0.86, stretch: 1.5, cut: 0.46, drift: 0.035, rim: 0.1, reach: 1.25 }
+const smooth = THREE.MathUtils.smoothstep
+
+/**
+ * The scan is a low rotten stump on a wide mound of forest floor. Here the wood is stood up until its sides are bark
+ * and sawn off level to carry a cap of snow, and the mound is pressed into a low drift that runs out, wider than it
+ * was, to end under the snow around it. `aFoot` says how far above the drift each point is, in the scan's measure.
+ */
+export function stumpShape(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  const { wood, waist, stretch, cut, drift, rim, reach } = STUMP_SHAPE
+  const at = g.attributes.position
+  const foot = new Float32Array(at.count)
+  for (let i = 0; i < at.count; i++) {
+    const [x, y, z] = [at.getX(i), at.getY(i), at.getZ(i)]
+    if (y >= wood) {
+      const level = STUMP_SKIRT + (Math.min(y, cut) + Math.max(0, y - cut) * 0.12 - STUMP_SKIRT) * stretch
+      const draw = THREE.MathUtils.lerp(waist, 1, smooth(y, wood, cut))
+      at.setXYZ(i, x * draw, level, z * draw)
+      foot[i] = level - STUMP_SKIRT - drift
+    } else {
+      const out = smooth(Math.hypot(x, z), 0.38, 0.8)
+      const draw = THREE.MathUtils.lerp(waist, reach, out)
+      at.setXYZ(i, x * draw, STUMP_SKIRT + drift * (1 - out) ** 2 - rim * out, z * draw)
+      foot[i] = -drift
+    }
+  }
+  g.setAttribute('aFoot', new THREE.BufferAttribute(foot, 1))
+  g.computeVertexNormals()
+  // The drift is lit as the snow around it is, not as the few flat faces it is made of
+  const normal = g.attributes.normal
+  for (let i = 0; i < at.count; i++) {
+    if (foot[i] >= 0) continue
+    const lean = 0.3 / Math.max(Math.hypot(at.getX(i), at.getZ(i)), 0.3)
+    SCRATCH.v.set(at.getX(i) * lean, 1, at.getZ(i) * lean).normalize()
+    normal.setXYZ(i, SCRATCH.v.x, SCRATCH.v.y, SCRATCH.v.z)
+  }
+  g.computeBoundingBox()
+  g.computeBoundingSphere()
+  return g
 }
 
 /** Every stump, as instances of the one scanned */
 export function stumpsMesh(model: THREE.Object3D, stumps: Stump[]): THREE.InstancedMesh {
-  const mesh = new THREE.InstancedMesh(plainGeometry(meshesOf(model)[0]), snowed(skinOf(model), { cap: 0.72, drift: 0.07, skirt: STUMP_SKIRT, grey: 0.35, tint: [1.5, 1.45, 1.5] }, 'stump'), stumps.length)
+  const mesh = new THREE.InstancedMesh(stumpShape(plainGeometry(meshesOf(model)[0])), snowed(skinOf(model), { cap: 0.72, drift: 0.08, grey: 0.35, tint: [1.5, 1.45, 1.5] }, 'stump'), stumps.length)
   stumps.forEach((stump, i) => mesh.setMatrixAt(i, stumpMatrix(stump, SCRATCH.m)))
   mesh.instanceMatrix.needsUpdate = true
   mesh.computeBoundingSphere()

@@ -9,14 +9,16 @@ import { Actor } from '../creatures/actor'
 import { meshesOf, plainGeometry, useCreature } from '../creatures/models'
 import { birdMaterial, type Neck } from './birdsLook'
 import type { Perch } from './woodLayout'
+import { flyingCoat } from './woodOwlCoat'
 import { OwlRig } from './woodOwlRig'
 
+/** The flying model's material for its eyes, by the name it came with */
+const EYES = 'Eyes'
 const HIT_SIZE: [number, number, number] = [0.5, 0.7, 0.5]
 /** Where the scanned owl's head sits on its shoulders, in its own metres: toes at 0 */
 const NECK: Neck = { y: 0.27, soft: 0.04, x: 0.01, z: 0.06 }
-/** A snowy owl is the palest thing in the wood: the sky's light shows on it. The drawn bird is whiter than the scanned one, so it is lifted less. */
+/** A snowy owl is the palest thing in the wood: the sky's light shows on it */
 const PALE = { rim: 0.3, lift: 0.14 }
-const PALE_FLYING = { rim: 0.25, lift: 0.05 }
 
 type Model = { scene: THREE.Object3D; animations: THREE.AnimationClip[] }
 
@@ -28,7 +30,9 @@ function makeBodies(sitting: Model, onTheWing: Model) {
   still.castShadow = true
   const flying = new Actor(onTheWing)
   const feathers = meshesOf(flying.root).map((mesh) => {
-    mesh.material = birdMaterial(mesh.material as THREE.Material, PALE_FLYING).material
+    // Its feathers are recoloured to the scan's; its eyes are left as they were drawn
+    const drawn = mesh.material as THREE.Material
+    mesh.material = drawn.name === EYES ? birdMaterial(drawn, PALE).material : flyingCoat(drawn, PALE)
     return mesh.material
   })
   return { bodies: { still, head, flying, beat: onTheWing.animations[0].name }, materials: [material, ...feathers] }

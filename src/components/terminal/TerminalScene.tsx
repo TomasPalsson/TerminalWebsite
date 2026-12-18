@@ -32,16 +32,13 @@ import { Duck } from './RoomCritters'
 import { WallClock } from './RoomGadgets'
 import { Confetti, Disco, FloatGroup, RoomLights, XRay } from './RoomEffects'
 import WalkControls from './WalkControls'
-import { loadWorld } from './world/place'
+import { Backstage } from './world/Backstage'
 import { ThumbWalk } from './world/ThumbWalk'
 import FilmRig from './FilmRig'
 import { TouchWorld } from './touch/TouchWorld'
 import { useProfile } from '../../hooks/useProfile'
 import { DEFAULT_CAMERA_CONFIG } from '../../types/terminal3d'
 import type { TerminalSceneProps, CameraConfig } from '../../types/terminal3d'
-
-/** Only fetched by those who go through the door */
-const World = React.lazy(loadWorld)
 
 const subscribeNoop = () => () => {}
 
@@ -180,11 +177,7 @@ function SceneContent({
         </XRay>
         <Disco on={party && indoors} />
       </group>
-      {!indoors && (
-        <Suspense fallback={null}>
-          <World />
-        </Suspense>
-      )}
+      <Backstage />
       <Confetti />
       <CameraRig config={cameraConfig} ready={ready} />
       <WalkControls />

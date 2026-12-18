@@ -30,10 +30,14 @@ lists the makers (also `public/models/CREDITS.md`, `public/audio/world/CREDITS.m
 - **Provenance to glance at**: the horse has leftover object names `horse-shire-tail-print` (a 3D-print file of
   unknown origin may be inside it); the crow's material is named `M_Crow`. Both judged fine, neither proven.
   Still do not use "Fox-rigged" (`b8a7c0e7...`) or the "Henry" horse (looks like a re-uploaded shop asset).
-- **Known rough edges**: hooves slide about a quarter at full tolt; the flying owl is a different, whiter model than
-  the sitting scan; the standing gull is a brown young bird with no feet; the stump's snow skirt looks like a fringe;
-  the black sheep is nearly a silhouette in shadow; dog.glb is 830 kB (five clips), everything else under 420 kB.
-  Models are 3.1 MB and recordings 1.1 MB in all.
+- **Second wave**: ptarmigans on the slope towards the star hill (`places/Ptarmigans.tsx`: a museum grouse scan
+  turned white in the shader, they flush when walked up on), a farm cat (`places/Cat.tsx`, kenchoo; one clip, the
+  rest of its poses are made in code), real eiders on the fjord (museum scan, hens recoloured), an adult standing
+  gull (MangyMedusa), dark sheep lifted, stumps reshaped, the flying owl coloured like the sitting one.
+- **Known rough edges**: horses' fore hooves still step about 29% short at the tolt (hind are close now); the cat's
+  sit is only passable from the side and its walk and leap were never seen moving; ptarmigan wings are flat sheets;
+  the flying owl keeps its cartoon eyes; dog.glb is 830 kB (five clips), everything else under 420 kB.
+  Models are 3.4 MB and recordings 1.1 MB in all.
 
 ## Never checked
 - Nobody has listened to any sound or music, the new recordings included: they were picked by spectrum and their
@@ -45,10 +49,12 @@ lists the makers (also `public/models/CREDITS.md`, `public/audio/world/CREDITS.m
 
 ## Open questions for Tómas
 - Muncher and Blocks look a lot like Pac-Man and Tetris. Restyle, drop or keep?
-- The door takes about 3 s to open, nearly all of it building shapes. Building them while walking indoors would hide it.
+- The world is now built and its shaders compiled behind the door while somebody walks indoors (`world/Backstage.tsx`,
+  see the world's README). What is left at the door is the first picture (sending shapes and textures to the graphics
+  card), which has only been timed on a machine without one. Time it on a real one with `recheck/door.mjs`.
 
 ## Commands
-- `npx tsc --noEmit && npm run lint && npx vitest run && npm run build` (1349 tests; lint has 74 warnings, 0 errors)
+- `npx tsc --noEmit && npm run lint && npx vitest run && npm run build` (1410 tests; lint has 74 warnings, 0 errors)
 - `scripts/recheck/README.md`: scripts that walk through it all in a real browser and photograph it
 - `node scripts/score/render.mjs [night]` renders the music (needs ffmpeg)
 

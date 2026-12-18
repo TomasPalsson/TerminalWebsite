@@ -1,0 +1,227 @@
+/**
+ * The farm cat's mind. It sits in one of its spots and watches whoever walks by, and now and then gets up, strolls
+ * to another and sits down there; one of them is up on a hay bale, which it leaps onto. A stroke makes it purr and
+ * push its back up into the hand. Pure numbers: the body that shows it is catBody.ts.
+ */
+import type { Pt, Spot } from './catSpots'
+
+export type CatMood = 'sit' | 'walk' | 'leap'
+export type CatEvent = 'purr'
+
+/** What the body needs to know to draw the cat */
+export type CatState = {
+  x: number
+  z: number
+  /** Which way the body points, radians about y: 0 is +z */
+  heading: number
+  /** Metres a second over the ground */
+  speed: number
+  /** Metres above the ground under it: on a perch, or in the air */
+  lift: number
+  /** 0 standing … 1 sat down */
+  sit: number
+  /** 0..1 back pushed up under a hand */
+  arch: number
+  /** Nose up by this much while leaping, radians */
+  pitch: number
+  /** 0..1 through the air: legs stretched */
+  air: number
+  /** 0..1 how hard the tip of the tail is flicking */
+  flick: number
+  /** Where the head would like to look: a turn from the body's heading and a lift, radians */
+  look: { yaw: number; pitch: number }
+}
+
+/** Keeps a step out of walls and the fold: given where it was and where it wants to be, says where it gets to */
+export type Step = (from: Pt, to: Pt) => Pt
+
+/** Metres a second at a stroll */
+export const STROLL = 0.75
+/** Seconds a leap onto or off a perch takes, and how far over the straight line it rises, metres */
+export const LEAP = { time: 0.55, over: 0.28 }
+/** Seconds of purring from one stroke */
+export const PURR = 5
+/** It sits this long in one place, seconds: at least the first, at most the sum */
+const STAY = [20, 35]
+/** Whoever is nearer than this is watched */
+const SEEN = 16
+const TURN = 4
+const ARRIVED = 0.06
+/** The neck turns this far and no further, radians */
+export const NECK = 1.35
+
+const angleDiff = (a: number, b: number) => Math.atan2(Math.sin(a - b), Math.cos(a - b))
+const approach = (from: number, to: number, step: number) => (Math.abs(to - from) <= step ? to : from + Math.sign(to - from) * step)
+const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
+
+export class CatMind implements CatState {
+  x: number
+  z: number
+  heading: number
+  speed = 0
+  lift: number
+  sit = 1
+  arch = 0
+  pitch = 0
+  air = 0
+  flick = 0
+  look = { yaw: 0, pitch: 0 }
+  mood: CatMood = 'sit'
+  /** Seconds of purring left */
+  purring = 0
+  readonly events: CatEvent[] = []
+  /** Index of the spot it is at or on its way to; −1 where it gave up and sat down on the way */
+  spot: number
+  private timer: number
+  private twitch = 2
+  private stuck = 0
+  /** A leap in the middle: from, to, and how far through, 0..1 */
+  private jump: { from: Pt & { lift: number }; to: Pt & { lift: number }; t: number; then: CatMood } | null = null
+
+  constructor(private readonly spots: readonly Spot[], private readonly random: () => number = Math.random, start = 0) {
+    const home = spots[start]
+    this.spot = start
+    this.x = home.x
+    this.z = home.z
+    this.heading = home.heading
+    this.lift = home.up ?? 0
+    this.timer = this.stay()
+  }
+
+  private stay(): number {
+    return STAY[0] + this.random() * STAY[1]
+  }
+
+  /** What it has said since this was last asked, and forgets it */
+  said(): CatEvent[] {
+    return this.events.splice(0)
+  }
+
+  /** A hand along its back: it purrs, and stays where it is a while longer */
+  stroke() {
+    if (this.mood === 'leap') return
+    this.purring = PURR
+    this.timer = Math.max(this.timer, PURR + 3)
+    this.events.push('purr')
+  }
+
+  update(dt: number, visitor: Pt, step: Step) {
+    this.timer -= dt
+    this.purring = Math.max(0, this.purring - dt)
+    this.arch = approach(this.arch, this.purring > 0.6 ? 1 : 0, dt * 2)
+    if (this.mood === 'sit') this.sitting(dt)
+    else if (this.mood === 'walk') this.walking(dt, step)
+    else this.leaping(dt)
+    this.watch(visitor, dt)
+    this.tail(visitor, dt)
+  }
+
+  private sitting(dt: number) {
+    this.speed = 0
+    const home = this.spots[this.spot]
+    if (home) this.heading += clamp(angleDiff(home.heading, this.heading), -2.5 * dt, 2.5 * dt)
+    const turned = !home || Math.abs(angleDiff(home.heading, this.heading)) < 0.3
+    if (this.timer > 0 || this.purring > 0) {
+      // A stroked cat that was on its feet stays on them, pushing up into the hand
+      if (turned && this.purring === 0) this.sit = approach(this.sit, 1, dt * 1.4)
+      return
+    }
+    // Up on its feet first, then off
+    this.sit = approach(this.sit, 0, dt * 2.6)
+    if (this.sit > 0) return
+    const from = this.spots[this.spot]
+    let next = Math.floor(this.random() * (this.spots.length - 1))
+    if (next >= this.spot && this.spot >= 0) next += 1
+    this.spot = next
+    if (from?.foot) this.leapTo({ ...from.foot, lift: 0 }, 'walk')
+    else this.mood = 'walk'
+  }
+
+  /** Where its feet are headed: a perch is walked up to at its foot */
+  private get goal(): Pt {
+    const spot = this.spots[this.spot]
+    return spot.foot ?? spot
+  }
+
+  private walking(dt: number, step: Step) {
+    const goal = this.goal
+    const left = Math.hypot(goal.x - this.x, goal.z - this.z)
+    if (left < ARRIVED) return this.arrive()
+    // Stops under a hand, and waits for it to finish
+    const want = this.purring > 0 ? 0 : Math.min(STROLL, Math.max(0.2, left * 2))
+    this.speed = approach(this.speed, want, dt * 2.5)
+    this.heading += clamp(angleDiff(Math.atan2(goal.x - this.x, goal.z - this.z), this.heading), -TURN * dt, TURN * dt)
+    const reach = Math.min(this.speed * dt, left)
+    const got = step(this, { x: this.x + Math.sin(this.heading) * reach, z: this.z + Math.cos(this.heading) * reach })
+    const made = Math.hypot(got.x - this.x, got.z - this.z)
+    this.x = got.x
+    this.z = got.z
+    this.stuck = reach > 1e-4 && made < reach * 0.3 ? this.stuck + dt : 0
+    if (this.stuck < 1.2) return
+    // Something in the way: as good a place to sit as any, for a little while
+    this.stuck = 0
+    this.spot = -1
+    this.mood = 'sit'
+    this.timer = 6 + this.random() * 8
+  }
+
+  private arrive() {
+    const spot = this.spots[this.spot]
+    this.speed = 0
+    if (spot.foot) return this.leapTo({ x: spot.x, z: spot.z, lift: spot.up ?? 0 }, 'sit')
+    this.mood = 'sit'
+    this.timer = this.stay()
+  }
+
+  private leapTo(to: Pt & { lift: number }, then: CatMood) {
+    this.jump = { from: { x: this.x, z: this.z, lift: this.lift }, to, t: 0, then }
+    this.mood = 'leap'
+    this.speed = 0
+  }
+
+  private leaping(dt: number) {
+    const jump = this.jump
+    if (!jump) return
+    const { from, to } = jump
+    // It turns to face the way it is going before its feet leave the ground
+    const bearing = Math.atan2(to.x - from.x, to.z - from.z)
+    const off = angleDiff(bearing, this.heading)
+    if (jump.t === 0 && Math.abs(off) > 0.15) return void (this.heading += clamp(off, -TURN * dt, TURN * dt))
+    jump.t = Math.min(1, jump.t + dt / LEAP.time)
+    const t = jump.t
+    this.x = from.x + (to.x - from.x) * t
+    this.z = from.z + (to.z - from.z) * t
+    this.lift = from.lift + (to.lift - from.lift) * t + LEAP.over * 4 * t * (1 - t)
+    this.air = Math.sin(Math.PI * t)
+    const rise = to.lift - from.lift + LEAP.over * 4 * (1 - 2 * t)
+    this.pitch = Math.atan2(rise, Math.hypot(to.x - from.x, to.z - from.z)) * this.air
+    if (t < 1) return
+    this.lift = to.lift
+    this.pitch = 0
+    this.air = 0
+    this.jump = null
+    this.mood = jump.then
+    this.timer = this.stay()
+  }
+
+  /** The head follows whoever is about; a cat sat down looks up at somebody standing over it */
+  private watch(visitor: Pt, dt: number) {
+    const [dx, dz] = [visitor.x - this.x, visitor.z - this.z]
+    const away = Math.hypot(dx, dz)
+    const seen = away < SEEN && this.mood !== 'leap'
+    const yaw = seen ? clamp(angleDiff(Math.atan2(dx, dz), this.heading), -NECK, NECK) : 0
+    const pitch = seen ? clamp(Math.atan2(1.3 - this.lift, Math.max(away, 0.5)) - 0.1, -0.3, 0.7) : 0
+    this.look.yaw = approach(this.look.yaw, yaw, dt * 3)
+    this.look.pitch = approach(this.look.pitch, pitch, dt * 2)
+  }
+
+  /** The tip of the tail flicks every few seconds, more often with somebody close */
+  private tail(visitor: Pt, dt: number) {
+    this.flick = approach(this.flick, 0, dt * 1.6)
+    this.twitch -= dt
+    if (this.twitch > 0) return
+    const near = Math.hypot(visitor.x - this.x, visitor.z - this.z) < 6
+    this.twitch = (near ? 1.2 : 2.5) + this.random() * (near ? 2 : 5)
+    this.flick = 1
+  }
+}

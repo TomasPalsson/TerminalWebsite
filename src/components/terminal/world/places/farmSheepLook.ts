@@ -24,15 +24,24 @@ export function markBare(mesh: THREE.SkinnedMesh) {
 
 const TINT = /* glsl */ `
   #include <map_fragment>
+  vec3 fleeceTexel = diffuseColor.rgb;
   diffuseColor.rgb *= mix(uWool, uSkin, smoothstep(0.25, 0.75, vBare));
 `
 
-/** Fleece catches the sky: lifted a little where it faces up, and a soft edge of light round the outline */
+/** How much extra night lift a coat this dark gets: none for a white fleece, all of it for a black one */
+export const darkLift = (wool: readonly number[]) => 1 - THREE.MathUtils.smoothstep(0.2126 * wool[0] + 0.7152 * wool[1] + 0.0722 * wool[2], 0.1, 0.6)
+
+/**
+ * Fleece catches the sky: lifted a little where it faces up, and a soft edge of light round the outline. A dark
+ * fleece would stay a silhouette under that, so it also gets the locks of the wool drawn in faint sky light.
+ */
 const FLEECE = /* glsl */ `
   #include <emissivemap_fragment>
   float skyFacing = max(dot(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz)), 0.0);
   float edge = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 2.5) * (1.0 - smoothstep(0.25, 0.75, vBare));
   totalEmissiveRadiance += (diffuseColor.rgb + 0.01) * vec3(0.4, 0.55, 0.8) * (0.07 + 0.13 * skyFacing + 0.14 * edge);
+  float locks = dot(fleeceTexel, vec3(0.333));
+  totalEmissiveRadiance += vec3(0.4, 0.55, 0.8) * locks * locks * uDark * (0.11 + 0.12 * skyFacing + 0.1 * edge);
 `
 
 function dress(shader: THREE.WebGLProgramParametersWithUniforms) {
@@ -40,7 +49,7 @@ function dress(shader: THREE.WebGLProgramParametersWithUniforms) {
     .replace('#include <common>', '#include <common>\nattribute float aBare;\nvarying float vBare;')
     .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vBare = aBare;')
   shader.fragmentShader = shader.fragmentShader
-    .replace('#include <common>', '#include <common>\nuniform vec3 uWool, uSkin;\nvarying float vBare;')
+    .replace('#include <common>', '#include <common>\nuniform vec3 uWool, uSkin;\nuniform float uDark;\nvarying float vBare;')
     .replace('#include <map_fragment>', TINT)
     .replace('#include <emissivemap_fragment>', FLEECE)
 }
@@ -48,7 +57,7 @@ function dress(shader: THREE.WebGLProgramParametersWithUniforms) {
 /** One sheep's coat: the model's own maps, coloured for this sheep. All eight share one shader. */
 export function coat(maps: Pick<THREE.MeshStandardMaterial, 'map' | 'normalMap'>, breed: Breed): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({ map: maps.map, normalMap: maps.normalMap, roughness: 0.92, metalness: 0 })
-  const colours = { uWool: { value: new THREE.Color(...breed.wool) }, uSkin: { value: new THREE.Color(...breed.skin) } }
+  const colours = { uWool: { value: new THREE.Color(...breed.wool) }, uSkin: { value: new THREE.Color(...breed.skin) }, uDark: { value: darkLift(breed.wool) } }
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, colours)
     dress(shader)

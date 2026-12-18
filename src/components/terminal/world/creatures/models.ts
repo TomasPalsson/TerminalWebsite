@@ -2,7 +2,7 @@ import { useGLTF } from '@react-three/drei'
 import * as THREE from 'three'
 
 /** The animals fetched for the world: see scripts/creatures.mjs for where each comes from and how it is baked */
-export const CREATURES = ['whale', 'fox', 'sheep', 'dog', 'seal', 'horse', 'rocks', 'stump', 'owl', 'owlFlying', 'raven', 'gull', 'gullStanding'] as const
+export const CREATURES = ['whale', 'fox', 'sheep', 'dog', 'seal', 'horse', 'rocks', 'stump', 'owl', 'owlFlying', 'raven', 'gull', 'gullStanding', 'cat', 'eider', 'ptarmigan'] as const
 export type CreatureName = (typeof CREATURES)[number]
 
 const fileOf = (name: CreatureName) => `/models/world/${name}.glb`

@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import { BREEDS } from './farmSheepGait'
-import { coat, hornsGeometry, markBare } from './farmSheepLook'
+import { coat, darkLift, hornsGeometry, markBare } from './farmSheepLook'
 
 describe('horns', () => {
   const horns = hornsGeometry()
@@ -52,5 +52,13 @@ describe('a coat', () => {
     const [white, black] = [coat({ map: null, normalMap: null }, BREEDS[0]), coat({ map: null, normalMap: null }, BREEDS[7])]
     expect(white).not.toBe(black)
     expect(white.customProgramCacheKey()).toBe(black.customProgramCacheKey())
+  })
+
+  it('lifts a dark fleece out of the night and leaves a white one alone', () => {
+    expect(darkLift(BREEDS[0].wool)).toBe(0)
+    expect(darkLift(BREEDS[2].wool)).toBe(0)
+    expect(darkLift(BREEDS[7].wool)).toBeGreaterThan(0.95)
+    expect(darkLift(BREEDS[3].wool)).toBeGreaterThan(0.2)
+    expect(darkLift(BREEDS[3].wool)).toBeLessThan(darkLift(BREEDS[7].wool))
   })
 })

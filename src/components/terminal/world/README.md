@@ -29,3 +29,20 @@ that give colour. Scale: eyes are 1.62 m above the ground.
 `terrain.ts` one height function that everything asks · `colliders.ts` solids, decks, the water's edge · `arena.ts` and
 `stride.ts` walking · `sky.ts` the sky as a GLSL function, used by the dome and mirrored by the sea · `Atmosphere.tsx`
 aurora, sea, snowfall, light · `place.ts` going through the door in the dark · `lamps.ts` lending lights out.
+
+## Before the door opens
+
+From the moment somebody gets up to walk, `Backstage.tsx` keeps a world built behind the door, asleep: React draws it
+up one piece at a time in idle moments (`staging.ts`; the pieces are land-sea-sky, what lies about, then each place),
+no effect runs and no frame is taken, and each finished piece has its shaders compiled (`warmUp.ts`). Going out only
+wakes it. So for a place:
+
+- What is built while drawing (`useMemo`) is built indoors, once per visit. Keep building there, not in effects.
+- Effects, `useFrame` and refs start at the door, not when the place is drawn up. Do nothing with an outside effect
+  (sound, colliders, the store) while drawing.
+- Coming home takes the world down for good and starts the next one from nothing, so cleaning up stays final.
+- Each place has its own `Suspense`: one that waits for a download holds nobody else up, and one that comes after the
+  curtain has risen is compiled by itself and then shown (`Latecomer` in `World.tsx`).
+
+This needs React's `Activity`, which the React inside Next has and the one the tests run on has not; without it the
+world is built at the door, a piece at a time.

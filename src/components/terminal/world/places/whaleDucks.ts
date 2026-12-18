@@ -1,5 +1,3 @@
-import * as THREE from 'three'
-import { mergeParts, rod, type Part } from '../../room/geometry'
 import { seededRandom } from '../../random'
 import { SEA_LEVEL, groundAt, shoreAt } from '../terrain'
 
@@ -87,24 +85,4 @@ function start(d: Duck, state: DuckState, wait: number): 'dive' | 'rise' | null 
   d.t = 0
   d.wait = wait
   return state === 'dive' ? 'dive' : state === 'rise' ? 'rise' : null
-}
-
-const sphere = (rx: number, ry: number, rz: number) => new THREE.SphereGeometry(1, 16, 12).scale(rx, ry, rz)
-
-/** A common eider, drake: white back and breast, black belly, flanks and cap, a pale bill. About 60 cm. */
-export function eiderGeometry(): THREE.BufferGeometry {
-  const parts: Part[] = [
-    { shape: sphere(0.17, 0.12, 0.35), color: '#0b0c0f', at: [0, 0.0, -0.02] },
-    { shape: sphere(0.165, 0.1, 0.31), color: '#e9eef0', at: [0, 0.07, 0.02] },
-    { shape: sphere(0.15, 0.14, 0.17), color: '#eef1f2', at: [0, 0.11, 0.2] },
-    { shape: sphere(0.07, 0.15, 0.07), color: '#e6ecee', at: [0, 0.22, 0.28], turn: [-0.3, 0, 0] },
-    { shape: sphere(0.085, 0.085, 0.125), color: '#eef1f2', at: [0, 0.34, 0.33] },
-    { shape: sphere(0.078, 0.04, 0.115), color: '#0a0b0d', at: [0, 0.385, 0.325] },
-    { shape: sphere(0.03, 0.03, 0.05), color: '#8da08a', at: [0, 0.325, 0.25] },
-    { shape: rod(0.034, 0.15, 10, 0.016), color: '#b9bd9e', at: [0, 0.32, 0.47], turn: [Math.PI / 2 + 0.1, 0, 0] },
-    { shape: sphere(0.07, 0.045, 0.14), color: '#0b0c0f', at: [0, 0.05, -0.36], turn: [0.25, 0, 0] },
-    { shape: sphere(0.03, 0.09, 0.2), color: '#0d0e11', at: [0.15, 0.06, -0.1], turn: [0, 0, -0.5] },
-    { shape: sphere(0.03, 0.09, 0.2), color: '#0d0e11', at: [-0.15, 0.06, -0.1], turn: [0, 0, 0.5] },
-  ]
-  return mergeParts(parts)
 }

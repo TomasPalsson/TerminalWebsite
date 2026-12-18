@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MOVING, WALK_COVERS, bank, clipFor, collected, footing, paceFor } from './horsesStance'
+import { MOVING, WALK_COVERS, bank, clipFor, collected, footing, paceFor, reachFor } from './horsesStance'
 import { TOLT_SPEED, WALK_SPEED } from './horsesWander'
 
 describe('how a horse stands and goes', () => {
@@ -24,6 +24,17 @@ describe('how a horse stands and goes', () => {
     expect(beats).toBeGreaterThan(1.6)
     expect(beats).toBeLessThan(2.6)
     for (let v = 0; v < 4; v += 0.1) expect(paceFor(v + 0.1)).toBeGreaterThanOrEqual(paceFor(v))
+  })
+
+  it('reaches further at the tolt by as much as its steps fall short, so the hooves cover the ground it does', () => {
+    expect(reachFor(WALK_SPEED)).toBe(1)
+    expect(reachFor(0.3)).toBe(1)
+    expect(reachFor(TOLT_SPEED)).toBeGreaterThan(1.2)
+    expect(reachFor(TOLT_SPEED)).toBeLessThan(1.4)
+    for (const size of [0.96, 1, 1.04]) {
+      for (let v = 1.5; v <= TOLT_SPEED; v += 0.1) expect(paceFor(v, size) * WALK_COVERS * reachFor(v, size) * size).toBeCloseTo(v, 5)
+      for (let v = 0; v < 4; v += 0.1) expect(reachFor(v + 0.1, size)).toBeGreaterThanOrEqual(reachFor(v, size) - 1e-9)
+    }
   })
 
   it('goes collected only at the tolt', () => {

@@ -26,7 +26,7 @@ const VISITOR = 2
 /** Roosts the two ravens start on: a gable and the snow by the gate */
 const HOME = [1, 3]
 /** Where the standing gull's neck is, in its own metres */
-const GULL_NECK: Neck = { y: 0.3, soft: 0.035, x: -0.1, z: 0.08 }
+const GULL_NECK: Neck = { y: 0.31, soft: 0.035, x: 0, z: 0.06 }
 const ON_GABLE: [number, number, number] = [0.6, 0.7, 0.6]
 const ON_SNOW: [number, number, number] = [1.7, 0.8, 1.7]
 

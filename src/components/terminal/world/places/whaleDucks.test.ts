@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { SEA_LEVEL, groundAt } from '../terrain'
+import { isHen, plumage } from './whaleDuckLook'
 import { DIVE_RADIUS, makeDucks, stepDuck } from './whaleDucks'
 import { arrivesAfter, hearing, songPlan } from './whaleSound'
 
@@ -40,6 +41,23 @@ describe('eiders', () => {
         stepDuck(d, 0.1, eye)
         expect(groundAt(d.x, d.z)).toBeLessThan(SEA_LEVEL)
       }
+    }
+  })
+})
+
+describe('eider plumage', () => {
+  it('leaves the drakes as they are painted and turns every third bird into a brown hen', () => {
+    const raft = makeDucks().map((_, i) => i)
+    const hens = raft.filter(isHen)
+    expect(hens.length).toBe(2)
+    for (const i of raft) {
+      const c = plumage(i)
+      if (isHen(i)) {
+        expect(c.r).toBeGreaterThan(c.g)
+        expect(c.g).toBeGreaterThan(c.b)
+        // The shader knows a hen by a green well under white
+        expect(c.g).toBeLessThan(0.9)
+      } else expect([c.r, c.g, c.b]).toEqual([1, 1, 1])
     }
   })
 })

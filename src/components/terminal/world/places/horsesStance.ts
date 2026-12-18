@@ -26,6 +26,18 @@ export function paceFor(speed: number, scale = 1): number {
   return Math.max(0.35, strides / WALK_COVERS)
 }
 
+/**
+ * How much further than the clip's own step the legs must swing at this speed for the hooves to hold their ground:
+ * 1 while the clip keeps up stride for stride, more once the horse outruns it.
+ */
+export function reachFor(speed: number, scale = 1): number {
+  const v = Math.max(0, speed) / scale
+  return v <= FULL_PACE ? 1 : v / (paceFor(speed, scale) * WALK_COVERS)
+}
+
+/** How far the body sinks as the legs reach: a leg swung further from the vertical stands lower, by so much a unit of reach */
+export const REACH_SINKS = 0.07
+
 /** 0 at a walk, 1 at a full tolt */
 export const collected = (speed: number) => smooth(1.6, TOLT_SPEED * 0.85, speed)
 

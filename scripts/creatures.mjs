@@ -16,7 +16,8 @@
  * measure   'bones' to size it by its skeleton's joints, for skinned meshes whose own bounds mean nothing
  * tolerance how far a resampled clip may stray from the original (default 1e-4); larger makes smaller files
  */
-import { gullOffItsPlate, owlOffItsStump } from './creatures-birds.mjs'
+import { grouseOffItsStump, owlOffItsStump } from './creatures-birds.mjs'
+import { eiderOffItsTray } from './creatures-eider.mjs'
 import { oneDraftHorse } from './creatures-horse.mjs'
 
 const CC_BY = 'CC BY 4.0'
@@ -143,14 +144,58 @@ export const CREATURES = {
     texture: 512,
   },
   gullStanding: {
-    uid: 'cb1b6006dbb64f5ba321abf27e0f97f9',
-    title: 'Herring Gull',
+    uid: 'dd79fddb754f47caa3145e7d184e3e58',
+    title: 'Seagull',
+    author: 'MangyMedusa',
+    licence: CC_BY,
+    // A grown herring gull, as the ones in the air are: about this tall from its webs to its crown
+    height: 0.42,
+    // Its feet, not the middle of its length, go where it is stood
+    shift: [0, 0, -0.05],
+    keepShare: 0.5,
+    error: 0.004,
+    dropMaps: ['occlusion', 'metallicRoughness', 'normal'],
+    texture: 512,
+  },
+  ptarmigan: {
+    uid: 'e0f2d244cdd74403a9a1796eb9951981',
+    title: 'Ruffed Grouse',
     author: 'cmp_innovation_studio (Carnegie Museum of Natural History)',
     licence: CC_BY,
-    height: 0.42,
-    turn: -Math.PI / 2,
-    prepare: gullOffItsPlate,
-    keepShare: 0.1,
+    note: 'a ruffed grouse standing in for its cousin the rock ptarmigan: turned white, with a black tail and eye stripe, here',
+    // A museum mount, scanned. A rjúpa is about this tall from its toes to its crown when it stands up to look
+    height: 0.3,
+    // The mount stands askew on its stump: turned until tail, back and beak lie along z
+    turn: -Math.PI / 2 - 0.42,
+    prepare: grouseOffItsStump,
+    keepShare: 0.2,
+    error: 0.01,
+    texture: 512,
+  },
+  cat: {
+    uid: 'e623a618ca344a8393d7ba4d63ec23cf',
+    title: 'Bicolor Cat',
+    author: 'kenchoo',
+    licence: CC_BY,
+    note: 'rebuilt and rigged from "3d modelling my cat: Fripouille" by guillaume bolis, CC BY 4.0',
+    // Paws to ear tips: a farm cat stands about 25 cm at the shoulder. Its one clip is a quiet stand with a swaying tail
+    height: 0.34,
+    tolerance: 2e-3,
+    texture: 512,
+    normalTexture: 256,
+  },
+  eider: {
+    uid: '439f390151ee46638d3933af8013449f',
+    title: 'King Eider',
+    author: 'cmp_innovation_studio (Carnegie Museum of Natural History)',
+    licence: CC_BY,
+    note: 'named a king eider on its page, the mount is a common eider drake; its tray and legs are cut away, and the hens are the same bird coloured brown here',
+    // A museum mount, scanned. An æðarbliki is about this long from bill to tail
+    length: 0.62,
+    prepare: eiderOffItsTray,
+    // Cut off under the belly, and set this deep: y = 0 is where the water comes to
+    shift: [0, -0.07, 0],
+    keepShare: 0.3,
     error: 0.01,
     texture: 512,
   },

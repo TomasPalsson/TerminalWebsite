@@ -2,6 +2,7 @@ import type { ComponentType } from 'react'
 import { Birds } from './Birds'
 import { Cabin } from './Cabin'
 import { Cairns } from './Cairns'
+import { Cat } from './Cat'
 import { Campfire } from './Campfire'
 import { Dog } from './Dog'
 import { ElfRock } from './ElfRock'
@@ -12,6 +13,7 @@ import { HotSpring } from './HotSpring'
 import { IceCave } from './IceCave'
 import { Lighthouse } from './Lighthouse'
 import { Pier } from './Pier'
+import { Ptarmigans } from './Ptarmigans'
 import { Seals } from './Seals'
 import { StarHill } from './StarHill'
 import { Whale } from './Whale'
@@ -23,6 +25,7 @@ export const PLACES_ON_STAGE: [string, ComponentType][] = [
   ['cabin', Cabin],
   ['cairns', Cairns],
   ['campfire', Campfire],
+  ['cat', Cat],
   ['dog', Dog],
   ['elfRock', ElfRock],
   ['farm', Farm],
@@ -32,6 +35,7 @@ export const PLACES_ON_STAGE: [string, ComponentType][] = [
   ['iceCave', IceCave],
   ['lighthouse', Lighthouse],
   ['pier', Pier],
+  ['ptarmigans', Ptarmigans],
   ['seals', Seals],
   ['starHill', StarHill],
   ['whale', Whale],

@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import { useTexture } from '@react-three/drei'
 import * as THREE from 'three'
 
@@ -21,10 +22,14 @@ function prepare(loaded: THREE.Texture | THREE.Texture[]) {
   })
 }
 
+/** The same four objects for as long as the pictures stay loaded, so that nothing done with them is done twice */
 export function useScans(): Scans {
   const [snow, rock, wood, bark] = useTexture(URLS, prepare)
-  return { snow, rock, wood, bark }
+  return useMemo(() => ({ snow, rock, wood, bark }), [snow, rock, wood, bark])
 }
+
+/** Starts the download before anybody walks out of the door */
+export const preloadScans = () => useTexture.preload(URLS)
 
 /** Looks a scan up from three sides at once, so it needs no unwrapping and shows no seams */
 export const SCAN_PARS = /* glsl */ `

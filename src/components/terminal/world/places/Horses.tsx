@@ -12,8 +12,9 @@ import { useCreature } from '../creatures/models'
 import { COATS, dress, undress } from './horsesCoat'
 import { HorseRig, type Carriage } from './horsesRig'
 import { playHorse } from './horsesSound'
-import { bank, clipFor, collected, footing, paceFor, smooth, type Footing } from './horsesStance'
+import { REACH_SINKS, bank, clipFor, collected, footing, paceFor, reachFor, smooth, type Footing } from './horsesStance'
 import { Steam, SteamSim, type Breather } from './horsesSteam'
+import { Stride } from './horsesStride'
 import { HorseTouch, type Act } from './horsesTouch'
 import { Herd, type Visitor, type Wanderer } from './horsesWander'
 
@@ -34,7 +35,7 @@ const APPLE = mergeParts([
 ])
 
 /** One horse on stage: the model's copy, the bones moved by hand, and what it keeps between frames */
-type Horse = { actor: Actor; rig: HorseRig; size: number; ground: Footing; carriage: Carriage; breather: Breather; skins: THREE.MeshStandardMaterial[] }
+type Horse = { actor: Actor; rig: HorseRig; stride: Stride; size: number; ground: Footing; carriage: Carriage; breather: Breather; skins: THREE.MeshStandardMaterial[] }
 
 type Model = ConstructorParameters<typeof Actor>[0]
 
@@ -42,11 +43,18 @@ function createHorse(model: Model, i: number): Horse {
   const actor = new Actor(model)
   actor.root.rotation.order = 'YXZ'
   actor.root.scale.setScalar(SIZES[i])
+  // Before it is posed by hand at all, its walk is gone through once to see how its legs hang
+  const stride = new Stride(actor.root)
+  const walk = model.animations.find((clip) => clip.name === 'walk')
+  actor.play('walk', { fade: 0 })
+  stride.learn((u) => actor.mixer.setTime(u * (walk?.duration ?? 1)))
+  actor.mixer.setTime(0)
   actor.play('stand', { fade: 0 })
   const rig = new HorseRig(actor.root)
   return {
     actor,
     rig,
+    stride,
     size: SIZES[i],
     ground: { y: 0, pitch: 0, roll: 0 },
     carriage: { swish: 0, lift: 0, breath: 0, collect: 0 },
@@ -78,11 +86,13 @@ function poseHorse(h: Horse, w: Wanderer, i: number, t: number, dt: number) {
   const moving = smooth(0.1, 0.4, w.speed)
   const run = collected(w.speed)
   const sway = (1 - moving) * Math.sin(t * 0.31 + i * 2) * 0.012
-  h.actor.root.position.set(w.x, y - SUNK, w.z)
-  h.actor.root.rotation.set(pitch, w.heading, roll - bank(w.speed, w.turn) + sway)
   const clip = clipFor(w.speed, h.actor.playing)
+  const reach = clip === 'walk' ? reachFor(w.speed, h.size) : 1
+  h.actor.root.position.set(w.x, y - SUNK - (reach - 1) * REACH_SINKS * h.size, w.z)
+  h.actor.root.rotation.set(pitch, w.heading, roll - bank(w.speed, w.turn) + sway)
   h.actor.play(clip, { fade: 0.4 }).pace(clip === 'walk' ? paceFor(w.speed, h.size) : 1)
   h.actor.update(dt)
+  h.stride.reach(reach)
   h.carriage.swish = 0.2 * Math.sin(t * 1.3 + i) * (1 - run) + 0.12 * run * Math.sin(t * 7 + i)
   h.carriage.lift = 0.04 + 0.1 * moving + 0.5 * run
   h.carriage.breath = Math.sin(t * (1.6 + 2.4 * run) + i * 1.9)

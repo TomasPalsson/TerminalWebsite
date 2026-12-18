@@ -7,7 +7,7 @@ import { seededRandom } from '../../random'
 import { meshesOf, plainGeometry, useCreature } from '../creatures/models'
 import { SEA_LEVEL } from '../terrain'
 import { callWhale, drain, paddle, seesWater, session, startSession } from './whaleDirector'
-import { eiderGeometry } from './whaleDucks'
+import { dressEiders, eiderMaterial } from './whaleDuckLook'
 import { createFoam } from './whaleFoam'
 import { swim, whaleMaterial } from './whaleMaterial'
 import { dressWhale } from './whaleShape'
@@ -24,7 +24,7 @@ function seat(mesh: THREE.InstancedMesh, time: number) {
   session.ducks.forEach((d, i) => {
     const diving = d.state === 'dive' ? Math.min(1, d.t / 0.5) : d.state === 'under' ? 1 : d.state === 'rise' ? 0.4 * (1 - Math.min(1, d.t / 0.6)) : 0
     const bob = Math.sin(time * 1.7 + i * 2.1) * 0.035 + Math.sin(time * 0.9 + i) * 0.02
-    SPOT.position.set(d.x, SEA_LEVEL + 0.03 + bob - d.depth * 0.65, d.z)
+    SPOT.position.set(d.x, SEA_LEVEL + bob - d.depth * 0.65, d.z)
     SPOT.rotation.set(0.05 * Math.sin(time * 1.3 + i) + diving * 1.0, d.yaw, 0.06 * Math.sin(time * 1.1 + i * 3))
     SPOT.updateMatrix()
     mesh.setMatrixAt(i, SPOT.matrix)
@@ -37,8 +37,9 @@ export function Whale() {
   const model = useCreature('whale')
   const geometry = useMemo(() => dressWhale(plainGeometry(meshesOf(model.scene)[0])), [model])
   const material = useMemo(() => whaleMaterial(meshesOf(model.scene)[0].material as THREE.MeshStandardMaterial), [model])
-  const ducks = useMemo(() => eiderGeometry(), [])
-  const duckSkin = useMemo(() => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), [])
+  const duck = useCreature('eider')
+  const ducks = useMemo(() => plainGeometry(meshesOf(duck.scene)[0]), [duck])
+  const duckSkin = useMemo(() => eiderMaterial(meshesOf(duck.scene)[0].material as THREE.MeshStandardMaterial), [duck])
   const spray = useMemo(() => createSpray(seededRandom(77)), [])
   const foam = useMemo(() => createFoam(), [])
   const body = useRef<THREE.Group>(null)
@@ -52,6 +53,10 @@ export function Whale() {
       session.ducks = []
     }
   }, [])
+
+  useEffect(() => {
+    if (eiders.current) dressEiders(eiders.current)
+  }, [ducks, duckSkin])
 
   useEffect(
     () => () => {
