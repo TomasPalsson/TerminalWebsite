@@ -27,11 +27,15 @@ export const handles = new Map<THREE.Object3D, Handle>()
 
 export const isReachable = ({ only }: Touch, walk: boolean) => !only || (only === 'walk') === walk
 
+/** Told of every touch by its label (the world's notes listen) */
+export const touchHeard = new Set<(label: string) => void>()
+
 export function perform(handle: Handle) {
   const { touch } = handle
   handle.kicks += 1
   if (touch.fx && sceneStore.getState().sound) playFx(touch.fx)
   touch.act?.()
+  touchHeard.forEach((heard) => heard(touch.label))
 }
 
 /** Names what is under the pointer or crosshair, or clears it if it is still `handle` that is named */

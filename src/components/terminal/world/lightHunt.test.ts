@@ -51,7 +51,7 @@ describe('hidden lights', () => {
     huntSigns.geyserIn = 10
     expect(liveHint(farm)).toMatch(/rising/)
     huntSigns.geyserIn = 90
-    expect(liveHint(farm)).toMatch(/every minute or two/)
+    expect(liveHint(farm)).toMatch(/wait by it/)
     const lake = HIDDEN_LIGHTS.find((l) => l.id === 'lake')!
     huntSigns.cracks = 0
     expect(liveHint(lake)).toMatch(/jump on it/)

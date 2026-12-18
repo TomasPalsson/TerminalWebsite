@@ -5,7 +5,7 @@ import { PLACES, groundAt } from '../terrain'
 import { SIGHTS } from '../sights'
 import { geyserGeometry, moundShape } from './geyserBuild'
 import { columnGeometry, columnMaterial, shoot, STANDS } from './geyserColumn'
-import { BREATH, Cycle, DOME, DRAIN, DRY, JET, QUIET, SINK, SPITS, TALLEST, TWICE, columnAt, domeAt, surfaceAt, wetAt } from './geyserCycle'
+import { BREATH, Cycle, DOME, DRAIN, DRY, HURRY_QUIET, JET, QUIET, SINK, SPITS, TALLEST, TWICE, columnAt, domeAt, hurryGeyser, surfaceAt, wetAt } from './geyserCycle'
 import { PUFFS, RUNOFF, SHEET, SPIT, jetGeometry, jetMaterial, launch, thin, warn } from './geyserJet'
 import { GROUND, MOUND, POOL, RING, SIGN, SITE, SOLIDS, WATER, atGeyser, bowlAt, landAt, postAt, reachAt, sinterAt, widthAt } from './geyserLayout'
 import { coverSpots } from '../groundCoverSpots'
@@ -68,6 +68,30 @@ describe('when the geyser goes off', () => {
     expect(seen?.burst).toBe(late.last)
     expect(late.next.at).toBeGreaterThan(1000)
     expect(late.count).toBeGreaterThan(8)
+  })
+
+  it('comes early for somebody waiting by the pool, in step on every clock, even one made later', () => {
+    const waited = new Cycle(23)
+    waited.step(200)
+    const due = waited.next.at
+    const by = Math.max(201, waited.last.at + HURRY_QUIET) + 1
+    expect(by).toBeLessThan(due)
+    hurryGeyser(waited, by)
+    expect(waited.next.at).toBe(due)
+    waited.step(201)
+    expect(waited.next.at).toBe(by)
+    expect(waited.next.at - waited.last.at).toBeGreaterThanOrEqual(HURRY_QUIET)
+    const seen = waited.step(waited.next.at + 0.01)
+    expect(seen?.kind).toBe('burst')
+    // A clock made afterwards, stepped from the start, has the same bursts
+    const later = new Cycle(23)
+    later.step(waited.last.at + 0.01)
+    expect(later.last.at).toBe(waited.last.at)
+    waited.step(1500)
+    later.step(1500)
+    expect(later.next.at).toBe(waited.next.at)
+    // And a clock of another seed is left alone
+    expect(new Cycle(11).next.at).toBe(66)
   })
 
   it('domes before it bursts, empties after, and is full again long before the next', () => {

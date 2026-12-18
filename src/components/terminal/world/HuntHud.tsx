@@ -4,7 +4,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { sceneStore, useSceneStore } from '../sceneStore'
 import { LOST, LOST_AFTER, endingLines, greeting, pingEvery } from './huntRules'
 import { addHuntTime, flushHunt, huntRecord } from './huntRecord'
-import { huntNews, hush, say, showEnding, useHuntNews } from './huntNews'
+import { beat, huntNews, hush, say, showEnding, useHuntNews } from './huntNews'
 import { ping } from './huntSound'
 import { HIDDEN_LIGHTS } from './lightHunt'
 
@@ -57,7 +57,7 @@ function useHuntClock() {
   }, [])
 }
 
-/** A faint ping that comes quicker the nearer a light is: hot and cold by ear */
+/** A faint ping that comes quicker the nearer a light is: hot and cold by ear, and by the edge of the screen with the sound off too */
 function usePings(warmth: number) {
   const latest = useRef(warmth)
   useEffect(() => {
@@ -68,6 +68,7 @@ function usePings(warmth: number) {
     const tick = () => {
       const w = latest.current
       const { sound, sledging } = sceneStore.getState()
+      if (!sledging && w > 0) beat()
       if (sound && !sledging && w > 0) ping(w)
       timer = setTimeout(tick, Number.isFinite(pingEvery(w)) ? pingEvery(w) * 1000 : 500)
     }
@@ -86,6 +87,20 @@ function HuntLine({ hint }: { hint: string | null }) {
       <span className="text-terminal">&gt; </span>
       {text ?? ''}
     </p>
+  )
+}
+
+/**
+ * The edges of the screen breathe green with every ping once it is warmer, more when hot: from the corner of the
+ * eye, without a number.
+ */
+export function HotEdge({ warmth }: { warmth: number }) {
+  const pulse = useHuntNews((n) => n.beat)
+  const strength = warmth >= 0.8 ? 'opacity-70' : warmth >= 0.5 ? 'opacity-40' : 'opacity-0'
+  return (
+    <div className={`absolute inset-0 transition-opacity duration-700 ${strength}`}>
+      <div key={pulse} className="absolute inset-0 opacity-0 animate-edge shadow-[inset_0_0_120px_-10px_var(--terminal)]" />
+    </div>
   )
 }
 

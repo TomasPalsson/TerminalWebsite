@@ -77,6 +77,20 @@ export type Happening = { kind: 'swell' | 'burst'; burst: Burst }
 
 const NEVER: Burst = { at: -1e4, power: 0 }
 
+/** Bursts brought forward for somebody waiting by the pool, kept for every clock of the same seed: key seed·1000 + which burst, value when */
+const hurried = new Map<number, number>()
+/** The least quiet before a burst brought forward, seconds: the bowl has to have filled again */
+export const HURRY_QUIET = 30
+
+/**
+ * Brings the next burst of every geyser clock of `cycle`'s seed forward to `by` (world time), or as soon after the
+ * last as the bowl allows; clocks made later catch up on it too, so the drawn geyser and the hunt's stay in step.
+ */
+export function hurryGeyser(cycle: Cycle, by: number) {
+  const at = Math.max(by, cycle.last.at + HURRY_QUIET)
+  if (at < cycle.next.at) hurried.set(cycle.seed * 1000 + cycle.count, at)
+}
+
 /** The geyser's own clock (the world's time starts at 40, so the first burst is half a minute in). `step(t)` brings it to the world's time; `last`, `before` and `next` are what the shaders draw from. */
 export class Cycle {
   /** The latest burst and the one before it: a burst's steam is still in the air when a second one follows */
@@ -87,8 +101,10 @@ export class Cycle {
   count = 0
   private random: () => number
   private warned = false
+  readonly seed: number
 
   constructor(seed = 11, first = 66) {
+    this.seed = seed
     this.random = seededRandom(seed)
     this.next = { at: first, power: 0.8 + this.random() * 0.2 }
   }
@@ -103,6 +119,7 @@ export class Cycle {
   /** Brings the clock to `t`. Answers what began since it was last asked, if anything did. */
   step(t: number): Happening | null {
     let seen: Happening | null = null
+    this.hurry()
     while (t >= this.next.at) {
       const second = this.next.at - this.last.at < TWICE.most + 1
       this.before = this.last
@@ -111,12 +128,19 @@ export class Cycle {
       this.warned = false
       this.count++
       seen = { kind: 'burst', burst: this.last }
+      this.hurry()
     }
     if (!seen && !this.warned && this.next.at - t < DOME) {
       this.warned = true
       seen = { kind: 'swell', burst: this.next }
     }
     return seen
+  }
+
+  /** The next burst comes sooner if it was brought forward (see `hurryGeyser`) */
+  private hurry() {
+    const at = hurried.get(this.seed * 1000 + this.count)
+    if (at !== undefined && at < this.next.at) this.next.at = at
   }
 
   /** Whether the next burst follows hard on the last: then no dome swells, the bowl is still in uproar */

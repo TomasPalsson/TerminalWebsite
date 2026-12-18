@@ -7,6 +7,7 @@ import { mergeParts } from '../../room/geometry'
 import { clampToWorld } from '../colliders'
 import { Watch, viewFrom } from '../creatures/sight'
 import { sceneStore } from '../../sceneStore'
+import { noteDone } from '../huntNotesLive'
 import { groundAt } from '../terrain'
 import { SNOW } from './cabinProps'
 import { DOORWAY } from './churchBuild'
@@ -95,6 +96,8 @@ export function YuleLad({ plan }: { plan: LadPlan }) {
     WALKER.watching = TO.dot(camera.getWorldDirection(GAZE))
     if (mind instanceof TrailMind) mind.update(dt, WALKER, step)
     else mind.update(dt, WALKER)
+    // Caught at it: he froze under a stare
+    if (mind.state === 'frozen') noteDone('yule')
     rig.root.position.set(mind.x, floor(mind.x, mind.z) - SUNK - (plan.sink ?? 0) * mind.crouch, mind.z)
     rig.root.rotation.set(0, mind.heading, 0)
     const due = watch.take(viewFrom(camera), dt)

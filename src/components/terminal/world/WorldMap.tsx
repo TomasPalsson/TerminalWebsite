@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { useSceneStore } from '../sceneStore'
 import { useTouchDevice } from '../useTouchDevice'
 import { HIDDEN_LIGHTS, startOver } from './lightHunt'
+import { MapNotes } from './MapNotes'
 import { SIGHTS } from './sights'
 import { PLACES, SEA_LEVEL, groundAt, slopeAt, type PlaceId } from './terrain'
 import { placeLabels } from './mapLabels'
@@ -141,6 +142,7 @@ export function WorldMap({ here }: { here: PlaceId | null }) {
       <p className="max-w-[64%] sm:max-w-md px-3 py-1.5 font-mono text-xs text-center text-gray-300 bg-black/70 border border-neutral-800 rounded-sm">
         Animals and recordings by other people: type <span className="text-terminal">credits</span> in the terminal
       </p>
+      <MapNotes />
       {lights.length > 0 && <StartOver />}
     </div>
   )

@@ -5,7 +5,7 @@ import { ArrowUp, Map as MapIcon, Snowflake, Sparkles } from 'lucide-react'
 import { useSceneStore, sceneStore } from '../sceneStore'
 import { touchAimed } from '../touch/TouchWorld'
 import { isTouchDevice, useTouchDevice } from '../useTouchDevice'
-import { Hunt, HuntEnding, endTrip, sinceFind } from './HuntHud'
+import { HotEdge, Hunt, HuntEnding, endTrip, sinceFind } from './HuntHud'
 import { useHuntNews } from './huntNews'
 import { NEAR, needleOut, warmth, warmthWord } from './huntRules'
 import { HIDDEN_LIGHTS, liveHint, nearestLight } from './lightHunt'
@@ -60,17 +60,41 @@ function PlaceName({ place }: { place: PlaceId | null }) {
 
 const PILL = 'inline-flex items-center gap-2 px-3 py-1.5 font-mono text-xs bg-black/70 border border-neutral-800 rounded-full text-gray-300'
 
+/** Seconds the count glows after a light goes home */
+const GLOW = 1.8
+
+/** Whether the count has just gone up: true for a moment after each light goes home on this trip */
+function useJustFound(found: number) {
+  const [glow, setGlow] = useState(false)
+  const last = useRef(found)
+  useEffect(() => {
+    if (found <= last.current) {
+      last.current = found
+      return
+    }
+    last.current = found
+    const on = setTimeout(() => setGlow(true), 0)
+    const off = setTimeout(() => setGlow(false), GLOW * 1000)
+    return () => {
+      clearTimeout(on)
+      clearTimeout(off)
+    }
+  }, [found])
+  return glow
+}
+
 /** How many lights are home, and which way the next one is: hot and cold when near, and the needle from afar once searching has gone on a while */
 function Lights({ bearing, metres, needle: out }: { bearing: number; metres: number; needle: boolean }) {
   const found = useSceneStore((s) => s.lights.length)
   const all = found >= HIDDEN_LIGHTS.length
+  const glow = useJustFound(found)
   const needle = useRef<SVGSVGElement>(null)
   useEffect(() => {
     needle.current?.style.setProperty('transform', `rotate(${bearing}rad)`)
   }, [bearing])
   return (
-    <span className={PILL}>
-      <Sparkles size={12} className="text-terminal" />
+    <span className={`${PILL} transition duration-700 ${glow ? 'border-terminal text-white shadow-[0_0_14px_var(--terminal)]' : ''}`}>
+      <Sparkles size={12} className={`text-terminal transition-transform duration-700 ${glow ? 'scale-150 rotate-45' : ''}`} />
       {all ? 'every light is home' : `${found}/${HIDDEN_LIGHTS.length} lights`}
       {!all && (metres < NEAR || !out) && <span className="text-terminal">{warmthWord(warmth(metres))}</span>}
       {!all && metres >= NEAR && out && (
@@ -118,6 +142,7 @@ function Outside() {
   const here = useWhereabouts()
   return (
     <div className="absolute inset-0 z-20 pointer-events-none">
+      <HotEdge warmth={warmth(here.metres)} />
       <PlaceName place={here.place} />
       <div className="absolute left-4 right-4 top-4 flex flex-wrap items-center gap-2">
         <Lights bearing={here.bearing} metres={here.metres} needle={here.needle} />

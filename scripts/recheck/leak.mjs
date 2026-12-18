@@ -7,7 +7,7 @@ const DO = {
   nothing: async () => {},
   snowballs: async () => { await go(1.5, 9.5, 5.2, 12.6, .02); await p.waitForTimeout(1500); for (let i = 0; i < 4; i++) { await p.keyboard.press('f'); await p.waitForTimeout(900) } await p.waitForTimeout(4000) },
   map: async () => { await p.keyboard.press('m'); await p.waitForTimeout(3000); await p.keyboard.press('m'); await p.waitForTimeout(1500) },
-  light: async () => { const had = await lights(); const [x, z] = had?.startsWith('0') ? [6.5, -4.8] : [-20, -16]; await go(x + .8, z + .8, x, z, .1); await until(h => (document.body.innerText.match(/\d+\/12 lights/)?.[0] ?? null) !== h, had, 40000); console.log('light', had, '->', await lights()); await p.waitForTimeout(5000) },
+  light: async () => { const had = await lights(); const [x, z] = had?.startsWith('0') ? [6.1, 9.7] : [-20, -16]; await go(x + .8, z + .8, x, z, .1); await until(h => (document.body.innerText.match(/\d+\/12 lights/)?.[0] ?? null) !== h, had, 40000); console.log('light', had, '->', await lights()); await p.waitForTimeout(5000) },
   sledge: async () => { await go(-58.5, 52.5, -60, 51, -.6); let l = ''; for (let i = 0; i < 20 && !/Sledge/.test(l); i++) { await p.waitForTimeout(700); l = await label() } await p.keyboard.press('e'); await p.waitForTimeout(9000); console.log('riding at', await at()) },
   walk: async () => { await p.keyboard.down('w'); await p.waitForTimeout(6000); await p.keyboard.up('w'); await p.keyboard.press('Space'); await p.waitForTimeout(2000) },
   farm: async () => { await go(31 + 6, 17 + 6, 31, 17, 0); await p.waitForTimeout(6000) },

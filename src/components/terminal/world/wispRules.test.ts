@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { HiddenLight } from './lightHunt'
-import { ALOFT, BOARD, CATCH, CRACKS, DESCENT, REACH_UP, RIDE, RISE, STAMP, WITNESS, newMemory, stepWisp, type Moment, type Point } from './wispRules'
+import { ALOFT, AWAY, BOARD, CATCH, CLIMB, CRACKS, DESCENT, REACH_UP, RIDE, RISE, STAMP, WITNESS, homeward, newMemory, stepWisp, type Moment, type Point } from './wispRules'
 
 const light = (challenge: HiddenLight['challenge']): HiddenLight => ({ id: challenge, x: 0, z: 0, up: 1, hint: '', challenge, reveal: 20 })
 const REST: Point = { x: 0, y: 1, z: 0 }
@@ -111,5 +111,30 @@ describe('the light among the stars', () => {
     expect(stepWisp(light('stars'), REST, moment(3, 0, { telescope: 120 }), newMemory(), out)).toBe(false)
     expect(stepWisp(light('stars'), REST, moment(40, 0, { telescope: 1 }), newMemory(), out)).toBe(false)
     expect(out.y).toBe(REST.y + ALOFT)
+  })
+})
+
+describe('the way home', () => {
+  const from: Point = { x: 0, y: 1, z: 0 }
+  const out: Point = { x: 0, y: 0, z: 0 }
+  it('starts where the light was caught and ends far off and high up, the way the walker looks', () => {
+    homeward(from, { x: 0, z: -1 }, 0, out)
+    expect(out.x).toBeCloseTo(0)
+    expect(out.y).toBeCloseTo(1)
+    expect(out.z).toBeCloseTo(0)
+    homeward(from, { x: 0, z: -1 }, 1, out)
+    expect(-out.z).toBeGreaterThan(AWAY * 0.9)
+    expect(out.y).toBeGreaterThan(CLIMB * 0.9)
+  })
+
+  it('stays low enough to be seen by eyes looking ahead for most of the way', () => {
+    // A walker 2 m back, eyes 0.6 m over the light, looking level: the view reaches 21 degrees up on a wide screen
+    let seen = 0
+    for (let i = 1; i <= 20; i++) {
+      homeward(from, { x: 0, z: -1 }, i / 20, out)
+      const up = Math.atan2(out.y - 1.6, 2 - out.z) * (180 / Math.PI)
+      if (up < 20) seen++
+    }
+    expect(seen).toBeGreaterThanOrEqual(15)
   })
 })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { GLINT_EVERY, NEAR, NEEDLE_AFTER, caughtLine, duration, endingLines, geyserSign, glowAt, greeting, iceSign, needleOut, noteOf, pingEvery, warmth, warmthWord } from './huntRules'
+import { GLINT_EVERY, GLINT_LONG, NEAR, NEEDLE_AFTER, caughtLine, duration, endingLines, geyserSign, glowAt, greeting, iceSign, needleOut, noteOf, pingEvery, pingPitch, warmth, warmthWord } from './huntRules'
 
 describe('hot and cold', () => {
   it('is cold out of range and grows steadily warmer to hot on the spot', () => {
@@ -22,6 +22,12 @@ describe('hot and cold', () => {
     expect(pingEvery(0.1)).toBeGreaterThan(pingEvery(0.9))
     expect(pingEvery(1)).toBeGreaterThan(0.2)
   })
+
+  it('pings an octave higher right on a light than at the edge of the range', () => {
+    expect(pingPitch(1) / pingPitch(0)).toBeCloseTo(2)
+    expect(pingPitch(0.6)).toBeGreaterThan(pingPitch(0.3))
+    expect(pingPitch(5)).toBe(pingPitch(1))
+  })
 })
 
 describe('hiding', () => {
@@ -43,6 +49,16 @@ describe('hiding', () => {
     expect(most(20, 14)).toBeLessThan(0.5)
   })
 
+  it('glints softly, and only to somebody looking roughly its way', () => {
+    const seen = (facing: number) => Math.max(...Array.from({ length: 200 }, (_, i) => glowAt(20, 14, (i / 200) * GLINT_EVERY, 0, facing)))
+    expect(seen(1)).toBeGreaterThan(0.1)
+    expect(seen(0.8)).toBeGreaterThan(0)
+    expect(seen(0.3)).toBe(0)
+    expect(seen(-1)).toBe(0)
+    // A swell, not a flash: a tenth of the way in it is still faint
+    expect(glowAt(20, 14, GLINT_LONG * 0.1)).toBeLessThan(seen(1) * 0.2)
+  })
+
   it('stands up for the bell from anywhere', () => {
     expect(glowAt(200, 14, 0.5 * GLINT_EVERY, 1)).toBe(1)
   })
@@ -54,7 +70,7 @@ describe('hiding', () => {
   })
 
   it('says what the geyser is doing to somebody waiting, and how the ice is cracking', () => {
-    expect(geyserSign(90)).toMatch(/minute/)
+    expect(geyserSign(90)).toMatch(/wait by it/)
     expect(geyserSign(30)).toMatch(/breathes/)
     expect(geyserSign(10)).toMatch(/rising/)
     expect(geyserSign(2)).toMatch(/here it comes/)
@@ -77,6 +93,8 @@ describe('the catch', () => {
   it('says how many are home and how many to go', () => {
     expect(caughtLine(3, 12)).toBe('3 of 12 home. the sky grows brighter. 9 to go.')
     expect(caughtLine(12, 12)).toBe('every light is home.')
+    // The first says how the rest are found
+    expect(caughtLine(1, 12)).toMatch(/warmer/)
   })
 })
 

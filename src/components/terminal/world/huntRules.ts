@@ -11,21 +11,25 @@ export const NEEDLE_AFTER = 75
 /** Whether the needle is out, `seconds` after the last light went home (or the trip began) */
 export const needleOut = (seconds: number) => seconds >= NEEDLE_AFTER
 
-/** Seconds between the glints by which a light far off gives itself away for a moment */
-export const GLINT_EVERY = 9
+/** Seconds between the glints by which a light far off gives itself away, and how long one swells and fades */
+export const GLINT_EVERY = 6.5
+export const GLINT_LONG = 1.8
+
+/** How much a glint shows to eyes looking `facing` (the cosine of the angle off the light): only to one looking roughly its way */
+export const glintSeen = (facing: number) => Math.min(1, Math.max(0, (facing - 0.55) / 0.35))
 
 /**
  * How brightly a light shows, 0 … 1, from `metres` away when it shows itself fully within `reveal` metres: nothing
- * from afar but a glint every few seconds, faint at the edge of `reveal`, whole when near; `called` (0 … 1, the
- * church bell's pillar) shows it whatever the distance.
+ * from afar but a soft glint now and then to whoever looks its way (`facing`, the cosine of the angle off it), faint
+ * at the edge of `reveal`, whole when near; `called` (0 … 1, the church bell's pillar) shows it whatever the distance.
  */
-export function glowAt(metres: number, reveal: number, t: number, called = 0): number {
+export function glowAt(metres: number, reveal: number, t: number, called = 0, facing = 1): number {
   const k = Math.min(1, Math.max(0, (reveal - metres) / (reveal * 0.65)))
   const near = k * k * (3 - 2 * k)
-  // A glint: a quick flare once a cycle that is seen to twice the distance, faintly
-  const phase = (((t % GLINT_EVERY) + GLINT_EVERY) % GLINT_EVERY) / 0.9
+  // A glint: a soft swell once a cycle that is seen to twice the distance, faintly
+  const phase = (((t % GLINT_EVERY) + GLINT_EVERY) % GLINT_EVERY) / GLINT_LONG
   const reach = Math.min(1, Math.max(0, (reveal * 2 - metres) / reveal))
-  const glint = phase < 1 ? Math.sin(phase * Math.PI) * 0.45 * reach : 0
+  const glint = phase < 1 ? Math.sin(phase * Math.PI) ** 2 * 0.42 * reach * glintSeen(facing) : 0
   return Math.min(1, Math.max(near, glint, called))
 }
 
@@ -46,6 +50,9 @@ export function warmthWord(w: number): string {
 
 /** Seconds between two faint pings: slow at the edge of the range, quick when close; never out of range */
 export const pingEvery = (w: number) => (w <= 0 ? Infinity : 2.6 - 2.2 * w)
+
+/** The pitch of a ping, Hz: A5 at the edge of the range, an octave up right on a light, so nearer is plainly higher */
+export const pingPitch = (w: number) => 880 * 2 ** Math.min(1, Math.max(0, w))
 
 /** A major pentatonic scale from G4 upwards: the n-th light home (1-based) rings the n-th note, so twelve climb */
 const STEPS = [0, 2, 4, 7, 9]
@@ -81,7 +88,7 @@ export function geyserSign(until: number): string {
   if (until < 6) return 'here it comes. watch the pool.'
   if (until < 16) return 'the pool is rising. not long now.'
   if (until < 45) return 'the pool breathes deeper. wait by it.'
-  return 'deep in the geyser’s pool. it blows every minute or two.'
+  return 'deep in the geyser’s pool. wait by it, and it will blow.'
 }
 
 /** What the light under the lake's ice says as it is cracked free, by how many cracks it has had; `thumbs`: played on a phone */
@@ -96,6 +103,8 @@ export function iceSign(cracks: number, needed: number, thumbs = false): string 
 export function caughtLine(found: number, total: number): string {
   if (found >= total) return 'every light is home.'
   const left = total - found
+  // The first one shows how it goes; the rest are for finding
+  if (found === 1) return `1 of ${total} home. the rest hide better: walk till it gets warmer. the signpost names the places.`
   return `${found} of ${total} home. the sky grows brighter. ${left} to go.`
 }
 

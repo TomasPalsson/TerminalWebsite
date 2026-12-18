@@ -121,3 +121,20 @@ function stars(rest: Point, m: Moment, memory: Memory, out: Point): boolean {
   arriving(rest, m, memory.descent, out)
   return memory.descent >= 1
 }
+
+/** How far a light flies on its way home (metres along the ground), and how high it climbs by the end */
+export const AWAY = 110
+export const CLIMB = 50
+
+/**
+ * Where a caught light is `k` (0 … 1) of the way home: off along `dir` (a unit vector along the ground, the way the
+ * walker looks) and up towards the aurora, winding as it goes, low enough that eyes looking ahead keep it in sight
+ * most of the way. Writes to `out`.
+ */
+export function homeward(from: Point, dir: { x: number; z: number }, k: number, out: Point) {
+  const d = AWAY * k * k
+  const wind = Math.sin(k * 9) * (1.2 + 6 * k)
+  out.x = from.x + dir.x * d + dir.z * wind
+  out.z = from.z + dir.z * d - dir.x * wind
+  out.y = from.y + 0.22 * d + 1.5 * k + (CLIMB - 0.22 * AWAY - 1.5) * k ** 4 + Math.cos(k * 9) * (0.4 + 2 * k) - 0.4
+}

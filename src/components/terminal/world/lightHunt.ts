@@ -34,7 +34,8 @@ const lost = (id: string, at: { x: number; z: number }, up: number, reveal: numb
 
 /** Scattered pieces of the northern lights, one for every place worth the walk */
 export const HIDDEN_LIGHTS: HiddenLight[] = [
-  lost('cabin', near('cabin', 6.5, -7), 1.2, 28, 'below the window'),
+  // The first is in sight from the door, to show how it goes: walk up to it, warmer, hot, home
+  lost('cabin', { x: 6.1, z: 9.7 }, 1.2, 28, 'by the snowmen, outside the door. walk up to it'),
   lost('campfire', near('campfire', -5, -3), 1.5, 22, 'just out of the firelight'),
   lost('spring', near('spring', 5, -5), 1.3, 16, 'in the steam'),
   lost('telescope', near('telescope', -4, 3), 1.6, 80, 'up among the stars. look through the telescope', 'stars'),
@@ -45,8 +46,8 @@ export const HIDDEN_LIGHTS: HiddenLight[] = [
   lost('elfrock', near('elfrock', 4.8, 1.5), 1.0, 14, 'behind the elves’ house'),
   // The farm's fell into the geyser on the flat east of it
   lost('farm', GEYSER, 0.6, 20, 'deep in the geyser’s pool. wait for it to blow', 'geyser'),
-  // Deep in the ice cave, behind its pool: only seen from inside
-  lost('cave', { x: 79.4, z: PLACES.cave.z - 0.3 }, 0.7, 12, 'deep inside, past the pool'),
+  // Deep in the ice cave, past its pool, hanging over the crystals under the vault: only seen from inside
+  { ...lost('cave', { x: 79.0, z: PLACES.cave.z - 0.3 }, 2.6, 12, 'deep inside, past the pool, over the crystals'), squat: 0.5 },
   // At the waterline under the land end of the pier: look under the boards from the beach
   { ...lost('pier', { x: PIER_X + 0.8, z: -32.8 }, 0.3, 12, 'under the boards, at the water’s edge'), squat: 0.4 },
   lost('lighthouse', near('lighthouse', 6, 5), 1.5, 16, 'in the lighthouse’s shadow'),

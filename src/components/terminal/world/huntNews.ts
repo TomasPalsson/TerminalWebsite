@@ -11,9 +11,11 @@ export type HuntNews = {
   nonce: number
   /** The closing card is up */
   ending: boolean
+  /** Bumps with every ping of hot and cold, so the edge of the screen can breathe with it */
+  beat: number
 }
 
-let news: HuntNews = { line: null, nonce: 0, ending: false }
+let news: HuntNews = { line: null, nonce: 0, ending: false, beat: 0 }
 const listeners = new Set<() => void>()
 let timers: ReturnType<typeof setTimeout>[] = []
 
@@ -28,6 +30,9 @@ export function say(lines: string[], seconds = 6) {
   timers = lines.map((line, i) => setTimeout(() => set({ line, nonce: news.nonce + 1 }), i * seconds * 1000))
   timers.push(setTimeout(() => set({ line: null }), lines.length * seconds * 1000))
 }
+
+/** A ping of hot and cold has sounded (or would have, with the sound off) */
+export const beat = () => set({ beat: news.beat + 1 })
 
 /** Puts up the closing card, or takes it down */
 export function showEnding(on: boolean) {

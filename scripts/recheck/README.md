@@ -25,6 +25,7 @@ Pictures land in `shots/`. Set `CHROME=/path/to/chrome` if Chrome is not install
 | `game.mjs id out.png` | One game outside the room |
 | `door.mjs`, `worldcost.mjs`, `ms.mjs`, `bytes.mjs` | Time through the door, milliseconds per frame, download size |
 | `loudness.mjs [name ...]` | Each sound outdoors made from noise against its recording, in dB as an ear weighs them (needs no server) |
+| `huntsound.mjs [name ...]` | The light hunt's pings, catch chimes, ice and bell: WAVs in `shots/`, A-weighted level, peak and pitch over time (needs no server) |
 | `grid.mjs out.png cols width a.png b.png` | Contact sheet |
 
 ## Motion without a GPU: `strip.mjs`

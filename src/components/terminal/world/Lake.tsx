@@ -9,7 +9,7 @@ import { PLACES, levelOf } from './terrain'
 import { worldUniforms } from './worldUniforms'
 
 /** Height of the ice over the level ground of the lake bed */
-const ICE = 0.03
+export const ICE = 0.03
 const { x: LAKE_X, z: LAKE_Z } = PLACES.lake
 
 const SIDES = 128

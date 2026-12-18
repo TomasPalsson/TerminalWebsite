@@ -125,6 +125,18 @@ lists the makers (also `public/models/CREDITS.md`, `public/audio/world/CREDITS.m
   the geyser's first wait can be 100 s, the cave light can read as the crystals' own glow, nobody has heard the
   new sounds, nothing played on a real phone or GPU, the room's furniture (about 1.9 MB, unversioned) keeps
   downloading during the first minute outside.
+- **Eleventh wave (game feel)**: every hunt sound was rendered offline and measured (`recheck/huntsound.mjs`): pings
+  were under the wind and the music and now climb one octave, 880 to 1760 Hz, -42 to -34 dB(A); the ice crack
+  is a snap and a whistle, the third crack breaks with shards. A catch draws a ring round the light, the light
+  flies off ahead of the walker with a trail of sparks and flares the aurora; the counter pill glows; when hot the
+  screen edge breathes with each ping (`CatchFx.tsx`, `catchFx.ts`, `HuntHud.tsx`). Lights are a green and violet
+  pinwheel (`wispLook.ts`) so they never read as crystals; the cave light sits over the crystals. Lake ice shows
+  hairline cracks from each hit and a hole with the light rising through (`IceCracks.tsx`, `iceCrack.ts`).
+  Waiting 20 s by the geyser pool hurries the next burst (`hurryGeyser` in `places/geyserCycle.ts`). Glints are a
+  soft pulse seen only when facing the light. Notes on the map (pet every animal, sledge, bell, geyser, 20
+  snowballs, a Yule Lad in season, hot spring; `huntNotes*.ts`, `MapNotes.tsx`). The first light is by the
+  snowmen in the opening view, and the first catch teaches "warmer" and the signpost.
+  Still rough: nobody has heard the sounds, sparks and ring only seen at 3 fps, the yule note never exercised.
 - **Before deploying**: nothing left to do by hand. Production still serves glb, mp3 and webp as immutable for a
   year under unhashed names, so every baked file the world fetches is now asked for as `name?v=<hash of its bytes>`
   (`src/utils/assetVersions.ts`; table written by `node scripts/asset-versions.mjs`, which `npm run build` runs first

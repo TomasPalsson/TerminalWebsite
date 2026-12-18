@@ -4,64 +4,33 @@ import React, { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { sceneStore, useSceneStore } from '../sceneStore'
-import { WIDE_NOISE } from '../skyShaders'
 import { floorAt } from './colliders'
+import { CatchFx } from './CatchFx'
+import { catchFx } from './catchFx'
 import { glowAt } from './huntRules'
 import { huntNews } from './huntNews'
-import { iceSings } from './huntSound'
+import { noteDone, useNotesListening } from './huntNotesLive'
+import { iceBreaks, iceSings } from './huntSound'
+import { clearMarks, iceMarks, markCrack } from './iceCrack'
+import { IceCracks } from './IceCracks'
 import { HIDDEN_LIGHTS, huntCalls, huntSigns, nearestLight, release, type HiddenLight } from './lightHunt'
 import { foxGoal } from './places/foxGoal'
-import { Cycle } from './places/geyserCycle'
+import { Cycle, hurryGeyser } from './places/geyserCycle'
+import { SITE as GEYSER } from './places/geyserLayout'
 import { huntSky } from './skyStep'
 import { useTarget, type Target } from './targets'
 import { groundAt } from './terrain'
-import { newMemory, stepWisp, type Memory, type Moment, type Point } from './wispRules'
+import { CRACKS, WITNESS, homeward, newMemory, stepWisp, type Memory, type Moment, type Point } from './wispRules'
+import { SHEET, wispMaterial } from './wispLook'
 import { worldUniforms } from './worldUniforms'
 
 /** Seconds it takes to fly home */
-const FLIGHT = 3.4
+const FLIGHT = 4.2
 /** Seconds the lights stand as pillars after the church bell tolls */
 const CALLED = 12
 /** The walker's eyes over the ground (see `arena.ts`), and how much higher they are in a jump */
 const EYE = 1.62
 const LIFT = 0.18
-
-const VERT = /* glsl */ `
-  varying vec2 vUv;
-  void main() {
-    vUv = uv;
-    // Turns about its upright axis only, like a curtain
-    vec3 origin = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
-    vec3 to = normalize(vec3(cameraPosition.x - origin.x, 0.0, cameraPosition.z - origin.z));
-    vec3 side = vec3(to.z, 0.0, -to.x);
-    vec3 scale = vec3(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), 1.0);
-    gl_Position = projectionMatrix * viewMatrix * vec4(origin + side * position.x * scale.x + vec3(0.0, position.y * scale.y, 0.0), 1.0);
-  }
-`
-/** A scrap of aurora: a bright heart, and folds of light standing over it */
-const FRAG = /* glsl */ `
-  uniform float uTime;
-  uniform float uSeed;
-  uniform float uLevel;
-  varying vec2 vUv;
-  ${WIDE_NOISE}
-  void main() {
-    vec2 p = vUv - vec2(0.5, 0.3);
-    float t = uTime * 0.6 + uSeed * 11.0;
-    float heart = exp(-dot(p, p) * 260.0) * 2.4 + exp(-dot(p, p) * 42.0) * 0.55;
-    float up = clamp(p.y / 0.66, 0.0, 1.0);
-    float fold = p.x + (noise(vec2(p.y * 5.0 - t * 1.4, uSeed * 9.0)) - 0.5) * 0.34 * (0.25 + up);
-    float curtain = exp(-fold * fold * mix(900.0, 130.0, up)) * smoothstep(-0.03, 0.04, p.y) * pow(1.0 - up, 1.5);
-    float rays = 0.55 + 0.45 * noise(vec2(p.x * 40.0, t * 2.0));
-    vec3 col = mix(vec3(0.15, 1.0, 0.45), vec3(0.72, 0.25, 1.0), smoothstep(0.1, 0.8, up + noise(vec2(t, uSeed)) * 0.2));
-    vec3 light = vec3(0.75, 1.0, 0.85) * heart + col * curtain * rays * 1.5;
-    float edge = smoothstep(0.5, 0.3, abs(vUv.x - 0.5)) * smoothstep(1.0, 0.85, vUv.y) * smoothstep(0.0, 0.1, vUv.y);
-    gl_FragColor = vec4(light * edge * uLevel, 1.0);
-    #include <tonemapping_fragment>
-    #include <colorspace_fragment>
-  }
-`
-const SHEET = new THREE.PlaneGeometry(1.5, 2.4).translate(0, 0.48, 0)
 
 /** What every light needs to know this frame, written once by `HiddenLights` before they are moved */
 const moment: Moment = { eye: { x: 0, y: 0, z: 0 }, ahead: { x: 0, z: -1 }, sledging: false, telescope: Infinity, erupted: false, landed: false, dt: 0 }
@@ -96,7 +65,7 @@ function useKnockDown(light: HiddenLight, at: THREE.Vector3) {
 /** Whether a light is out in the open doing its challenge, so it shows from anywhere: riding, coming down, rising */
 const busy = (light: HiddenLight, memory: Memory) => memory.rideFrom !== null || memory.descent > 0 || memory.rise > 0 || (light.challenge === 'stars' && memory.descent <= 0)
 
-/** Says so when the ice over the frozen-in light cracks, and keeps the HUD's hint up to date */
+/** Marks every crack in the ice over the frozen-in light where the blow came from, says so, and keeps the HUD's hint up to date */
 function useIceNews(light: HiddenLight, memory: React.RefObject<Memory>) {
   const heard = useRef(0)
   useFrame(() => {
@@ -104,8 +73,14 @@ function useIceNews(light: HiddenLight, memory: React.RefObject<Memory>) {
     const cracks = memory.current.cracks
     huntSigns.cracks = cracks
     if (cracks === heard.current) return
+    // Started over: the ice is whole again
+    if (cracks < heard.current) clearMarks(iceMarks)
+    const now = worldUniforms.uTime.value
+    for (let n = heard.current; n < Math.min(cracks, CRACKS); n++) markCrack(iceMarks, light, moment.eye, now)
+    if (cracks >= CRACKS && heard.current < CRACKS) iceMarks.broke = now
+    const sound = cracks > heard.current && sceneStore.getState().sound
+    if (sound) (cracks >= CRACKS && heard.current < CRACKS ? iceBreaks : iceSings)()
     heard.current = cracks
-    if (cracks > 0 && sceneStore.getState().sound) iceSings()
   })
 }
 
@@ -114,13 +89,40 @@ function dress(sheet: THREE.Mesh, light: HiddenLight, memory: Memory, k: number,
   const waiting = k === 0
   // Up among the stars it is a small bright point until it is called down; under the ice, a streak of glow in it
   const small = waiting && light.challenge === 'stars' && memory.descent <= 0 ? 0.8 : 1
-  const frozen = waiting && light.challenge === 'ice' && memory.rise <= 0 && tall <= 0
-  const far = Math.hypot(sheet.position.x - moment.eye.x, sheet.position.z - moment.eye.z)
-  const shown = !waiting || busy(light, memory) ? 1 : glowAt(far, light.reveal, t, tall)
-  sheet.visible = shown > 0.01
-  sheet.scale.set((1 + k * 5 + tall * 2.5) * small * (frozen ? 1.9 : 1), frozen ? 0.16 + 0.04 * memory.cracks : (1 + k * 5 + tall * 16) * small * (waiting && !tall ? (light.squat ?? 1) : 1), 1)
-  const level = (0.85 + 0.15 * Math.sin(t * 2.3)) * (1 + Math.sin(Math.min(1, k * 4) * Math.PI) * 2 + tall * 3)
-  ;(sheet.material as THREE.ShaderMaterial).uniforms.uLevel.value = level * shown * (frozen ? 0.8 + 0.25 * memory.cracks : 1)
+  // Frozen in, it is the glow under the ice (IceCracks) until the bell stands it up or it rises out
+  const frozen = waiting && light.challenge === 'ice' && memory.rise <= 0
+  const dx = sheet.position.x - moment.eye.x
+  const dz = sheet.position.z - moment.eye.z
+  const far = Math.hypot(dx, dz)
+  const facing = far > 0.01 ? (dx * moment.ahead.x + dz * moment.ahead.z) / far : 1
+  const shown = !waiting || busy(light, memory) ? 1 : glowAt(far, light.reveal, t, tall, facing)
+  sheet.visible = shown > 0.01 && !(frozen && tall <= 0)
+  const grown = 1 + k * 3
+  sheet.scale.set((grown + tall * 2.5) * small, (grown + tall * 16) * small * (waiting && !tall ? (light.squat ?? 1) : 1), 1)
+  // A flash as it is caught, and fading into the sky at the end of the way home
+  const level = (0.85 + 0.15 * Math.sin(t * 2.3)) * (1 + Math.sin(Math.min(1, k * 4) * Math.PI) * 2 + tall * 3) * (1 - THREE.MathUtils.smoothstep(k, 0.8, 1))
+  ;(sheet.material as THREE.ShaderMaterial).uniforms.uLevel.value = level * shown
+}
+
+/** A light that has just been caught: the ring opens where it was, and it will fly off the way the walker looks */
+function caughtAt(sheet: THREE.Mesh, dir: { x: number; z: number }, now: number) {
+  dir.x = moment.ahead.x
+  dir.z = moment.ahead.z
+  catchFx.at = now
+  catchFx.x = sheet.position.x
+  catchFx.y = sheet.position.y
+  catchFx.z = sheet.position.z
+}
+
+/** Where a light hangs this frame: bobbing gently where it waits, or on its way home with sparks behind it (only a flying one tells the sparks) */
+function hang(sheet: THREE.Mesh, where: Point, t: number, still: boolean, flying: boolean) {
+  const bob = still ? 0 : 1
+  sheet.position.set(where.x + Math.sin(t * 0.5) * 0.25 * bob, where.y + Math.sin(t * 0.9) * 0.12 * bob, where.z + Math.cos(t * 0.37) * 0.25 * bob)
+  if (!flying) return
+  catchFx.flying = true
+  catchFx.fx = sheet.position.x
+  catchFx.fy = sheet.position.y
+  catchFx.fz = sheet.position.z
 }
 
 function Wisp({ light, index }: { light: HiddenLight; index: number }) {
@@ -128,23 +130,24 @@ function Wisp({ light, index }: { light: HiddenLight; index: number }) {
   const sheet = useRef<THREE.Mesh>(null)
   // Ones found on an earlier visit are already home
   const flown = useRef(found ? FLIGHT : 0)
+  const flying = useRef(false)
   const memory = useRef(newMemory())
-  const spot = useMemo(() => ({ rest: { x: light.x, y: groundAt(light.x, light.z) + light.up, z: light.z } as Point, now: { x: 0, y: 0, z: 0 } as Point, from: new THREE.Vector3(light.x, 0, light.z) }), [light])
+  const spot = useMemo(() => ({ rest: { x: light.x, y: groundAt(light.x, light.z) + light.up, z: light.z } as Point, now: { x: 0, y: 0, z: 0 } as Point, from: { x: light.x, y: 0, z: light.z } as Point, dir: { x: 0, z: -1 } }), [light])
   const at = useMemo(() => new THREE.Vector3(0, -999, 0), [])
   useKnockDown(light, at)
   useIceNews(light, memory)
-  const material = useMemo(
-    () => new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: { uTime: worldUniforms.uTime, uSeed: { value: index * 0.37 }, uLevel: { value: 1 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }),
-    [index]
-  )
+  const material = useMemo(() => wispMaterial(index * 0.37), [index])
   useFrame(({ clock }, delta) => {
     if (!sheet.current) return
     // Started over: back where it fell, with nothing it had been through remembered
     if (!found && flown.current > 0) memory.current = newMemory()
-    if (!found) flown.current = 0
-    else flown.current = Math.min(FLIGHT, flown.current + delta)
+    if (!found && flying.current) [flying.current, catchFx.flying] = [false, false]
+    const caught = found && flown.current === 0
+    flown.current = found ? Math.min(FLIGHT, flown.current + delta) : 0
     const k = flown.current / FLIGHT
     if (k >= 1) {
+      // Home: the sky flares with it
+      if (flying.current) [flying.current, catchFx.flying, huntSky.flare] = [false, false, 1]
       sheet.current.visible = false
       at.set(0, -999, 0)
       return
@@ -153,22 +156,41 @@ function Wisp({ light, index }: { light: HiddenLight; index: number }) {
     memory.current.cracks += knocks.get(light.id) ?? 0
     knocks.delete(light.id)
     if (!found && sceneStore.getState().walk && stepWisp(light, spot.rest, moment, memory.current, spot.now)) release(light.id)
-    if (!found) spot.from.set(spot.now.x, spot.now.y, spot.now.z)
-    // Going home, it spirals up faster and faster; frozen in, it does not bob
-    const turn = k * k * 14
-    const from = spot.from
-    const bob = light.challenge === 'ice' && memory.current.rise <= 0 && k === 0 ? 0 : 1
-    sheet.current.position.set(from.x + (Math.sin(t * 0.5) * 0.25 + Math.sin(turn) * k * 4) * bob, from.y + Math.sin(t * 0.9) * 0.12 * bob + k * k * k * 70, from.z + (Math.cos(t * 0.37) * 0.25 + Math.cos(turn) * k * 4) * bob)
+    if (caught) {
+      caughtAt(sheet.current, spot.dir, clock.elapsedTime)
+      flying.current = true
+    }
+    if (found) homeward(spot.from, spot.dir, k, spot.now)
+    else Object.assign(spot.from, spot.now)
+    // Frozen in, it does not bob
+    hang(sheet.current, spot.now, t, light.challenge === 'ice' && memory.current.rise <= 0 && k === 0, flying.current)
     at.copy(sheet.current.position).y += 0.2
     dress(sheet.current, light, memory.current, k, t, found ? 0 : pillar(performance.now() / 1000 - huntCalls.bell))
   })
   return <mesh ref={sheet} geometry={SHEET} material={material} frustumCulled={false} raycast={() => null} />
 }
 
+/** Seconds somebody has to wait by the geyser's pool, its light still in it, before the next burst is brought on; how near counts as by it, metres; and how soon it then comes, seconds */
+const PATIENCE = 20
+const BY_POOL = 18
+const HURRIED = 12
+
+/** Brings the geyser's next burst on for somebody who has waited by the pool a while, the light still in it */
+function useImpatience(geyser: Cycle) {
+  const waited = useRef(0)
+  useFrame(({ camera }, delta) => {
+    const near = Math.hypot(camera.position.x - GEYSER.x, camera.position.z - GEYSER.z) < BY_POOL
+    const out = !sceneStore.getState().lights.includes('farm')
+    waited.current = near && out ? waited.current + Math.min(delta, 0.1) : 0
+    if (waited.current > PATIENCE) hurryGeyser(geyser, worldUniforms.uTime.value + HURRIED)
+  })
+}
+
 /** Writes this frame's `moment`, and keeps the geyser's own clock in step with the one that draws it */
 function useMoment() {
   const geyser = useMemo(() => new Cycle(), [])
   const air = useRef(false)
+  useImpatience(geyser)
   useFrame(({ camera }, delta) => {
     const t = worldUniforms.uTime.value
     const seen = geyser.step(t)
@@ -183,6 +205,7 @@ function useMoment() {
     moment.telescope = performance.now() / 1000 - huntCalls.telescope
     // A burst that has only just begun: the first step after the door catches up on ones long gone
     moment.erupted = seen?.kind === 'burst' && t - seen.burst.at < 3
+    if (moment.erupted && Math.hypot(camera.position.x - GEYSER.x, camera.position.z - GEYSER.z) < WITNESS) noteDone('geyser')
     huntSigns.geyserIn = geyser.next.at - t
     // Feet back on the ground after a jump (not on the sledge, and not a walker put down somewhere new)
     const up = camera.position.y - floorAt(camera.position.x, camera.position.z) - EYE > LIFT
@@ -193,6 +216,9 @@ function useMoment() {
 }
 
 const GAZE = new THREE.Euler(0, 0, 0, 'YXZ')
+/** Seconds the sky's flare takes to die down after a light reaches it */
+const FLARE = 3
+
 /** Seconds the head is turned up at the sky when the last light goes home */
 const TILT = 3.5
 
@@ -202,6 +228,7 @@ function useSkyAnswers() {
   useFrame(({ camera }, delta) => {
     const { lights } = sceneStore.getState()
     huntSky.home = THREE.MathUtils.damp(huntSky.home, lights.length / HIDDEN_LIGHTS.length, 0.6, delta)
+    huntSky.flare = Math.max(0, huntSky.flare - delta / FLARE)
     const end = ending.current
     const now = huntNews().ending
     if (now && !end.was) end.left = TILT
@@ -214,12 +241,16 @@ function useSkyAnswers() {
   })
 }
 
+/** The light frozen in under the lake's ice */
+const FROZEN = HIDDEN_LIGHTS.find((l) => l.challenge === 'ice')
+
 /** Twelve pieces of the sky that fell down; walk up to one, or win it, and it goes home */
 export function HiddenLights() {
   const found = useSceneStore((s) => s.lights)
   const wait = useRef(0)
   useMoment()
   useSkyAnswers()
+  useNotesListening()
   useFrame(({ camera }, delta) => {
     wait.current -= delta
     if (wait.current > 0) return
@@ -227,5 +258,13 @@ export function HiddenLights() {
     // The fox knows where they are
     foxGoal.target = nearestLight(camera.position.x, camera.position.z, found)
   })
-  return HIDDEN_LIGHTS.map((light, i) => <Wisp key={light.id} light={light} index={i} />)
+  return (
+    <>
+      {HIDDEN_LIGHTS.map((light, i) => (
+        <Wisp key={light.id} light={light} index={i} />
+      ))}
+      {FROZEN && <IceCracks x={FROZEN.x} z={FROZEN.z} reveal={FROZEN.reveal} home={found.includes(FROZEN.id)} />}
+      <CatchFx />
+    </>
+  )
 }
