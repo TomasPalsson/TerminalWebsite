@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { GLINT_EVERY, GLINT_LONG, NEAR, NEEDLE_AFTER, caughtLine, duration, endingLines, geyserSign, glowAt, greeting, iceSign, needleOut, noteOf, pingEvery, pingPitch, warmth, warmthWord } from './huntRules'
+import { GLINT_EVERY, GLINT_LONG, NEAR, NEEDLE_AFTER, bestLine, caughtLine, duration, endingLines, geyserSign, glowAt, greeting, iceSign, missSign, needleOut, noteOf, pingEvery, pingPitch, warmth, warmthWord } from './huntRules'
 
 describe('hot and cold', () => {
   it('is cold out of range and grows steadily warmer to hot on the spot', () => {
@@ -78,12 +78,19 @@ describe('hiding', () => {
     expect(geyserSign(30)).toMatch(/breathes/)
     expect(geyserSign(10)).toMatch(/rising/)
     expect(geyserSign(2)).toMatch(/here it comes/)
-    expect(iceSign(0, 3)).toMatch(/jump/)
-    expect(iceSign(0, 3, true)).not.toMatch(/jump/)
+    // Phones have a jump button too, so the ice asks everybody the same
+    expect(iceSign(0, 3)).toMatch(/jump on it, or throw snowballs/)
     expect(iceSign(1, 3)).toMatch(/cracks/)
     expect(iceSign(2, 3)).toMatch(/once more/)
-    expect(iceSign(1, 3, false, true)).toMatch(/closer to the glow/)
-    expect(iceSign(3, 3, false, true)).not.toMatch(/closer/)
+    expect(iceSign(1, 3, 'jump')).toMatch(/closer to the glow. land/)
+    expect(iceSign(0, 3, 'throw')).toMatch(/closer to the glow. throw/)
+    expect(iceSign(3, 3, 'jump')).not.toMatch(/closer/)
+  })
+
+  it('answers a narrow miss in the words of how it was made', () => {
+    expect(missSign('jump')).toMatch(/land right over it/)
+    expect(missSign('throw')).toMatch(/throw right onto it/)
+    expect(missSign('throw', true)).toMatch(/closer to the glow.*branches/)
   })
 })
 
@@ -117,8 +124,16 @@ describe('what the terminal says', () => {
   })
 
   it('keeps the score light: how long, and how many snowballs', () => {
-    expect(endingLines({ seconds: 1100, throws: 1 })).toEqual(['every light is home', 'found in 18 min · 1 snowball thrown', 'the sky is yours. keep wandering, or start over from the map.'])
+    expect(endingLines({ seconds: 1100, throws: 1 })).toEqual(['every light is home', 'found in 18 min · 1 snowball thrown', 'your best time now. it is kept when you start over.', 'the sky is yours. keep wandering, or start over and beat the time.'])
     expect(endingLines({ seconds: 40, throws: 7 })[1]).toBe('found in 40 s · 7 snowballs thrown')
+  })
+
+  it('weighs a finished hunt against the best before it', () => {
+    expect(bestLine(1100, null)).toMatch(/your best time now/)
+    expect(bestLine(1100, 900)).toBe('your best is still 15 min.')
+    expect(bestLine(600, 900)).toBe('a new best. the last was 15 min.')
+    expect(bestLine(890, 900)).toBe('a new best, by a hair.')
+    expect(endingLines({ seconds: 600, throws: 0 }, 900)[2]).toMatch(/new best/)
   })
 
   it('reads a duration aloud', () => {

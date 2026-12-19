@@ -1,11 +1,11 @@
 'use client'
 
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useEffect, useRef } from 'react'
 import { useSceneStore } from '../sceneStore'
-import { useTouchDevice } from '../useTouchDevice'
-import { HIDDEN_LIGHTS, startOver } from './lightHunt'
+import { HIDDEN_LIGHTS } from './lightHunt'
 import { MapNotes } from './MapNotes'
 import { SIGHTS } from './sights'
+import { StartOver } from './StartOver'
 import { PLACES, SEA_LEVEL, groundAt, slopeAt, type PlaceId } from './terrain'
 import { placeLabels } from './mapLabels'
 import { whereabouts } from './whereabouts'
@@ -99,29 +99,6 @@ function drawMap(ctx: CanvasRenderingContext2D, here: PlaceId | null, lights: st
   ctx.restore()
 }
 
-/** A fresh hunt: asked twice, so a stray tap does not throw away an evening's finds */
-function StartOver() {
-  const [sure, setSure] = useState(false)
-  const touch = useTouchDevice()
-  const go = useCallback(() => {
-    if (!sure) return setSure(true)
-    setSure(false)
-    startOver()
-  }, [sure])
-  // With the mouse held for looking there is no pointer to press it with: R does
-  useEffect(() => {
-    const key = (e: KeyboardEvent) => e.code === 'KeyR' && !e.repeat && go()
-    window.addEventListener('keydown', key)
-    return () => window.removeEventListener('keydown', key)
-  }, [go])
-  return (
-    <button onClick={go} className="pointer-events-auto inline-flex items-center gap-2 px-4 py-2 font-mono text-xs sm:text-sm bg-black/70 transition rounded-sm text-terminal hover:bg-terminal hover:text-black">
-      {sure ? 'scatter them all again?' : 'start the hunt over'}
-      {!touch && ' (R)'}
-    </button>
-  )
-}
-
 export function WorldMap({ here }: { here: PlaceId | null }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const lights = useSceneStore((s) => s.lights)
@@ -138,7 +115,7 @@ export function WorldMap({ here }: { here: PlaceId | null }) {
     // the map stays under the top row, whose Map button closes it
     <div className="absolute inset-0 flex flex-col [@media(max-height:500px)]:flex-row items-center justify-center gap-2 p-4 [@media(max-height:500px)]:pt-14">
       <canvas ref={canvas} width={SIZE} height={SIZE} className="max-w-full min-h-0 max-h-full aspect-square border border-terminal/50 rounded-lg shadow-lg" />
-      {/* On a plate of its own, or it cannot be read against the snow; narrow on a phone, where the snowball button sits beside it */}
+      {/* On a plate of its own, or it cannot be read against the snow; narrow on a phone */}
       <p className="max-w-[64%] sm:max-w-md px-3 py-1.5 font-mono text-xs text-center text-gray-300 bg-black/70 border border-neutral-800 rounded-sm">
         Animals and recordings by other people: type <span className="text-terminal">credits</span> in the terminal
       </p>

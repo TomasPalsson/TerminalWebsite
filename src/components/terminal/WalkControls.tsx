@@ -9,7 +9,7 @@ import type { Exhibit } from './exhibits'
 import { sceneStore, useSceneStore } from './sceneStore'
 import { activateExhibit, closeCard, openCardLink } from './exhibitActions'
 import { touchAimed } from './touch/TouchWorld'
-import { throwSnowball } from './world/wishes'
+import { pressRestart, throwSnowball } from './world/wishes'
 import { arenaOf } from './world/arena'
 import { useStride } from './world/stride'
 import { releaseWalkLock, requestWalkLock, setWalkLockTarget } from './walkLock'
@@ -96,6 +96,7 @@ function useWalkKeys(walk: boolean, moves: React.MutableRefObject<Moves>) {
       }
       if (e.code === 'KeyF' && !e.repeat) throwSnowball()
       if (e.code === 'KeyM' && !e.repeat) sceneStore.toggle('map')
+      if (e.code === 'KeyR' && !e.repeat) pressRestart()
       if (focusedExhibit && /^Digit[1-4]$/.test(e.code)) openCardLink(Number(e.code.slice(5)))
       // Always a way out: Esc (when the browser passes it on) or Q, even without pointer lock.
       // With a card open they just close the card.

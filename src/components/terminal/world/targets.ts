@@ -1,8 +1,11 @@
 import { useEffect } from 'react'
 import * as THREE from 'three'
 
-/** Something a snowball can hit; `assist`: a throw that is nearly at it is helped on its way (a thumb aims badly) */
-export type Target = { at: THREE.Vector3; r: number; hit: (velocity: THREE.Vector3) => void; assist?: boolean }
+/**
+ * Something a snowball can hit; `assist`: a throw that is nearly at it is helped on its way (a thumb aims badly);
+ * `near` and `missed`: a ball that came within `near` metres and came down without hitting anything is told of
+ */
+export type Target = { at: THREE.Vector3; r: number; hit: (velocity: THREE.Vector3) => void; assist?: boolean; near?: number; missed?: () => void }
 
 const targets = new Set<Target>()
 
@@ -25,6 +28,27 @@ export function hitTarget(at: THREE.Vector3, velocity: THREE.Vector3): boolean {
   }
   return false
 }
+
+/** The target a ball in flight has come nearest to without hitting, among those that want to hear of a near miss */
+export type Brush = { target: Target | null; d: number }
+export const newBrush = (): Brush => ({ target: null, d: Infinity })
+
+/** Notes how near a ball at `at` is to every target that wants to hear of a near miss */
+export function brushPast(at: THREE.Vector3, brush: Brush) {
+  for (const target of targets) {
+    if (!target.near || !target.missed) continue
+    const d = target.at.distanceTo(at)
+    if (d < target.near && d < brush.d) [brush.target, brush.d] = [target, d]
+  }
+}
+
+/** The ball came down without hitting anything: the target it nearly hit hears of it, and the brush is clean for the next throw */
+export function landedWide(brush: Brush) {
+  brush.target?.missed?.()
+  clearBrush(brush)
+}
+
+export const clearBrush = (brush: Brush) => void Object.assign(brush, { target: null, d: Infinity })
 
 /** Furthest off an assisted target may be, in metres */
 const ASSIST_REACH = 30

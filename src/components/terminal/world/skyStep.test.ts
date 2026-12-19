@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { STEPPING_OUT, SUBSTORM, skyClock, substorm } from './skyLife'
-import { auroraUniforms, newSkyClock, shapeAurora, skyNow, stepSky } from './skyStep'
+import { auroraUniforms, huntSky, newSkyClock, shapeAurora, skyNow, stepSky } from './skyStep'
 import { worldUniforms } from './worldUniforms'
 
 const { onset } = SUBSTORM
@@ -9,6 +9,7 @@ const brightness = () => worldUniforms.uAuroraTint.value.r + worldUniforms.uAuro
 afterEach(() => {
   skyClock.offset = 0
   skyClock.held = null
+  huntSky.flare = 0
 })
 
 describe('stepping the sky', () => {
@@ -31,6 +32,21 @@ describe('stepping the sky', () => {
     expect(worldUniforms.uActivity.value).toBeGreaterThan(0.65)
     expect(brightness()).toBeGreaterThan(quiet.light * 1.6)
     expect(brightness()).toBeLessThan(quiet.light * 4)
+  })
+
+  it('flares the arc itself when a light arrives, and the colour over everything only a little', () => {
+    const clock = newSkyClock()
+    skyClock.held = STEPPING_OUT + 6
+    stepSky(clock, 0, 0)
+    const [arc, light] = [skyNow.life.arc, brightness()]
+    huntSky.flare = 1
+    stepSky(clock, 0.1, 0)
+    expect(skyNow.life.arc).toBeGreaterThan(arc + 0.15)
+    expect(skyNow.life.arc).toBeGreaterThan(1)
+    shapeAurora(skyNow.life, 0)
+    expect(auroraUniforms.uFlare.value).toBe(1)
+    expect(brightness()).toBeGreaterThan(light)
+    expect(brightness()).toBeLessThan(light * 1.25)
   })
 
   it('lets a photograph move the clock or stop it, and says when it has jumped', () => {

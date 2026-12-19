@@ -10,8 +10,8 @@ Pictures land in `shots/`. Set `CHROME=/path/to/chrome` if Chrome is not install
 
 | Script | What it does |
 |---|---|
-| `outside.mjs` | A whole visit: door, walk, jump, snowballs, map, 12 lights, storm, sledge, home (`WAIT=ms` a light on a slow machine) |
-| `phoneworld.mjs`, `phonegame.mjs` | Outside and the games on an emulated phone (`SLOW=4` for a slow one) |
+| `outside.mjs` | A whole visit: door, walk, jump, snowballs, map, 12 lights (near misses with a snowball told to come closer), storm, closing card with the best time, start over, sledge, home (`WAIT=ms` a light on a slow machine) |
+| `phoneworld.mjs`, `phonegame.mjs` | Outside and the games on an emulated phone (`SLOW=4` for a slow one); phoneworld cracks the lake's ice with the Jump button, tolls the bell and reports any button over the HUD (`DEVICE='iPhone SE landscape'`, `SHOTS=prefix`) |
 | `film.mjs` | All 20 shots, and how far each is from the beat |
 | `leave.mjs` | Every way back from walking; `unlock` is what Esc does in a real browser |
 | `everything.mjs` | Touches every thing indoors, starts every game |
@@ -25,6 +25,7 @@ Pictures land in `shots/`. Set `CHROME=/path/to/chrome` if Chrome is not install
 | `game.mjs id out.png` | One game outside the room |
 | `door.mjs`, `worldcost.mjs`, `ms.mjs`, `bytes.mjs` | Time through the door, milliseconds per frame, download size |
 | `loudness.mjs [name ...]` | Each sound outdoors made from noise against its recording, in dB as an ear weighs them (needs no server) |
+| `flare.mjs prefix` | The first light caught by the snowmen and its arrival in the sky, on the high tier with bloom pinned and the page's clock slowed (`SLOW=30`, `AT=5.3,6.1,...` seconds after the catch) |
 | `huntsound.mjs [name ...]` | The light hunt's pings, catch chimes, ice and bell: WAVs in `shots/`, A-weighted level, peak and pitch over time (needs no server) |
 | `grid.mjs out.png cols width a.png b.png` | Contact sheet |
 

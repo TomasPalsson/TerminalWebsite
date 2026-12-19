@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('./huntSound', () => ({ catchChime: vi.fn(), ping: vi.fn() }))
-const { HIDDEN_LIGHTS, huntSigns, liveHint, nearestLight, release, startOver } = await import('./lightHunt')
+const { HIDDEN_LIGHTS, huntSigns, liveHint, nearMiss, nearestLight, release, startOver } = await import('./lightHunt')
 const { onIce } = await import('./ice')
 const { huntNews, hush } = await import('./huntNews')
 const { addHuntTime, forgetHuntRecord, huntRecord, noteThrow } = await import('./huntRecord')
@@ -59,6 +59,20 @@ describe('hidden lights', () => {
     expect(liveHint(lake)).toMatch(/cracks/)
   })
 
+  it('ask for closer after a narrow miss, for a while, and only of the light missed', () => {
+    const lake = HIDDEN_LIGHTS.find((l) => l.id === 'lake')!
+    const tree = HIDDEN_LIGHTS.find((l) => l.id === 'forest')!
+    huntSigns.cracks = 1
+    nearMiss('lake', 'throw')
+    expect(liveHint(lake)).toMatch(/closer to the glow. throw/)
+    expect(liveHint(tree)).toBe(tree.hint)
+    nearMiss('forest', 'throw')
+    expect(liveHint(tree)).toMatch(/closer to the glow/)
+    expect(liveHint(lake)).toMatch(/cracks/)
+    huntSigns.missed -= 10
+    expect(liveHint(tree)).toBe(tree.hint)
+  })
+
   it('know which is nearest', () => {
     const { x, z } = PLACES.lake
     expect(nearestLight(x, z, [])?.id).toBe('lake')
@@ -84,7 +98,7 @@ describe('hidden lights', () => {
     expect(huntNews().line).toBeNull()
   })
 
-  it('can all be scattered again, the score with them', () => {
+  it('can all be scattered again, the score with them but for the best time', () => {
     addHuntTime(30)
     noteThrow()
     HIDDEN_LIGHTS.forEach((l) => release(l.id))
@@ -92,6 +106,6 @@ describe('hidden lights', () => {
     expect(sceneStore.getState().lights).toEqual([])
     expect(sceneStore.getState().storm).toBe(false)
     expect(huntNews().ending).toBe(false)
-    expect(huntRecord()).toEqual({ seconds: 0, throws: 0 })
+    expect(huntRecord()).toEqual({ seconds: 0, throws: 0, best: 30 })
   })
 })

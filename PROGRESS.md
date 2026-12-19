@@ -150,6 +150,33 @@ lists the makers (also `public/models/CREDITS.md`, `public/audio/world/CREDITS.m
   and checks the near-miss cue and buffered jumps on the ice.
   Still rough: nobody has seen the flight at a real frame rate; the burst is faint from 150 m; phones still need
   snowballs for the ice.
+- **Thirteenth wave (thumbs, near misses, a quieter flare, best time)**: phones get a Jump button in the corner under
+  the right thumb, beside the snowball (`ThumbButtons` in `WorldHud.tsx`, `jump` in `wishes.ts`, read by `useStride`
+  as Space is and buffered in the air the same way); it goes off on the press. The ice now says "jump on it, or throw
+  snowballs" to everybody, and `phoneworld.mjs` cracks it free with taps of Jump. The buttons moved up to `bottom-24`
+  (the snowball had sat on the "Running slowly?" link's edge) and are put away while the map is open (in landscape
+  its notes are where the buttons are); the script reports anything a button covers (`DEVICE=` Pixel 7, iPhone SE,
+  portrait and landscape). A snowball that comes within 6 m of the ice's light (4 m of the tree's)
+  and falls wide says "closer to the glow" in a thrower's words for four seconds (`brushPast` / `landedWide` in
+  `targets.ts`, `nearMiss` in `lightHunt.ts`, `missSign` in `huntRules.ts`). The arrival flare washed the sky into a
+  green haze with bloom on: the aurora's colour over snow, fog and sky rose 50% (the fog and the sky between the curtains follow it), now 15% (`FLARE_TINT`), and
+  the curtains themselves are brightened by half instead (`uFlare` in `auroraShader.ts`), so the dark between them
+  stays dark and the land does not change. Judged on the high tier from where the walker stands, desktop and Pixel 7
+  (`recheck/flare.mjs`, which pins the tier and slows the page's clock so a picture lands within a second of the
+  light): before, the sky lost its structure for about three seconds; now it brightens with the rays kept, but the
+  substorm's own brightening over the same seconds is as large, so how visible the flare is depends on the moment.
+  The arrival ring is unchanged at about 15 degrees and was photographed on both. Finishing keeps a
+  best time in the hunt record (`finishHunt`), said on the closing card ("your best time now", "a new best", "your best
+  is still") with a "start over" beside "keep wandering" (`StartOver.tsx`, out of `WorldMap.tsx`), and shown in the
+  notes under the map; starting over keeps it. `outside.mjs` throws wide of the ice and the tree, checks the card and
+  starts over from the map; it waits for what it expects to read rather than for fixed short times where it changed.
+  R had never started the hunt over while walking: the walking keys stop every key from reaching the page, so R now
+  goes through them (`pressRestart` / `onRestartKey` in `wishes.ts`).
+  Still rough: the flare can only be judged from stills at 1 to 2 frames a second; the best time counts seconds
+  spent outdoors, so a hunt spread over many visits is slow by design; nobody has pressed the Jump button with a real
+  thumb. On an iPhone SE upright the "Running slowly?" link lies where the left thumb starts the stick (the script's
+  walk there did not move), the map leaves no room for its own picture under the notes, and on a phone on its side
+  the "use" button (what is pointed at) can still cover the line's note for a moment.
 - **Before deploying**: nothing left to do by hand. Production still serves glb, mp3 and webp as immutable for a
   year under unhashed names, so every baked file the world fetches is now asked for as `name?v=<hash of its bytes>`
   (`src/utils/assetVersions.ts`; table written by `node scripts/asset-versions.mjs`, which `npm run build` runs first

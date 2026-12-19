@@ -196,7 +196,7 @@ The hunt is the game outside, and it should stay quiet: one line of the terminal
   down), `geyser` (goes up with an eruption seen from near; HiddenLights keeps its own `Cycle` from
   `places/geyserCycle.ts`, in step with the geyser's, and tells the HUD how long till the next burst), `stars` (waits
   high over star hill until the telescope is used, then comes down to the walker), `ice` (frozen in under the lake's
-  ice: three cracks free it, from jumps landing near it or snowballs on the ice; a phone has no jump). At most half
+  ice: three cracks free it, from jumps landing near it or snowballs on the ice; a phone jumps with its button). At most half
   are won; the first ones near the door stay plain.
 - **Hiding** (`glowAt` in `huntRules.ts`): a light shows itself only within its `reveal` metres (12 to 22; the first
   by the door 28, the star over the hill always), fading in from the edge; beyond, a soft glint swells and fades every
@@ -221,18 +221,35 @@ The hunt is the game outside, and it should stay quiet: one line of the terminal
   shards thrown up round it, and the light rises through. The frozen light is its glow under the ice until then.
   Landings are counted by the feet (`landings` in `stride.ts`), so none is missed at a low frame rate, and a jump
   pressed while still in the air goes off on landing; one that lands within 9 m but too far (`NEAR_MISS`) turns the
-  hint to "closer to the glow" for four seconds.
+  hint to "closer to the glow. land right over it." for four seconds.
+- **Near misses** (`nearMiss` in `lightHunt.ts`, `missSign` in `huntRules.ts`): a snowball that comes within 6 m of
+  the ice's light, or 4 m of the tree's (`WIDE_R` in `HiddenLights.tsx`), and falls in the snow without hitting
+  anything turns that light's hint to "closer to the glow" in a thrower's words for four seconds. A target that wants
+  to hear of this gives `near` and `missed` (`targets.ts`); each ball keeps the one it came nearest to (`brushPast`)
+  and tells it when it lands (`landedWide`).
+- **Thumbs**: on a phone the right thumb has round buttons over the look area (`ThumbButtons` in `WorldHud.tsx`):
+  what is pointed at (when something is), and under it a snowball and Jump side by side, Jump in the corner. Jump goes
+  off on the press (`jump` in `wishes.ts`, read by `useStride` as Space is, buffered in the air the same way), so the
+  lake's ice is cracked by jumping on a phone too. They sit above the hint at the bottom and the "Running slowly?"
+  link (`bottom-24`; on a phone on its side 48 px and lower, under the line's note) and are put away while the map is open, whose notes take the right-hand side of a phone on its
+  side; `recheck/phoneworld.mjs` reports anything a button covers (`DEVICE=` Pixel 7, iPhone SE, either way up).
 - **Throwing on a phone**: a target with `assist` (the tree's light, the ice) catches a throw within 0.2 radians of it
   on a phone (0.07 with a mouse): the ball is sent on the arc that lands on it (`assistAim`).
 - **Catching one**: a thin ring in the light's two colours opens round it on the screen, it flies off the way the
   walker looks and up towards the aurora over 5.5 s (`homeward` in `wispRules.ts`, low enough to stay in sight most
   of the way) as a bright bead never under 14 px (`headPixels`), shedding sparks that live 3.6 s and are laid along
   the way it came even on a slow frame (`sparksDue`); where it arrives a burst of sparks flies apart, a wide slow
-  ring opens and the sky flares (`huntSky.flare`). All in `CatchFx.tsx`, `catchFx.ts`; the buffers are made once. It rings its own
+  ring opens and the sky flares (`huntSky.flare`, falling over 3 s: every curtain of the aurora half as bright again by `uFlare` in
+  `auroraShader.ts`, the arc a little past its best, the aurora's colour on snow, fog and sky only 15% more, `FLARE_TINT`;
+  it used to be 50%, which turned the sky between the curtains to a green haze with bloom on). All in `CatchFx.tsx`, `catchFx.ts`; the buffers are made once. It rings its own
   note of a scale that climbs with every catch (`huntSound.ts`), the count on the HUD glows for a moment, the terminal
   says how many are home (7 s, the first 9 s), and the aurora stays a little brighter for each (`huntSky.home` in `skyStep.ts`). The last
   raises the storm, turns the head up at the sky and puts up a closing card with the time hunted and snowballs thrown
   (`huntRecord.ts`, kept in `localStorage` beside the found ids); place names wait while it is up.
+- **Best time** (`finishHunt`, `best` in `huntRecord.ts`; `bestLine` in `huntRules.ts`): finishing keeps the fewest
+  seconds any hunt took. The closing card says it quietly (kept, beaten, or still standing) and offers "start over"
+  beside "keep wandering" (`StartOver.tsx`, asked twice, R on a keyboard; the card's gives R to the map's while the
+  map is open); the notes under the map show the best and this hunt's time. Starting over keeps the best.
 - **Sounds, measured**: rendered off line and weighed A-weighted (`scripts/recheck/huntsound.mjs`, which also
   writes them as WAVs): pings -42 dB(A) at the edge of the range to -34 hot, 880 to 1760 Hz; the catch chime -29 to
   -25, G major pentatonic from G4 and in tune; the ice's crack -29 and its break -25; the bell -25. Nothing peaks
@@ -243,7 +260,7 @@ The hunt is the game outside, and it should stay quiet: one line of the terminal
   They are ticked by what touches say (every touch is told to `touchHeard` in `touch/touches.ts`), by throws, by the
   geyser seen from near and by a lad frozen under a stare; when one is ticked a quieter line goes under the
   terminal's line or the hint (`sayNote` in `huntNews.ts`: queued, never in their place).
-- **Again**: the map offers to start over (R, or the button on a phone).
+- **Again**: the map and the closing card offer to start over (R, or the button on a phone); the best time stays.
 - `scripts/recheck/outside.mjs` plays all of it, every challenge included.
 
 ## Sights that are not places

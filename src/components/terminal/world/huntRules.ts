@@ -95,11 +95,19 @@ export function geyserSign(until: number): string {
   return 'deep in the geyser’s pool. wait by it, and it will blow.'
 }
 
-/** What the light under the lake's ice says as it is cracked free, by how many cracks it has had; `thumbs`: played on a phone; `missed`: a jump just landed too far from it */
-export function iceSign(cracks: number, needed: number, thumbs = false, missed = false): string {
-  if (missed && cracks < needed) return 'closer to the glow. land right over it.'
-  // A phone has no jump
-  if (cracks <= 0) return thumbs ? 'a glow under the ice. crack it with snowballs.' : 'a glow under the ice. jump on it, or throw snowballs at it.'
+/** How a light that has to be hit was narrowly missed: a jump that landed too far from the ice's, or a snowball gone wide */
+export type Miss = 'jump' | 'throw'
+
+/** What a light says just after a narrow miss: `inTree`, the one up in the branches; otherwise the one under the ice */
+export function missSign(by: Miss, inTree = false): string {
+  if (inTree) return 'just wide. closer to the glow: aim right at it in the branches.'
+  return by === 'jump' ? 'closer to the glow. land right over it.' : 'closer to the glow. throw right onto it.'
+}
+
+/** What the light under the lake's ice says as it is cracked free, by how many cracks it has had; `missed`: how it was just narrowly missed */
+export function iceSign(cracks: number, needed: number, missed: Miss | null = null): string {
+  if (missed && cracks < needed) return missSign(missed)
+  if (cracks <= 0) return 'a glow under the ice. jump on it, or throw snowballs at it.'
   if (cracks >= needed - 1) return 'the ice is all cracks. once more.'
   return 'the ice cracks. again.'
 }
@@ -113,8 +121,15 @@ export function caughtLine(found: number, total: number): string {
   return `${found} of ${total} home. the sky grows brighter. ${left} to go.`
 }
 
-/** The closing card: what was done, lightly kept score of */
-export function endingLines(record: { seconds: number; throws: number }): string[] {
+/** The closing card: what was done, lightly kept score of, weighed against the best before it (`before`, null: the first hunt finished) */
+export function endingLines(record: { seconds: number; throws: number }, before: number | null = null): string[] {
   const throws = record.throws === 1 ? '1 snowball thrown' : `${record.throws} snowballs thrown`
-  return ['every light is home', `found in ${duration(record.seconds)} · ${throws}`, 'the sky is yours. keep wandering, or start over from the map.']
+  return ['every light is home', `found in ${duration(record.seconds)} · ${throws}`, bestLine(record.seconds, before), 'the sky is yours. keep wandering, or start over and beat the time.']
+}
+
+/** One quiet line on the best time: kept the first time, then beaten or not */
+export function bestLine(seconds: number, before: number | null): string {
+  if (before === null) return 'your best time now. it is kept when you start over.'
+  if (seconds >= before) return `your best is still ${duration(before)}.`
+  return duration(seconds) === duration(before) ? 'a new best, by a hair.' : `a new best. the last was ${duration(before)}.`
 }

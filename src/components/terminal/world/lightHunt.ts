@@ -1,8 +1,8 @@
 import { sceneStore } from '../sceneStore'
 import { SITE as GEYSER } from './places/geyserLayout'
 import { PX as PIER_X } from './places/pierLayout'
-import { caughtLine, geyserSign, iceSign } from './huntRules'
-import { flushHunt, resetHuntRecord } from './huntRecord'
+import { caughtLine, geyserSign, iceSign, missSign, type Miss } from './huntRules'
+import { finishHunt, resetHuntRecord } from './huntRecord'
 import { say, showEnding } from './huntNews'
 import { catchChime } from './huntSound'
 import { PLACES, type PlaceId } from './terrain'
@@ -74,15 +74,27 @@ export const tollForLights = () => void (huntCalls.bell = now())
 /** Somebody looks through the telescope: the light up among the stars comes down */
 export const lookThroughTelescope = () => void (huntCalls.telescope = now())
 
-/** What the lights that have to be won are doing, written by HiddenLights: seconds till the geyser blows, cracks in the lake's ice, and when (seconds of `performance.now`) a jump last landed near it but too far */
-export const huntSigns = { geyserIn: Infinity, cracks: 0, missed: -Infinity }
-/** Seconds the ice's light asks to be come closer to after a jump that missed */
+/**
+ * What the lights that have to be won are doing, written by HiddenLights and the snowballs: seconds till the geyser
+ * blows, cracks in the lake's ice, and the last narrow miss: when (seconds of `performance.now`), of which light, and how
+ */
+export const huntSigns = { geyserIn: Infinity, cracks: 0, missed: -Infinity, missedId: '', missedBy: 'jump' as Miss }
+/** Seconds a light asks to be come closer to after a narrow miss */
 const MISSED_FOR = 4
 
-/** The hint of a light, as it stands this moment: the geyser's and the ice's say how far along they are; `thumbs`: on a phone */
-export function liveHint(light: HiddenLight, thumbs = false): string {
+/** A jump or a snowball just missed this light, but not by much */
+export function nearMiss(id: string, by: Miss) {
+  huntSigns.missed = now()
+  huntSigns.missedId = id
+  huntSigns.missedBy = by
+}
+
+/** The hint of a light, as it stands this moment: the geyser's and the ice's say how far along they are, and one just missed asks for closer */
+export function liveHint(light: HiddenLight): string {
+  const missed = huntSigns.missedId === light.id && now() - huntSigns.missed < MISSED_FOR ? huntSigns.missedBy : null
   if (light.challenge === 'geyser') return geyserSign(huntSigns.geyserIn)
-  if (light.challenge === 'ice') return iceSign(huntSigns.cracks, CRACKS, thumbs, now() - huntSigns.missed < MISSED_FOR)
+  if (light.challenge === 'ice') return iceSign(huntSigns.cracks, CRACKS, missed)
+  if (missed && light.challenge === 'snowball') return missSign(missed, true)
   return light.hint
 }
 
@@ -99,14 +111,14 @@ export function release(id: string) {
     say([caughtLine(home.length, total)], home.length === 1 ? 9 : 7)
     return
   }
-  flushHunt()
+  finishHunt()
   raiseStorm()
   // The closing card says it all; nothing else is said over it
   say([], 0)
   showEnding(true)
 }
 
-/** Every light back where it fell, and the score wiped */
+/** Every light back where it fell, and the score wiped but for the best time */
 export function startOver() {
   clearTimeout(calm)
   resetHuntRecord()

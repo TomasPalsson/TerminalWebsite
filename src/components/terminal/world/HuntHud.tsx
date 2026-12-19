@@ -3,10 +3,11 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { sceneStore, useSceneStore } from '../sceneStore'
 import { HOT, LOST, LOST_AFTER, WARMER, endingLines, greeting, pingEvery } from './huntRules'
-import { addHuntTime, flushHunt, huntRecord } from './huntRecord'
+import { addHuntTime, flushHunt, huntRecord, previousBest } from './huntRecord'
 import { beat, huntNews, hush, say, showEnding, useHuntNews } from './huntNews'
 import { ping } from './huntSound'
 import { HIDDEN_LIGHTS } from './lightHunt'
+import { StartOver } from './StartOver'
 
 /** Whether this trip outdoors has been greeted yet: once a trip, not again after every sledge pull-up */
 let greeted = false
@@ -111,13 +112,15 @@ export function HotEdge({ warmth }: { warmth: number }) {
 /** Seconds the closing card stays up unless put away */
 const CARD = 16
 
-/** The closing moment: what was done, kept light, and an invitation to stay */
+/** The closing moment: what was done, kept light, the best time, and an invitation to stay or go again */
 function EndCard() {
   const ending = useHuntNews((n) => n.ending)
+  // The map's own start-over answers R while it is open
+  const map = useSceneStore((s) => s.map)
   const [lines, setLines] = useState<string[]>([])
   useEffect(() => {
     if (!ending) return
-    const show = setTimeout(() => setLines(endingLines(huntRecord())), 0)
+    const show = setTimeout(() => setLines(endingLines(huntRecord(), previousBest())), 0)
     const timer = setTimeout(() => showEnding(false), CARD * 1000)
     return () => {
       clearTimeout(show)
@@ -125,16 +128,20 @@ function EndCard() {
     }
   }, [ending])
   if (!ending || !lines.length) return null
-  const [title, score, invite] = lines
+  const [title, score, best, invite] = lines
   return (
     <div className="absolute inset-x-4 top-[30%] flex justify-center">
       <div className="flex flex-col items-center gap-2 max-w-md px-6 py-4 font-mono text-center bg-black/80 border border-terminal/50 rounded-lg shadow-lg">
         <p className="text-lg sm:text-2xl text-terminal">{title}</p>
         <p className="text-sm text-gray-200">{score}</p>
+        <p className="text-xs sm:text-sm text-gray-300">{best}</p>
         <p className="text-xs sm:text-sm text-gray-500">{invite}</p>
-        <button onClick={() => showEnding(false)} className="pointer-events-auto inline-flex items-center gap-2 px-4 py-2 font-mono text-sm transition rounded-sm text-terminal hover:bg-terminal hover:text-black">
-          keep wandering
-        </button>
+        <div className="flex flex-wrap justify-center gap-2">
+          <button onClick={() => showEnding(false)} className="pointer-events-auto inline-flex items-center gap-2 px-4 py-2 font-mono text-xs sm:text-sm transition rounded-sm text-terminal hover:bg-terminal hover:text-black">
+            keep wandering
+          </button>
+          <StartOver keyed={!map} label="start over" />
+        </div>
       </div>
     </div>
   )

@@ -7,7 +7,7 @@ import { playFx } from '../../../utils/roomFx'
 import { sceneStore } from '../sceneStore'
 import { useTouchDevice } from '../useTouchDevice'
 import { floorAt } from './colliders'
-import { assistAim, hitTarget } from './targets'
+import { assistAim, brushPast, clearBrush, hitTarget, landedWide, newBrush, type Brush } from './targets'
 import { wishes } from './wishes'
 
 const BALLS = 14
@@ -17,7 +17,8 @@ const GRAVITY = 9.8
 const RADIUS = 0.055
 const COOLDOWN = 0.28
 
-type Ball = { at: THREE.Vector3; velocity: THREE.Vector3; flying: boolean }
+/** `brush`: the target it has come nearest to on this throw, to be told of a near miss when it comes down */
+type Ball = { at: THREE.Vector3; velocity: THREE.Vector3; flying: boolean; brush: Brush }
 type Burst = { at: THREE.Vector3; age: number }
 
 /** How far off a target a throw may be, in radians, and still be helped onto it: a thumb aims worse than a mouse */
@@ -35,15 +36,17 @@ function launch(balls: Ball[], index: number, camera: THREE.Camera, cone: number
     ball.velocity.y += 1.8
   }
   ball.flying = true
+  clearBrush(ball.brush)
   if (sceneStore.getState().sound) playFx('whoosh')
 }
 
-/** Moves a ball; true when it has hit something */
-function fly({ at, velocity }: Ball, dt: number): boolean {
+/** Moves a ball: whether it has hit something, come down on the ground, or flies on (null) */
+function fly({ at, velocity, brush }: Ball, dt: number): 'hit' | 'down' | null {
   velocity.y -= GRAVITY * dt
   at.addScaledVector(velocity, dt)
-  if (hitTarget(at, velocity)) return true
-  return at.y < floorAt(at.x, at.z) + RADIUS
+  if (hitTarget(at, velocity)) return 'hit'
+  brushPast(at, brush)
+  return at.y < floorAt(at.x, at.z) + RADIUS ? 'down' : null
 }
 
 const POSE = new THREE.Object3D()
@@ -65,7 +68,7 @@ export function Snowballs() {
   const thumb = useTouchDevice()
   const mesh = useRef<THREE.InstancedMesh>(null)
   const dust = useRef<THREE.Points>(null)
-  const state = useRef({ balls: Array.from({ length: BALLS }, (): Ball => ({ at: new THREE.Vector3(0, -999, 0), velocity: new THREE.Vector3(), flying: false })), bursts: Array.from({ length: 6 }, (): Burst => ({ at: new THREE.Vector3(), age: 9 })), thrown: 0, burst: 0, wait: 0, asked: wishes.throws })
+  const state = useRef({ balls: Array.from({ length: BALLS }, (): Ball => ({ at: new THREE.Vector3(0, -999, 0), velocity: new THREE.Vector3(), flying: false, brush: newBrush() })), bursts: Array.from({ length: 6 }, (): Burst => ({ at: new THREE.Vector3(), age: 9 })), thrown: 0, burst: 0, wait: 0, asked: wishes.throws })
   const geometry = useMemo(() => {
     const g = new THREE.BufferGeometry()
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6 * FLAKES * 3).fill(-999), 3))
@@ -85,9 +88,14 @@ export function Snowballs() {
     }
     const dt = Math.min(delta, 0.05) / 2
     s.balls.forEach((ball, i) => {
-      if (ball.flying && (fly(ball, dt) || fly(ball, dt))) {
+      const end = ball.flying ? (fly(ball, dt) ?? fly(ball, dt)) : null
+      if (end) {
         ball.flying = false
-        Object.assign(s.bursts[s.burst++ % s.bursts.length], { at: ball.at.clone(), age: 0 })
+        const burst = s.bursts[s.burst++ % s.bursts.length]
+        burst.at.copy(ball.at)
+        burst.age = 0
+        // Down in the snow near a light it had to hit: told to come closer
+        if (end === 'down') landedWide(ball.brush)
         if (sceneStore.getState().sound) playFx('crunchSnow')
       }
       POSE.position.copy(ball.at)

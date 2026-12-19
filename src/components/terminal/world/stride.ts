@@ -8,7 +8,7 @@ import type React from 'react'
 import { arenaOf } from './arena'
 import { seat } from './seat'
 import { walkPad } from './walkPad'
-import { steering } from './wishes'
+import { jumpWish, steering } from './wishes'
 
 const SPRINT = 1.9
 const GRAVITY = 11
@@ -95,11 +95,11 @@ export function useStride(walk: boolean, place: Place, movesRef: React.RefObject
     steering.brake = keys.back || walkPad.y > 0.6
     // Stepping off the sledge, the feet start from where it stopped
     if (sledging) gait.current.feet = NaN
-    if (!walk || sledging || travelling) return
+    if (!walk || sledging || travelling) return void (jumpWish.asked = false)
     const arena = arenaOf(place, clampToRoom)
     if (seat.eye) {
       const m = movesRef.current
-      const rising = m.forward || m.back || m.left || m.right || m.jump || Math.hypot(walkPad.x, walkPad.y) > 0.4
+      const rising = m.forward || m.back || m.left || m.right || m.jump || jumpWish.asked || Math.hypot(walkPad.x, walkPad.y) > 0.4
       if (!rising) return void camera.position.lerp(seat.eye, 1 - Math.exp(-5 * Math.min(frame, 0.05)))
       seat.eye = null
     }
@@ -116,8 +116,8 @@ export function useStride(walk: boolean, place: Place, movesRef: React.RefObject
 
     const floor = arena.floor(camera.position.x, camera.position.z)
     // A jump asked for while still in the air goes off as soon as the feet are down
-    if (movesRef.current.jump) g.queued = BUFFER
-    movesRef.current.jump = false
+    if (movesRef.current.jump || jumpWish.asked) g.queued = BUFFER
+    movesRef.current.jump = jumpWish.asked = false
     if (g.queued > 0 && g.feet < floor + 0.1) {
       // Off again a hand's breadth before touching down: that was a landing all the same
       if (g.rise < -THUD) landings.count += 1

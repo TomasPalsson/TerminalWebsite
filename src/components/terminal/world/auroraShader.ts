@@ -9,12 +9,13 @@ import { WIDE_NOISE } from '../skyShaders'
  * What the pattern is depends on where the substorm stands (`substorm()` in skyLife.ts):
  *   uLife  x the quiet arc · y the breakup · z pulsating patches · w how far north the arc lies (0 is overhead)
  *   uForm  x the time the folds move by · y how far east the surge is · z how hard the sheets fold · w how rayed
+ *   uFlare a light of the hunt has just reached the sky, 1 … 0: every curtain brighter, the dark between them left dark
  *
  * Counted per step of a ray: 6 noise for a quiet arc, 7 in a breakup (the pattern before it took 12), and 2 more
  * once per ray for the patches. No picture is read.
  */
 export const WORLD_AURORA_FRAG = /* glsl */ `
-  uniform float uTime, uSteps, uBlend, uSpan, uStorm;
+  uniform float uTime, uSteps, uBlend, uSpan, uStorm, uFlare;
   uniform vec4 uLife, uForm;
   varying vec2 vUv;
   ${WIDE_NOISE}
@@ -73,7 +74,7 @@ export const WORLD_AURORA_FRAG = /* glsl */ `
     }
     sum *= 22.0 / uSteps;
     if (uLife.z > 0.01) sum += vec3(0.30, 0.95, 0.50) * patches(plan * 1.06) * uLife.z * 0.36;
-    sum *= smoothstep(0.01, 0.2, el) * (1.0 + uStorm * 1.3);
+    sum *= smoothstep(0.01, 0.2, el) * (1.0 + uStorm * 1.3 + 0.5 * uFlare);
     // Laid over the previous passes, so the sampling grain averages away
     gl_FragColor = vec4(sum, uBlend);
   }

@@ -1,17 +1,17 @@
 'use client'
 
 import React, { useEffect, useRef, useState } from 'react'
-import { ArrowUp, Map as MapIcon, Snowflake, Sparkles } from 'lucide-react'
+import { ArrowUp, ChevronsUp, Map as MapIcon, Snowflake, Sparkles } from 'lucide-react'
 import { useSceneStore, sceneStore } from '../sceneStore'
 import { touchAimed } from '../touch/TouchWorld'
-import { isTouchDevice, useTouchDevice } from '../useTouchDevice'
+import { useTouchDevice } from '../useTouchDevice'
 import { HotEdge, Hunt, HuntEnding, endTrip, sinceFind } from './HuntHud'
 import { useHuntNews } from './huntNews'
 import { NEAR, needleOut, warmth, warmthWord } from './huntRules'
 import { HIDDEN_LIGHTS, liveHint, nearestLight } from './lightHunt'
 import { travel } from './place'
 import { PLACES, placeAt, type PlaceId } from './terrain'
-import { throwSnowball } from './wishes'
+import { jump, throwSnowball } from './wishes'
 import { whereabouts } from './whereabouts'
 import { WorldMap } from './WorldMap'
 
@@ -28,7 +28,7 @@ function useWhereabouts() {
       const light = nearestLight(x, z, lights)
       const bearing = light ? Math.atan2(light.x - x, -(light.z - z)) + yaw : 0
       const metres = light ? Math.round(Math.hypot(light.x - x, light.z - z)) : Infinity
-      setHere({ place: placeAt(x, z), bearing, metres, hint: light && metres < NEAR ? liveHint(light, isTouchDevice()) : null, needle: needleOut(sinceFind()) })
+      setHere({ place: placeAt(x, z), bearing, metres, hint: light && metres < NEAR ? liveHint(light) : null, needle: needleOut(sinceFind()) })
     }, 160)
     return () => clearInterval(timer)
   }, [lights])
@@ -107,20 +107,38 @@ function Lights({ bearing, metres, needle: out }: { bearing: number; metres: num
   )
 }
 
-/** What thumbs need besides the stick: use, throw */
+/**
+ * What thumbs need besides the stick: use, and side by side under the right thumb a snowball and Jump (in the
+ * corner). Jump goes on the press, not the release, or it comes late. Over the hint at the bottom and the slow-machine
+ * link, under the line at the top, even on a phone as small as an iPhone SE either way up.
+ */
 function ThumbButtons() {
   const label = useSceneStore((s) => s.pointedAt)
   const button = 'pointer-events-auto touch-none select-none flex items-center justify-center rounded-full bg-black/70 border border-terminal/50 text-terminal active:bg-terminal active:text-black transition font-mono'
+  const round = `${button} w-14 h-14 [@media(max-height:500px)]:w-12 [@media(max-height:500px)]:h-12`
   return (
-    <div className="absolute right-4 bottom-20 flex flex-col items-end gap-3">
+    // A phone on its side is short: smaller buttons, lower, so the line and its note at the top stay clear
+    <div className="absolute right-4 bottom-24 [@media(max-height:500px)]:bottom-20 flex flex-col items-end gap-3">
       {label && (
         <button className={`${button} px-4 py-3 text-xs max-w-[60vw]`} onPointerDown={(e) => e.stopPropagation()} onClick={() => touchAimed()}>
           {label}
         </button>
       )}
-      <button aria-label="Throw a snowball" className={`${button} w-14 h-14`} onPointerDown={(e) => e.stopPropagation()} onClick={throwSnowball}>
-        <Snowflake size={20} />
-      </button>
+      <div className="flex items-end gap-3">
+        <button aria-label="Throw a snowball" className={round} onPointerDown={(e) => e.stopPropagation()} onClick={throwSnowball}>
+          <Snowflake size={20} />
+        </button>
+        <button
+          aria-label="Jump"
+          className={round}
+          onPointerDown={(e) => {
+            e.stopPropagation()
+            jump()
+          }}
+        >
+          <ChevronsUp size={22} />
+        </button>
+      </div>
     </div>
   )
 }
@@ -158,7 +176,8 @@ function Outside() {
         <Hunt warmth={warmth(here.metres)} hint={here.hint} />
       </div>
       <HuntEnding />
-      {touch && <ThumbButtons />}
+      {/* The map covers the view, and its notes take the right-hand side when the phone is on its side */}
+      {touch && !map && <ThumbButtons />}
       {map && <WorldMap here={here.place} />}
     </div>
   )

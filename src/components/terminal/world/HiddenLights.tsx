@@ -12,7 +12,7 @@ import { noteDone, useNotesListening } from './huntNotesLive'
 import { iceBreaks, iceSings } from './huntSound'
 import { clearMarks, iceMarks, markCrack } from './iceCrack'
 import { IceCracks } from './IceCracks'
-import { HIDDEN_LIGHTS, huntCalls, huntSigns, nearestLight, release, type HiddenLight } from './lightHunt'
+import { HIDDEN_LIGHTS, huntCalls, huntSigns, nearMiss, nearestLight, release, type HiddenLight } from './lightHunt'
 import { foxGoal } from './places/foxGoal'
 import { Cycle, hurryGeyser } from './places/geyserCycle'
 import { SITE as GEYSER } from './places/geyserLayout'
@@ -43,8 +43,10 @@ const knocks = new Map<string, number>()
 
 /** How near a snowball has to come to count: the light up in a tree, and the ice over the frozen-in one */
 const HIT_R: Partial<Record<HiddenLight['challenge'], number>> = { snowball: 1.3, ice: 1.7 }
+/** How near one that does not count has to come to be a narrow miss, which the hint answers with "closer" */
+const WIDE_R: Partial<Record<HiddenLight['challenge'], number>> = { snowball: 4, ice: 6 }
 
-/** A snowball that hits a light up in a tree brings it home; one on the ice over a frozen-in light cracks it (once home, `at` is put far underground) */
+/** A snowball that hits a light up in a tree brings it home; one on the ice over a frozen-in light cracks it; one that nearly does is told (once home, `at` is put far underground) */
 function useKnockDown(light: HiddenLight, at: THREE.Vector3) {
   const target = useMemo<Target>(
     () => ({
@@ -52,6 +54,8 @@ function useKnockDown(light: HiddenLight, at: THREE.Vector3) {
       r: HIT_R[light.challenge] ?? 0,
       assist: light.challenge in HIT_R,
       hit: () => (light.challenge === 'ice' ? void knocks.set(light.id, (knocks.get(light.id) ?? 0) + 1) : release(light.id)),
+      near: WIDE_R[light.challenge],
+      missed: () => nearMiss(light.id, 'throw'),
     }),
     [at, light]
   )
@@ -70,7 +74,7 @@ function useIceNews(light: HiddenLight, memory: React.RefObject<Memory>) {
     const cracks = memory.current.cracks
     huntSigns.cracks = cracks
     // A jump that landed near but not near enough: the hint asks for closer
-    if (memory.current.misses > misses.current) huntSigns.missed = performance.now() / 1000
+    if (memory.current.misses > misses.current) nearMiss(light.id, 'jump')
     misses.current = memory.current.misses
     if (cracks === heard.current) return
     // Started over: the ice is whole again

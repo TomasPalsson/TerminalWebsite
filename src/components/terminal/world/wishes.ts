@@ -11,5 +11,19 @@ export const throwSnowball = () => {
   noteSnowball()
 }
 
+/** A jump asked for by the button on a phone: the feet take it as they take Space (see `useStride`) */
+export const jumpWish = { asked: false }
+export const jump = () => void (jumpWish.asked = true)
+
+/** R while walking: the start-over button on the screen is pressed (WalkControls keeps every key from the page then) */
+const restarts = new Set<() => void>()
+export const onRestartKey = (listener: () => void) => {
+  restarts.add(listener)
+  return () => {
+    restarts.delete(listener)
+  }
+}
+export const pressRestart = () => restarts.forEach((listener) => listener())
+
 /** Steering on the sledge, from keys or thumb: -1 left … 1 right, and heels in the snow */
 export const steering = { turn: 0, brake: false }

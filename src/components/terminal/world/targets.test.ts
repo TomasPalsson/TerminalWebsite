@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { renderHook } from '@testing-library/react'
-import { assistAim, lob, useTarget, type Target } from './targets'
+import { assistAim, brushPast, landedWide, lob, newBrush, useTarget, type Target } from './targets'
 
 /** Flies a ball the way the snowballs do, and answers how near it comes to `to` */
 function closest(from: THREE.Vector3, velocity: THREE.Vector3, to: THREE.Vector3): number {
@@ -43,5 +43,25 @@ describe('aim', () => {
     expect(assistAim(from, nearly, 15, 9.8, 0.07, out)).toBe(false)
     // Not helped onto what does not ask for it
     expect(assistAim(from, new THREE.Vector3(1, 0, 0), 15, 9.8, 0.2, out)).toBe(false)
+  })
+
+  it('tells a target that wants to know of a ball that came near and fell wide, once, and no other', () => {
+    let told = 0
+    const ice: Target = { at: new THREE.Vector3(0, 0.3, -10), r: 1.7, hit: () => {}, near: 6, missed: () => told++ }
+    const deaf: Target = { at: new THREE.Vector3(0, 0.3, -12), r: 1, hit: () => {} }
+    renderHook(() => {
+      useTarget(ice)
+      useTarget(deaf)
+    })
+    const brush = newBrush()
+    brushPast(new THREE.Vector3(9, 1, -10), brush)
+    expect(brush.target).toBeNull()
+    brushPast(new THREE.Vector3(4, 0.5, -10), brush)
+    brushPast(new THREE.Vector3(3, 0.2, -10), brush)
+    expect(brush.target).toBe(ice)
+    expect(brush.d).toBeCloseTo(3, 1)
+    landedWide(brush)
+    landedWide(brush)
+    expect(told).toBe(1)
   })
 })
