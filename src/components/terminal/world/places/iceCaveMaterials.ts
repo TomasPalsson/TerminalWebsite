@@ -26,7 +26,9 @@ const shader = (vertexShader: string, fragmentShader: string, uniforms: Record<s
 export const hallMaterial = () => shader(HALL_VERT, HALL_FRAG, { uDrop: DROP_UNIFORM })
 export const rockMaterial = () => shader(ROCK_VERT, ROCK_FRAG, {}, { vertexColors: true })
 export const iceMaterial = () => shader(ICE_VERT, ICE_FRAG, {}, { side: THREE.DoubleSide })
-export const crystalMaterial = () => shader(CRYSTAL_VERT, CRYSTAL_FRAG, {}, { side: THREE.DoubleSide })
+/** `frost` and `bumps`: the CrystalPack's base colour and normal pictures */
+export const crystalMaterial = (frost: THREE.Texture | null, bumps: THREE.Texture | null) =>
+  shader(CRYSTAL_VERT, CRYSTAL_FRAG, { uFrost: { value: frost }, uBumps: { value: bumps } }, { side: THREE.DoubleSide })
 export const sparkMaterial = () =>
   shader(POINTS_VERT, POINTS_FRAG, { uDrop: DROP_UNIFORM, uScale: POINT_SCALE }, { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })
 

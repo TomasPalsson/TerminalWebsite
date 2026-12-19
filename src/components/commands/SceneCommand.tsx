@@ -17,6 +17,7 @@ import { activateExhibit } from '../terminal/exhibitActions'
 import { takePhoto } from '../terminal/touch/photo'
 import { tidyUp } from '../terminal/touch/TouchWorld'
 import { goOutside } from '../terminal/world/WorldOverlay'
+import { flyToMoon } from '../terminal/world/voyage'
 import { persistColor } from '../../utils/colorPersistence'
 
 /** Phosphor presets for `scene theme` */
@@ -151,6 +152,7 @@ const usage = (
     <div className="space-y-1 text-gray-400 mb-3">
       <p><span className="text-white">film</span> — Sit back: two minutes, indoors and out</p>
       <p><span className="text-white">outside</span> — Through the door, into the night</p>
+      <p><span className="text-white">moon</span> — Take the rocket to the moon</p>
       <p><span className="text-white">look</span> — List everything in the room</p>
       <p><span className="text-white">goto &lt;id&gt;</span> — Fly to a thing and open its card</p>
       <p><span className="text-white">walk on|off</span> — First-person mode (WASD, mouse, E, Q to leave)</p>
@@ -222,6 +224,7 @@ const PLAIN_HELP = [
   '',
   'film            two minutes, indoors and out',
   'outside         through the door, into the night',
+  'moon            take the rocket to the moon',
   'look            list the room',
   'goto <id>       fly to it, open its card',
   'walk on|off     first person: WASD, mouse, E, Q',
@@ -293,6 +296,11 @@ export const SceneCommand: Command = {
     if (sub === 'outside' || sub === 'out') {
       goOutside()
       return <Ok>mind the step</Ok>
+    }
+
+    if (sub === 'moon' || sub === 'rocket' || sub === 'space') {
+      void flyToMoon()
+      return <Ok>T-minus a few seconds — any key to fly home</Ok>
     }
 
     if (sub === 'tidy') {

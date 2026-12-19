@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
+import { useGLTF } from '@react-three/drei'
 import * as THREE from 'three'
 import { seededRandom } from '../../random'
 import { SEA_LEVEL } from '../terrain'
@@ -9,12 +10,13 @@ import { callWhale, drain, paddle, seesWater, session, startSession } from './wh
 import { eiderGeometry } from './whaleDucks'
 import { createFoam } from './whaleFoam'
 import { swim, whaleMaterial } from './whaleMaterial'
-import { buildWhale } from './whaleShape'
 import { createSpray, fxClock, fxScale } from './whaleSpray'
 
 export { callWhale }
 
 const EIDERS = 6
+/** Allie2k's humpback (CC-BY), baked into whale space by scripts/bake-whale.mjs */
+const MODEL = '/models/whale.glb'
 const SPOT = new THREE.Object3D()
 SPOT.rotation.order = 'YXZ'
 
@@ -31,10 +33,20 @@ function seat(mesh: THREE.InstancedMesh, time: number) {
   mesh.instanceMatrix.needsUpdate = true
 }
 
+/** The baked humpback: its own geometry (the flipper weights renamed for the shader) and the bending material */
+function useWhaleModel() {
+  const { scene } = useGLTF(MODEL, false)
+  return useMemo(() => {
+    const model = scene.getObjectByProperty('isMesh', true) as THREE.Mesh
+    const geometry = model.geometry.clone()
+    geometry.setAttribute('aFlip', geometry.getAttribute('_flip'))
+    return { geometry, material: whaleMaterial(model.material as THREE.MeshStandardMaterial) }
+  }, [scene])
+}
+
 /** The humpback in the fjord, the moment people will tell others about, and the eiders by the beach */
 export function Whale() {
-  const geometry = useMemo(() => buildWhale(), [])
-  const material = useMemo(() => whaleMaterial(), [])
+  const { geometry, material } = useWhaleModel()
   const ducks = useMemo(() => eiderGeometry(), [])
   const duckSkin = useMemo(() => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), [])
   const spray = useMemo(() => createSpray(seededRandom(77)), [])

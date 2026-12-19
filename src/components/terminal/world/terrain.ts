@@ -11,7 +11,7 @@ export const YARD = -0.98
 export const WORLD_RADIUS = 128
 
 export type PlaceId =
-  | 'cabin' | 'campfire' | 'spring' | 'telescope' | 'sledhill' | 'lake' | 'forest' | 'elfrock' | 'farm' | 'cave' | 'pier' | 'lighthouse'
+  | 'cabin' | 'campfire' | 'spring' | 'telescope' | 'sledhill' | 'lake' | 'forest' | 'elfrock' | 'farm' | 'cave' | 'pier' | 'lighthouse' | 'launchpad'
 
 type Place = { x: number; z: number; /** Level ground out to about here */ r: number; name: string }
 
@@ -28,6 +28,7 @@ export const PLACES: Record<PlaceId, Place> = {
   cave: { x: 77, z: -20, r: 8, name: 'Ice cave' },
   pier: { x: 6, z: -41, r: 5, name: 'The pier' },
   lighthouse: { x: -62, z: -50, r: 8, name: 'Lighthouse' },
+  launchpad: { x: -46, z: 4, r: 8, name: 'Launch pad' },
 }
 
 /** [x, z, height, radius] of every rise worth naming */

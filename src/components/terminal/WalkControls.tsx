@@ -4,7 +4,7 @@ import React, { useEffect, useRef } from 'react'
 import { PointerLockControls } from '@react-three/drei'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
-import { OBSTACLES, ROOM, exhibitNormal } from './exhibits'
+import { ALCOVE, OBSTACLES, ROOM, exhibitNormal } from './exhibits'
 import type { Exhibit } from './exhibits'
 import { sceneStore, useSceneStore } from './sceneStore'
 import { activateExhibit, closeCard, openCardLink } from './exhibitActions'
@@ -35,8 +35,13 @@ export type Moves = { forward: boolean; back: boolean; left: boolean; right: boo
 
 /** Keeps the player inside the room and out of the furniture */
 export function clampToRoom(p: THREE.Vector3, previous: THREE.Vector3) {
-  p.x = THREE.MathUtils.clamp(p.x, ROOM.minX + MARGIN, ROOM.maxX - MARGIN)
-  p.z = THREE.MathUtils.clamp(p.z, ROOM.minZ + MARGIN, ROOM.maxZ - MARGIN)
+  // In the nook (or stepping into it through its opening) the left limit is the nook's far wall
+  const inNook = previous.x < ROOM.minX + MARGIN
+  const nookRow = p.z > ALCOVE.minZ + MARGIN && p.z < ALCOVE.maxZ - MARGIN
+  p.x = THREE.MathUtils.clamp(p.x, (inNook || nookRow ? ALCOVE.minX : ROOM.minX) + MARGIN, ROOM.maxX - MARGIN)
+  p.z = inNook
+    ? THREE.MathUtils.clamp(p.z, ALCOVE.minZ + MARGIN, ALCOVE.maxZ - MARGIN)
+    : THREE.MathUtils.clamp(p.z, ROOM.minZ + MARGIN, ROOM.maxZ - MARGIN)
   OBSTACLES.forEach((box) => {
     const inside = p.x > box.minX && p.x < box.maxX && p.z > box.minZ && p.z < box.maxZ
     if (!inside) return
@@ -84,6 +89,8 @@ function useWalkKeys(walk: boolean, moves: React.MutableRefObject<Moves>) {
   useEffect(() => {
     if (!walk) return
     const down = (e: KeyboardEvent) => {
+      // On the rocket every key belongs to the trip (VoyageOverlay): it flies home
+      if (sceneStore.getState().voyage || sceneStore.getState().arena) return
       const move = MOVE_KEYS[e.code]
       if (move) moves.current[move] = true
       if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') moves.current.sprint = true
@@ -151,7 +158,8 @@ function useWalkSession(walk: boolean, cardOpen: boolean) {
     sceneStore.setState({ roomLights: true })
     requestWalkLock()
     return () => {
-      releaseWalkLock()
+      // Walking through the portal keeps the mouse: the arena takes it over
+      if (!sceneStore.getState().arena) releaseWalkLock()
       // The ceiling lamp would glare on the screen
       sceneStore.setState({ nearExhibit: null, pointerLocked: false, roomLights })
     }

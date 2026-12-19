@@ -4,12 +4,13 @@ import React, { useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { MeshReflectorMaterial } from '@react-three/drei'
 import * as THREE from 'three'
-import { DESK_TOP_Y, ROOM, WINDOW } from './exhibits'
+import { ALCOVE, DESK_TOP_Y, ROOM, WINDOW } from './exhibits'
 import { useAccentColor } from './accent'
 import { useSceneStore } from './sceneStore'
 import { QUALITY } from './quality'
 import { DISCO_COLORS } from './RoomEffects'
 import { useConcrete, useSurface } from './surfaces'
+import { Alcove } from './room/Alcove'
 import { Rug } from './room/Rug'
 import { WallPanels } from './room/WallPanels'
 
@@ -21,6 +22,8 @@ const ROOM_CX = (ROOM.minX + ROOM.maxX) / 2
 const ROOM_CZ = (ROOM.minZ + ROOM.maxZ) / 2
 const ROOM_CY = (ROOM.floorY + ROOM.ceilingY) / 2
 const WALL_THICKNESS = 0.16
+/** Top of the opening into the nook */
+export const LINTEL_Y = 1.95
 /** Clay plaster: pale and warm enough for the wall lights to carry across the room */
 const WALL_COLOR = '#b09a80'
 /** The wall with the door, painted */
@@ -64,8 +67,13 @@ function Walls() {
         <planeGeometry args={[ROOM_W, ROOM_H]} />
         <meshStandardMaterial color={REAR_COLOR} bumpMap={concrete} bumpScale={1.6} roughness={0.92} />
       </mesh>
-      <mesh position={[ROOM.minX, ROOM_CY, ROOM_CZ]} rotation={[0, Math.PI / 2, 0]} receiveShadow>
-        <planeGeometry args={[ROOM_D, ROOM_H]} />
+      {/* The left wall stops where the nook opens, with a lintel over the opening */}
+      <mesh position={[ROOM.minX, ROOM_CY, (ROOM.minZ + ALCOVE.minZ) / 2]} rotation={[0, Math.PI / 2, 0]} receiveShadow>
+        <planeGeometry args={[ALCOVE.minZ - ROOM.minZ, ROOM_H]} />
+        {wall}
+      </mesh>
+      <mesh position={[ROOM.minX, (LINTEL_Y + ROOM.ceilingY) / 2, (ALCOVE.minZ + ALCOVE.maxZ) / 2]} rotation={[0, Math.PI / 2, 0]}>
+        <planeGeometry args={[ALCOVE.maxZ - ALCOVE.minZ, ROOM.ceilingY - LINTEL_Y]} />
         {wall}
       </mesh>
       <mesh position={[ROOM.maxX, ROOM_CY, ROOM_CZ]} rotation={[0, -Math.PI / 2, 0]} receiveShadow>
@@ -158,7 +166,7 @@ function Desk() {
 const SKIRTING: [number, number, number, number][] = [
   [ROOM_CX, ROOM.minZ + 0.012, ROOM_W, 0],
   [ROOM_CX, ROOM.maxZ - 0.012, ROOM_W, 0],
-  [ROOM.minX + 0.012, ROOM_CZ, ROOM_D, Math.PI / 2],
+  [ROOM.minX + 0.012, (ROOM.minZ + ALCOVE.minZ) / 2, ALCOVE.minZ - ROOM.minZ, Math.PI / 2],
   [ROOM.maxX - 0.012, ROOM_CZ, ROOM_D, Math.PI / 2],
 ]
 
@@ -210,6 +218,7 @@ export function Room({ reflective }: { reflective: boolean }) {
   return (
     <group>
       <Walls />
+      <Alcove />
       <Floor reflective={reflective && tier.mirrorFloor} />
       <WallPanels />
       <Rug />

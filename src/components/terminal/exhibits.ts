@@ -35,6 +35,9 @@ export const ROOM = {
   maxZ: 5.2,
 } as const
 
+/** A nook off the left wall, back corner: the portal to ROOT ACCESS stands on its far wall */
+export const ALCOVE = { minX: ROOM.minX - 2.4, maxX: ROOM.minX, minZ: 3.75, maxZ: ROOM.maxZ } as const
+
 /** Top surface of the desk; the computer model's base sits exactly here */
 export const DESK_TOP_Y = -0.062
 
@@ -259,8 +262,9 @@ const contactExhibit = ({ contact }: Profile): Exhibit => ({
     { label: 'Email', href: `mailto:${contact.email}` },
     { label: 'Website', href: contact.website },
   ],
-  position: [LEFT_X, 1.0, 4.45],
-  rotationY: Math.PI / 2,
+  // On the nook's side wall, facing whoever walks to the portal
+  position: [ALCOVE.minX + 1.1, 1.0, ALCOVE.minZ + WALL_GAP],
+  rotationY: 0,
   size: [0.95, 0.72],
 })
 

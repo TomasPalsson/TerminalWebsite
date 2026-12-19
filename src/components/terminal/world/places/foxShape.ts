@@ -67,7 +67,7 @@ function tail(): [Sdf, number][] {
 
 const PARTS: [Sdf, number][] = [...TORSO, ...HEAD, ...limbs(), ...tail()]
 
-const foxSdf: Sdf = (x, y, z) => {
+export const foxSdf: Sdf = (x, y, z) => {
   let d = Infinity
   for (const [part, k] of PARTS) d = k ? melt(d, part(x, y, z), k) : Math.min(d, part(x, y, z))
   // Stands flat on the snow

@@ -13,6 +13,8 @@ import { sceneStore, useSceneStore, type CameraPreset } from './sceneStore'
 import { releaseFocus } from './releaseFocus'
 import { ExhibitCard, WalkHud } from './ExhibitOverlay'
 import { FilmOverlay } from './FilmOverlay'
+import { VoyageOverlay } from './VoyageOverlay'
+import { ArenaHud } from './arena/ArenaHud'
 import { GameOverlay } from './GameOverlay'
 import { RoomSound } from './RoomSound'
 import { TouchOverlay } from './touch/TouchOverlay'
@@ -117,6 +119,8 @@ export default function TerminalCanvas() {
           <WalkHud />
           <ExhibitCard />
           <FilmOverlay />
+          <VoyageOverlay />
+          <ArenaHud />
           <GameOverlay />
           <TouchOverlay />
           <WorldOverlay />

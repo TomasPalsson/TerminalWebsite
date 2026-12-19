@@ -46,6 +46,12 @@ export type SceneState = {
   storm: boolean
   /** Riding the sledge */
   sledging: boolean
+  /** On the rocket: lifting off from the pad, or out in space on the way to the moon */
+  voyage: 'launch' | 'space' | null
+  /** Jacked into ROOT ACCESS, the survivor shooter: the room is hidden and the arena is on (see arena/enter.ts) */
+  arena: boolean
+  /** What the trip says on screen */
+  voyageCaption: string | null
   /** The map is open */
   map: boolean
   /** Ids of the hidden lights found outside (persisted) */
@@ -117,6 +123,9 @@ export const DEFAULT_SCENE_STATE: SceneState = {
   travelling: false,
   storm: false,
   sledging: false,
+  voyage: null,
+  voyageCaption: null,
+  arena: false,
   map: false,
   lights: [],
   pointedAt: null,

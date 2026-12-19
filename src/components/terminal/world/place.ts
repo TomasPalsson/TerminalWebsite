@@ -23,7 +23,8 @@ export async function travel(place: Place, walk = true) {
   }
   sceneStore.setState({ travelling: true, focusedExhibit: null })
   await Promise.all([place === 'world' ? loadWorld() : null, new Promise((done) => setTimeout(done, FADE_SECONDS * 1000))])
-  sceneStore.setState({ place, walk, film: false, game: false, sledging: false, map: false, ...(place === 'room' ? { storm: false } : {}) })
+  // Going anywhere ends a run in ROOT ACCESS: the arena is drawn over whatever place is current
+  sceneStore.setState({ place, walk, arena: false, film: false, game: false, sledging: false, voyage: null, voyageCaption: null, map: false, ...(place === 'room' ? { storm: false } : {}) })
   if (!walk) sceneStore.setCamera('default')
   // Indoors is already built; outdoors says itself when it has been drawn (see World)
   if (place === 'room') setTimeout(arrived, 350)

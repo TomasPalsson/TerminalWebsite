@@ -10,7 +10,8 @@ export const swim = {
   uArch: { value: 0 },
 }
 
-const SHOULDER = 'vec3(aFlip * 1.15, -0.95, 1.5)'
+/** Where the flippers join the body, as scripts/bake-whale.mjs measured it */
+const SHOULDER = 'vec3(aFlip * 0.92, -0.25, 0.8)'
 
 /** The tail beats up and down, flippers swing out about the shoulder, the back arches before a dive */
 const BEND_NORMAL = /* glsl */ `
@@ -52,15 +53,21 @@ const WET = /* glsl */ `
   totalEmissiveRadiance += uAuroraTint * (sheen * 0.2 + edge * 0.28) * smoothstep(-0.25, 0.6, mirror.y);
   totalEmissiveRadiance += vec3(0.62, 0.74, 1.0) * pow(max(dot(mirror, MOON_DIR), 0.0), 38.0) * 1.4;
   // The belly is lit from below by the sea, which is green when the aurora is
-  totalEmissiveRadiance += uAuroraTint * diffuseColor.rgb * 0.35 * smoothstep(0.1, -0.9, up.y);
+  totalEmissiveRadiance += uAuroraTint * diffuseColor.rgb * 0.1 * smoothstep(0.1, -0.9, up.y);
   totalEmissiveRadiance += vec3(0.5, 0.64, 0.82) * edge * 0.12;
   // Skin is never quite black: the sky lifts it, most on top
   totalEmissiveRadiance += (diffuseColor.rgb * 0.5 + 0.006) * (vec3(0.05, 0.075, 0.1) + uAuroraTint * 0.07) * (0.5 + 0.5 * up.y);
 `
 
-/** Dark, wet and smooth; bends in the vertex shader. One material for the whole animal. */
-export function whaleMaterial(): THREE.MeshStandardMaterial {
-  const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.02 })
+/** Dark, wet and smooth, painted with the model's own skin; bends in the vertex shader. One material for the whole animal. */
+export function whaleMaterial(skin: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
+  const material = new THREE.MeshStandardMaterial({
+    map: skin.map,
+    normalMap: skin.normalMap,
+    normalScale: skin.normalScale.clone(),
+    roughness: 0.3,
+    metalness: 0.02,
+  })
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, { ...swim, uAuroraTint: worldUniforms.uAuroraTint })
     shader.vertexShader = shader.vertexShader

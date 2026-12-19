@@ -58,7 +58,7 @@ const SKULL: [Sdf, number][] = [
   [capsule(onHead([0, 0.012, 0.037]), onHead([0, -0.006, 0.052]), 0.0095, 0.0068), 0.016],
 ]
 
-const catSdf: Sdf = (x, y, z) => {
+export const catSdf: Sdf = (x, y, z) => {
   let d = 1
   for (const [part, k] of BODY) d = k ? melt(d, part(x, y, z), k) : part(x, y, z)
   for (const [part, k] of SKULL) d = melt(d, part(x, y, z), k)

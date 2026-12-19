@@ -33,6 +33,8 @@ import { WallClock } from './RoomGadgets'
 import { Confetti, Disco, FloatGroup, RoomLights, XRay } from './RoomEffects'
 import WalkControls from './WalkControls'
 import { loadWorld } from './world/place'
+import { loadArena } from './arena/enter'
+import { Portal } from './arena/Portal'
 import { ThumbWalk } from './world/ThumbWalk'
 import FilmRig from './FilmRig'
 import { TouchWorld } from './touch/TouchWorld'
@@ -42,6 +44,8 @@ import type { TerminalSceneProps, CameraConfig } from '../../types/terminal3d'
 
 /** Only fetched by those who go through the door */
 const World = React.lazy(loadWorld)
+/** Only fetched by those who jack in */
+const Arena = React.lazy(loadArena)
 
 const subscribeNoop = () => () => {}
 
@@ -137,11 +141,12 @@ function SceneContent({
   const duck = byId('duck')
   const lava = byId('lava')
   const cat = byId('cat')
+  const arena = useSceneStore((s) => s.arena)
   const indoors = useSceneStore((s) => s.place === 'room')
 
   return (
     <>
-      <group visible={indoors}>
+      <group visible={indoors && !arena}>
         <SceneLighting power={power} />
         <XRay enabled={xray}>
           <Room reflective={enableEffects && indoors} />
@@ -178,11 +183,17 @@ function SceneContent({
             <RoomLights on={roomLights} />
           </Suspense>
         </XRay>
-        <Disco on={party && indoors} />
+        <Portal />
+        <Disco on={party && indoors && !arena} />
       </group>
       {!indoors && (
         <Suspense fallback={null}>
           <World />
+        </Suspense>
+      )}
+      {arena && (
+        <Suspense fallback={null}>
+          <Arena />
         </Suspense>
       )}
       <Confetti />

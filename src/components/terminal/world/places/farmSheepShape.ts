@@ -17,7 +17,7 @@ export const HIPS: Vec3[] = [[0.115, 0.44, 0.17], [-0.115, 0.44, 0.17], [0.115, 
 export const PART = { body: 0, head: 5, horn: 6 } as const
 
 /** The fleece: a broad barrel with a thick neck, hung low like a long coat */
-function bodyField(): Sdf {
+export function bodyField(): Sdf {
   const parts: Sdf[] = [
     ellipsoid([0, 0.5, 0.16], [0.205, 0.235, 0.27]),
     ellipsoid([0, 0.49, -0.19], [0.215, 0.235, 0.27]),
@@ -36,7 +36,7 @@ export function fleeceGeometry(cell = 0.1): THREE.BufferGeometry {
 
 const EYES: Vec3[] = [[0.054, 0.617, 0.6], [-0.054, 0.617, 0.6]]
 
-function headField(): Sdf {
+export function headField(): Sdf {
   const bits: [Sdf, number][] = [
     [ellipsoid([0, 0.6, 0.55], [0.066, 0.08, 0.092]), 0.05],
     [capsule([0, 0.585, 0.6], [0, 0.525, 0.74], 0.056, 0.036), 0.04],

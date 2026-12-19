@@ -4,6 +4,8 @@
 
 :root {
     --terminal: #22c55e;
+    --danger: #ef4444;
+    --gold: #facc15;
     --selection-color: rgb(from var(--terminal) r g b / 0.4);
 }
 
@@ -28,4 +30,148 @@ button:focus-visible {
     outline: 2px solid rgb(from var(--terminal) r g b / 0.7);
     outline-offset: 2px;
     border-radius: 6px;
+}
+
+/* ROOT ACCESS (the arena HUD) */
+@keyframes arena-hit {
+    from { opacity: 1; transform: translate(-50%, -50%) scale(1.5); }
+    to { opacity: 0; transform: translate(-50%, -50%) scale(1); }
+}
+@keyframes arena-pop {
+    from { opacity: 1; transform: translateY(0) scale(1.25); }
+    15% { transform: translateY(-6px) scale(1); }
+    to { opacity: 0; transform: translateY(-40px) scale(0.9); }
+}
+@keyframes arena-banner {
+    from { opacity: 0; transform: translateY(-36px) scale(1.7); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes arena-card {
+    from { opacity: 0; transform: translateY(80px) rotate(-4deg) scale(0.85); }
+    to { opacity: 1; transform: translateY(0) rotate(0) scale(1); }
+}
+@keyframes arena-pulse {
+    50% { opacity: 0.45; transform: scale(1.12); }
+}
+@keyframes arena-glow {
+    50% { box-shadow: 0 0 60px 8px var(--gold); }
+}
+@keyframes arena-shine {
+    from { transform: translateX(-120%) skewX(-20deg); }
+    to { transform: translateX(260%) skewX(-20deg); }
+}
+@keyframes arena-blink {
+    50% { opacity: 0.35; }
+}
+@keyframes chest-shake {
+    0% { transform: translate(0, 0) rotate(0); }
+    15% { transform: translate(-2px, 0) rotate(-1deg); }
+    30% { transform: translate(3px, 1px) rotate(1.5deg); }
+    45% { transform: translate(-5px, 0) rotate(-2.5deg) scale(1.02); }
+    60% { transform: translate(6px, 2px) rotate(3deg) scale(1.04); }
+    75% { transform: translate(-9px, 0) rotate(-4deg) scale(1.07); }
+    90% { transform: translate(10px, 2px) rotate(5deg) scale(1.1); }
+    100% { transform: translate(0, 0) rotate(0) scale(1.12); }
+}
+@keyframes chest-pop {
+    0% { transform: scale(1.12); }
+    35% { transform: scale(1.4); }
+    100% { transform: scale(1.1); }
+}
+@keyframes chest-spin { to { transform: translate(-50%, -50%) rotate(360deg); } }
+@keyframes chest-flash {
+    from { opacity: 0.85; }
+    to { opacity: 0; }
+}
+@keyframes chest-coin {
+    0% { opacity: 0; transform: translate(0, 0) rotateY(0); animation-timing-function: cubic-bezier(0.2, 0.7, 0.4, 1); }
+    8% { opacity: 1; }
+    45% { transform: translate(calc(var(--dx) * 0.55), var(--up)) rotateY(540deg); animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6); }
+    90% { opacity: 1; }
+    100% { opacity: 0; transform: translate(var(--dx), 360px) rotateY(1400deg); }
+}
+@keyframes chest-reel {
+    from { transform: translateY(-48px); filter: blur(2px); }
+    to { transform: translateY(0); filter: blur(0); }
+}
+.chest-shake { animation: chest-shake 1.3s ease-in forwards; }
+.chest-pop { animation: chest-pop 600ms ease-out forwards; }
+.chest-rays { transform: translate(-50%, -50%); animation: chest-spin 16s linear infinite; mask-image: radial-gradient(circle, #000 8%, transparent 62%); -webkit-mask-image: radial-gradient(circle, #000 8%, transparent 62%); }
+.chest-flash { animation: chest-flash 650ms ease-out forwards; mix-blend-mode: screen; }
+.chest-coin { animation: chest-coin 1.9s both; }
+.chest-reel { animation: chest-reel 70ms linear both; }
+@keyframes chest-spin-rev { to { transform: translate(-50%, -50%) rotate(-360deg); } }
+@keyframes chest-charge {
+    from { opacity: 0.1; transform: translate(-50%, -50%) scale(0.4); }
+    to { opacity: 1; transform: translate(-50%, -50%) scale(1.6); }
+}
+@keyframes chest-shock {
+    from { opacity: 1; transform: translate(-50%, -50%) scale(0.1); border-width: 18px; }
+    to { opacity: 0; transform: translate(-50%, -50%) scale(4.5); border-width: 1px; }
+}
+@keyframes chest-slam {
+    0% { opacity: 0; transform: scale(2.6) rotate(-6deg); filter: brightness(3); }
+    55% { opacity: 1; transform: scale(0.92) rotate(1deg); filter: brightness(1.6); }
+    75% { transform: scale(1.06); }
+    100% { transform: scale(1); filter: brightness(1); }
+}
+@keyframes chest-legend {
+    0% { opacity: 0; transform: scale(3); letter-spacing: 0.9em; }
+    30% { opacity: 1; transform: scale(1); letter-spacing: 0.3em; }
+    80% { opacity: 1; }
+    100% { opacity: 0; transform: scale(1.15); }
+}
+.chest-rays-rev { transform: translate(-50%, -50%); animation: chest-spin-rev 9s linear infinite; mask-image: radial-gradient(circle, #000 4%, transparent 55%); -webkit-mask-image: radial-gradient(circle, #000 4%, transparent 55%); }
+.chest-charge { animation: chest-charge 1.3s ease-in forwards; }
+.chest-shock { animation: chest-shock 700ms cubic-bezier(0.1, 0.7, 0.3, 1) forwards; }
+.chest-slam { animation: chest-slam 450ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+.chest-legend { animation: chest-legend 1.4s ease-out forwards; }
+/* The HUD fades up after walking into the arena, so the step through the portal stays clean */
+@keyframes arena-hud-in { from { opacity: 0; } }
+.arena-hud-in { animation: arena-hud-in 1.2s ease-out 0.3s both; }
+.arena-shine { position: relative; overflow: hidden; }
+.arena-shine::after { content: ''; position: absolute; inset: 0 auto 0 0; width: 40%; background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.25), transparent); animation: arena-shine 700ms ease-out 450ms both; pointer-events: none; }
+.arena-hit { animation: arena-hit 120ms ease-out forwards; }
+@keyframes arena-beat {
+    0%, 100% { opacity: 0.2; }
+    12% { opacity: 0.75; }
+    25% { opacity: 0.3; }
+    38% { opacity: 0.6; }
+}
+@keyframes arena-streak {
+    from { transform: scale(1.5); filter: brightness(2); }
+    to { transform: scale(1); filter: brightness(1); }
+}
+@keyframes arena-colorpop {
+    from { opacity: 1; }
+    to { opacity: 0; }
+}
+.arena-colorpop { animation: arena-colorpop 260ms ease-out forwards; mix-blend-mode: screen; }
+.arena-kill { animation: arena-hit 240ms ease-out forwards; }
+.arena-beat { animation: arena-beat 0.9s ease-out infinite; }
+.arena-streak { animation: arena-streak 160ms ease-out both; }
+.arena-pop { animation: arena-pop 800ms ease-out forwards; }
+.arena-banner { animation: arena-banner 320ms cubic-bezier(0.2, 1.4, 0.4, 1) both; }
+.arena-card { animation: arena-card 420ms cubic-bezier(0.2, 1.2, 0.4, 1) both; }
+.arena-pulse { animation: arena-pulse 0.5s ease-in-out infinite; }
+.arena-glow { animation: arena-glow 0.8s ease-in-out infinite; }
+.arena-blink { animation: arena-blink 1.2s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+    .arena-pulse, .arena-glow, .arena-blink, .arena-shine::after { animation: none; }
+}
+
+/* ROOT ACCESS store: purchase flash, floating price, selected-card pulse */
+@keyframes arena-buy {
+    0% { opacity: 0.95; background: var(--gold); }
+    100% { opacity: 0; background: var(--gold); }
+}
+@keyframes arena-spend {
+    from { opacity: 1; transform: translateY(0) scale(1.3); }
+    to { opacity: 0; transform: translateY(-46px) scale(0.9); }
+}
+.arena-buy-flash { animation: arena-buy 520ms ease-out both; }
+.arena-spend { animation: arena-spend 900ms ease-out both; }
+.arena-bought { animation: arena-card 360ms cubic-bezier(0.2, 1.6, 0.4, 1) both; }
+@media (prefers-reduced-motion: reduce) {
+    .arena-buy-flash, .arena-spend, .arena-bought { animation: none; }
 }
