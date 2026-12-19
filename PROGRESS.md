@@ -277,6 +277,46 @@ lists the makers (also `public/models/CREDITS.md`, `public/audio/world/CREDITS.m
   count on the unsteered run (a sledge steered well wide of one does not board it); the alternatives are plain
   where they hide (no new props: there is still no outhouse, and the woodpile light stands round the corner, not
   behind the stack, which is against the wall).
+- **Seventeenth wave (a fourth spot per light, a forgiving sledge, a later hunt on a phone)**: every light has a
+  fourth spot (`world/huntSpots.ts`, each with its own hint): cabin along its west wall, the side nobody passes;
+  campfire by the ukulele left leaning on a log; spring by the slippers left at the steps into the pool; star hill a
+  star hanging low on the side of the lake (telescope); sledge by the dark rocks near the top of the run; lake under
+  the ice near where the swans sleep; the wood in a spruce at its east edge; elf rock among the elves' lanterns on its
+  north-west side; geyser at the foot of its mound by its sign; ice cave in its mouth under the icicles; pier by the
+  ship's bell near the land end; lighthouse on the far side of the tower from the hut, inside the ring of boulders.
+  `layoutOf` now reads the seed in base 3, digit `i` choosing the `i`th light's second, third or fourth spot
+  (`LATER`); seeds run 1 to 3^12 - 1 (`SEEDS` in `huntRecord.ts`; an old seed up to 4095 is still a layout) and
+  `COVERING_SEEDS` (429240, 143080, 224840) between them use every spot, which `huntSpots.test.ts` checks along with
+  every seed 997 apart never using a first-hunt spot. The ice cave's waterfall spot stood on the shoulder of the rock
+  slope under the cave's mouth and read as half in the rock: it is 0.9 m north of where it was and 0.8 m higher
+  (69.2, -27.2, up 1.6), clear of the rock from the old view, from the west, the north and the cave's mouth. The
+  sledge's light comes along from `BOARD_WIDE` (15 m) while riding, not only `BOARD` (10 m), and from further than
+  `BOARD` flies across to the sledge over `GLIDE` (1.2 s) instead of appearing in front of it (`board` in the light's
+  memory); the first hunt's, 4 m from the start, boards at once as before. `sledge.test.ts` rides nine steered runs
+  (steering 0.2 to 1 either way, from the push or 1 to 2 s in) past every later sledge spot at 20 frames a second and
+  wins each; three of them only pass the spot further than `BOARD` off. Steering hard from the push still loses it
+  (the ride turns round and is too short, the first hunt's light too). The closing card's score line breaks only at
+  its "·" (`ScoreLine` in `HuntHud.tsx`) and the card is `max-w-lg` from `sm` up: on a 1600 px desktop it is one line,
+  on a Pixel 7 two, "your 2nd hunt: found in 4 min ·" / "2 snowballs thrown". `phoneworld.mjs` `HUNT=2 [SEED=n]`
+  (`recheck/phoneHuntTwo.mjs`): the first light with the stick, start over by taps on the map's notes tab, reload, Outside
+  tapped, layout checked, bell tolled with the use button and its pillars matched, then every light: walked up to with
+  the stick (the script keeps the view on the light while the stick is held), Jump on the ice, the snowball button at
+  the tree, the use button on the telescope and the sledge, standing still at the geyser. Getting to each light, the
+  bell and the telescope is a teleport (the log says TELEPORT each time); so is the start of the sledge.
+  On the final build (SwiftShader, 2 to 8 fps): `HUNT=2` with `SEED=429240`, `143080` and `224840` (every later spot,
+  all twelve new ones included) each kept the layout through the reload, stood all twelve pillars over it, caught all
+  twelve and reached "your 2nd hunt: found in 4 / 5 / 5 min" with the score on one line; every plain light was walked
+  up to with W (on `143080` the first free start for the waterfall's light was up behind the fall, from where it is out
+  of reach, and the next, from the west, walked up to it). `phoneworld.mjs` on a Pixel 7: the first hunt as before (all
+  seven plain lights walked up to with the stick, nothing overlapping, closing card); `HUNT=2 SEED=531440` (all twelve
+  new spots) to the closing card, every plain light walked up to with the stick after the teleport, the ice, tree,
+  telescope, geyser and sledge won as above, nothing overlapping. `outside.mjs` plays the first hunt to its card as
+  before (the new start over deals seed 172857). `leak.mjs`: textures 99 99 114 182 182 193 194 194 199 200 202 202,
+  geometries flat at 306, no page errors. Pictures: scratch `game19/contact-third-spots.jpg` (the twelve new spots and
+  the waterfall's before and after).
+  Still rough: the new spots were judged by eye at 2 to 8 fps; the phone run teleports to every light; a sledge
+  steered hard from the push still turns round and loses its light; the new spots are plain where they hide (no new
+  props), and the lighthouse's sits against the tops of the boulders from some sides.
 - **Before deploying**: nothing left to do by hand. Production still serves glb, mp3 and webp as immutable for a
   year under unhashed names, so every baked file the world fetches is now asked for as `name?v=<hash of its bytes>`
   (`src/utils/assetVersions.ts`; table written by `node scripts/asset-versions.mjs`, which `npm run build` runs first

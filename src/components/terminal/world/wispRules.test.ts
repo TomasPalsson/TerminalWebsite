@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { HiddenLight } from './lightHunt'
-import { ALOFT, AWAY, BOARD, CATCH, CLIMB, CRACKS, DESCENT, REACH_UP, RIDE, RISE, STAMP, WITNESS, homeward, NEAR_MISS, newMemory, stepWisp, type Moment, type Point } from './wispRules'
+import { ALOFT, AWAY, BOARD, BOARD_WIDE, CATCH, GLIDE, CLIMB, CRACKS, DESCENT, REACH_UP, RIDE, RISE, STAMP, WITNESS, homeward, NEAR_MISS, newMemory, stepWisp, type Moment, type Point } from './wispRules'
 
 const light = (challenge: HiddenLight['challenge']): HiddenLight => ({ id: challenge, x: 0, z: 0, up: 1, hint: '', challenge, reveal: 20 })
 const REST: Point = { x: 0, y: 1, z: 0 }
@@ -76,11 +76,22 @@ describe('the light by the sledge', () => {
     expect(stepWisp(light('sledge'), REST, moment(2, -(RIDE + 1), { sledging: true }), memory, out)).toBe(true)
   })
 
+  it('flies across to a rider who passes wide of it, rather than appearing in front of the sledge', () => {
+    const memory = newMemory()
+    const out = { x: 0, y: 0, z: 0 }
+    expect(stepWisp(light('sledge'), REST, moment(BOARD + 2, 0, { sledging: true }), memory, out)).toBe(false)
+    expect(memory.rideFrom).not.toBeNull()
+    // Still near its spot a frame later, and with the sledge once the glide is over
+    expect(Math.hypot(out.x - REST.x, out.z - REST.z)).toBeLessThan(1)
+    for (let t = 0; t < GLIDE + 0.2; t += 0.05) stepWisp(light('sledge'), REST, moment(BOARD + 2, 0, { sledging: true }), memory, out)
+    expect(out.x).toBeCloseTo(BOARD + 2)
+  })
+
   it('stays behind for a ride that starts somewhere else, and goes back to wait after one too short', () => {
     const far = newMemory()
-    expect(stepWisp(light('sledge'), REST, moment(BOARD + 5, 0, { sledging: true }), far, { x: 0, y: 0, z: 0 })).toBe(false)
+    expect(stepWisp(light('sledge'), REST, moment(BOARD_WIDE + 5, 0, { sledging: true }), far, { x: 0, y: 0, z: 0 })).toBe(false)
     expect(far.rideFrom).toBeNull()
-    expect(stepWisp(light('sledge'), REST, moment(BOARD + 5, -RIDE * 2, { sledging: true }), far, { x: 0, y: 0, z: 0 })).toBe(false)
+    expect(stepWisp(light('sledge'), REST, moment(BOARD_WIDE + 5, -RIDE * 2, { sledging: true }), far, { x: 0, y: 0, z: 0 })).toBe(false)
     const short = newMemory()
     stepWisp(light('sledge'), REST, moment(1, 0, { sledging: true }), short, { x: 0, y: 0, z: 0 })
     const out = { x: 0, y: 0, z: 0 }

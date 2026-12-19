@@ -2,9 +2,11 @@
 // the look drag and the snowball button knock the tree's light down, the use button turns the telescope and starts the sledge, then the closing card, the map's two tabs
 // and a start over from the notes tab, home. Every step says whether real controls did it or the walker was put there (TELEPORT); what thumbs cannot reach
 // (getting to each place, waiting out the geyser) is teleported. At the HUD's busiest moments it takes a picture and lists anything on the screen lying on anything else.
-// DEVICE='iPhone SE landscape' (any Playwright device; default Pixel 7), SHOTS=prefix for the pictures, SLOW=4 for a slow phone, URL=base (no /blob)
+// DEVICE='iPhone SE landscape' (any Playwright device; default Pixel 7), SHOTS=prefix for the pictures, SLOW=4 for a slow phone, URL=base (no /blob);
+// HUNT=2 [SEED=n] plays a second hunt instead, in the layout read from window.__hunt (phoneHuntTwo.mjs)
 import { chromium, devices } from 'playwright-core'
 import { BROWSER } from './browser.mjs'
+import { phoneSecondHunt } from './phoneHuntTwo.mjs'
 const b = await chromium.launch(BROWSER), device = process.env.DEVICE || 'Pixel 7', phone = { ...devices[device], defaultBrowserType: undefined }, { width: w, height: h } = phone.viewport
 const t00 = Date.now(), say = console.log; console.log = (...a) => say(`${Math.round((Date.now() - t00) / 1000)}s`, ...a)
 const c = await b.newContext(phone), p = await c.newPage(), cdp = await c.newCDPSession(p); p.on('pageerror', e => console.log('ERR', e.message)); if (process.env.SLOW) await cdp.send('Emulation.setCPUThrottlingRate', { rate: +process.env.SLOW })
@@ -72,39 +74,42 @@ const walkUp = async ([x, z, sx = x + .8, sz = z + .8], i) => {
   if (!ok) { await go(sx, sz, x, z - 1, .1); ok = await caught(had) }
   console.log(`light ${i + 1} at ${x},${z}:`, walked ? `walked up with the stick held ${drags - 1} s` : ok ? `stick stopped ${left} m off, TELEPORT the rest` : 'NOT caught')
 }
-for (const [i, spot] of WALK.entries()) await walkUp(spot, i)
+// HUNT=2: the first light with the stick, then a whole second hunt in the layout the page deals (phoneHuntTwo.mjs); else the first hunt as below
+const second = process.env.HUNT === '2'
+if (second) await phoneSecondHunt({ p, cdp, go, found, caught, line, snap, tapUse, walkFirst: () => walkUp(WALK[0], 0), stick: () => stickAt, measure: async () => { view = await viewBox(); aim() } })
+else for (const [i, spot] of WALK.entries()) await walkUp(spot, i)
 
 // the lake: from right over the light frozen in its ice (TELEPORT), presses of Jump crack it free; one press from 5 m off is told to come closer
-{ const had = await found(); await go(-10, 77, -10, 72, -.4); await p.waitForFunction(() => /a glow under the ice/.test(document.body.innerText), null, { timeout: 30000 }).catch(() => {}); console.log('lake:', await line())
+if (!second) { const had = await found(); await go(-10, 77, -10, 72, -.4); await p.waitForFunction(() => /a glow under the ice/.test(document.body.innerText), null, { timeout: 30000 }).catch(() => {}); console.log('lake:', await line())
   await p.getByLabel('Jump').tap(); await p.waitForFunction(() => /closer to the glow\. land/.test(document.body.innerText), null, { timeout: 30000 }).catch(() => {}); console.log('jump 5 m off:', await line())
   await go(-10.6, 73.2, -10, 72, -.5); await p.waitForTimeout(1000)
   for (let n = 1; n <= 5 && await found() === had; n++) { const y0 = await p.evaluate(() => __r3f.getState().camera.position.y); await p.getByLabel('Jump').tap(); const up = await p.waitForFunction(y => __r3f.getState().camera.position.y > y + 0.2, y0, { timeout: 30000 }).then(() => true).catch(() => false); await p.waitForFunction(n => { let c = 0; __r3f.getState().scene.traverse(o => { if (o.material?.uniforms?.uHits) c = o.material.uniforms.uCount.value }); return c >= n }, Math.min(3, n), { timeout: 30000 }).catch(() => {}); console.log('  jump', n, up ? 'left the ground' : 'did NOT leave the ground', '|', await cracks(), 'cracks') }
   console.log('ice light by the Jump button:', (await caught(had, 60000)) ? 'cracked free' : 'NOT caught') }
 
 // the church bell (TELEPORT to its gateway), tolled with the use button: the use prompt, then the note under the line beside it
-{ await go(-14.96, 0.92, -16.54, 0.72, .05); await pointedButton(/bell/i).waitFor({ timeout: 30000 }).catch(() => {}); await busy('4use', `use prompt: ${await pointedButton(/bell/i).count() ? 'bell' : 'none'}`)
+if (!second) { await go(-14.96, 0.92, -16.54, 0.72, .05); await pointedButton(/bell/i).waitFor({ timeout: 30000 }).catch(() => {}); await busy('4use', `use prompt: ${await pointedButton(/bell/i).count() ? 'bell' : 'none'}`)
   const there = await tapUse(/bell/i, 5000); await p.waitForFunction(() => /noted:/.test(document.body.innerText), null, { timeout: 30000 }).catch(() => {}); await p.waitForTimeout(300); await busy('5note', `bell ${there ? 'tolled by the use button' : 'NO use button'}: ${await line()} / ${await p.evaluate(() => [...document.querySelectorAll('p')].map(e => e.innerText).find(t => /^noted:/.test(t)) ?? 'no note')}`) }
 
 // the wood: put 6 m off facing a little wide and level (TELEPORT), the look drag turns onto the light up in the branches, the snowball button knocks it down
-{ const [x, z, hh] = [57, 46, 4.8], had = await found(), [sx, sz] = [x + 5, z + 3], d = Math.hypot(x - sx, z - sz), off = 0.25, pitch = Math.atan2(hh - 1.6, d), TURN = 0.0046
+if (!second) { const [x, z, hh] = [57, 46, 4.8], had = await found(), [sx, sz] = [x + 5, z + 3], d = Math.hypot(x - sx, z - sz), off = 0.25, pitch = Math.atan2(hh - 1.6, d), TURN = 0.0046
   await go(sx, sz, x, z, 0); await p.evaluate(off => { __r3f.getState().camera.rotation.y += off }, off); await p.waitForTimeout(500)
   await drag(...lookAt, -off / TURN, pitch / TURN, 50); const r = await p.evaluate(() => { const c = __r3f.getState().camera; return [c.rotation.x, c.rotation.y] }); console.log('wood: look drag left the aim', ((r[1] - Math.atan2(-(x - sx), -(z - sz))) * 1).toFixed(3), 'rad off sideways,', (r[0] - pitch).toFixed(3), 'rad up/down |', await line())
   for (let i = 0; i < 8 && await found() === had; i++) { await p.getByLabel('Throw a snowball').tap(); await caught(had, 3000) }
   console.log('tree light by the snowball button:', (await found()) > had ? 'knocked down' : 'NOT caught') }
 
 // star hill: the use button on the telescope calls the light down (TELEPORT to the telescope)
-{ const had = await found(); await go(-27.3, 25.6, -29, 25, -.25); const ok = await tapUse(/telescope/i); console.log('telescope:', ok ? 'turned by the use button' : 'NO use button', '| stars light:', (await caught(had, 60000)) ? 'came down' : 'NOT caught') }
+if (!second) { const had = await found(); await go(-27.3, 25.6, -29, 25, -.25); const ok = await tapUse(/telescope/i); console.log('telescope:', ok ? 'turned by the use button' : 'NO use button', '| stars light:', (await caught(had, 60000)) ? 'came down' : 'NOT caught') }
 
 // the geyser: wait by its pool until it blows (TELEPORT there; standing still is the control)
-{ const had = await found(); await go(62, 16, 75, 14, .12); await p.waitForTimeout(1500); console.log('geyser:', await line()); console.log('geyser light:', (await caught(had, +(process.env.GEYSER || 180000))) ? 'thrown up' : 'NOT caught') }
+if (!second) { const had = await found(); await go(62, 16, 75, 14, .12); await p.waitForTimeout(1500); console.log('geyser:', await line()); console.log('geyser light:', (await caught(had, +(process.env.GEYSER || 180000))) ? 'thrown up' : 'NOT caught') }
 
 // the sledge last (TELEPORT onto it), started by the use button: its light races home part way down and it is the twelfth, so the closing card comes on the sledge
-{ const had = await found(); await go(-58.5, 52.5, -60, 51, -.6); const ok = await tapUse(/sledge/i); console.log('sledge:', ok ? 'started by the use button' : 'NO use button', '| sledge light:', (await caught(had, +(process.env.RIDE || 300000))) ? 'rode home' : 'NOT caught') }
+if (!second) { const had = await found(); await go(-58.5, 52.5, -60, 51, -.6); const ok = await tapUse(/sledge/i); console.log('sledge:', ok ? 'started by the use button' : 'NO use button', '| sledge light:', (await caught(had, +(process.env.RIDE || 300000))) ? 'rode home' : 'NOT caught') }
 
 const card = await p.waitForFunction(() => /found in/.test(document.body.innerText), null, { timeout: 60000 }).then(() => true).catch(() => false); await p.waitForTimeout(800)
 await busy('6card', `closing card: ${card ? await p.evaluate(() => [...document.querySelectorAll('div')].filter(d => /found in/.test(d.innerText)).sort((a, b) => a.innerText.length - b.innerText.length)[0]?.innerText.replace(/\n+/g, ' | ')) : 'NONE'}`)
 console.log('found:', await found(), '| missing:', await p.evaluate(() => { const f = JSON.parse(localStorage.getItem('terminal3d-scene'))?.lights ?? []; return ['cabin', 'campfire', 'spring', 'telescope', 'sledhill', 'lake', 'forest', 'elfrock', 'farm', 'cave', 'pier', 'lighthouse'].filter(i => !f.includes(i)).join() || 'none' }))
-console.log('walking hint at the closing card:', await walkHint())
+console.log('walking hint at the closing card:', await walkHint(), '| score line takes', await p.evaluate(() => { const e = [...document.querySelectorAll('p')].find(e => /found in/.test(e.innerText)); return e ? Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight)) : 0 }), 'line(s)')
 await p.getByRole('button', { name: 'keep wandering' }).tap().catch(() => {})
 
 // the map: the paper on one tab, the notes on the other, and starting over (asked twice) from the notes

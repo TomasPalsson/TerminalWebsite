@@ -2,21 +2,22 @@ import { describe, expect, it } from 'vitest'
 import type { Solid } from './colliders'
 import { HIDING, type Challenge, type Spot } from './huntSpots'
 import { onIce } from './ice'
-import { HIDDEN_LIGHTS, layoutOf } from './lightHunt'
+import { COVERING_SEEDS, HIDDEN_LIGHTS, LATER, layoutOf } from './lightHunt'
 import { X_OUT, Z_NORTH, Z_SOUTH } from './places/cabinDims'
 import { SITE as GEYSER, SOLIDS as GEYSER_SOLIDS } from './places/geyserLayout'
 import { SOLIDS as CAVE_SOLIDS } from './places/iceCaveLayout'
 import { DECKS, SOLIDS as PIER_SOLIDS } from './places/pierLayout'
 import { furnitureSolids } from './places/springShape'
 import { layoutWood } from './places/woodLayout'
+import { SEEDS } from './huntRecord'
 import { SLEDGE_TOP, Sledge } from './sledge'
 import { PLACES, SEA_LEVEL, WORLD_RADIUS, groundAt } from './terrain'
-import { BOARD, CATCH, REACH_UP, RIDE, STAMP, STARGAZE } from './wispRules'
+import { BOARD, BOARD_WIDE, CATCH, REACH_UP, RIDE, STAMP, STARGAZE } from './wispRules'
 
 /** Eye height of the walker over what it stands on (`arena.ts`) */
 const EYE = 1.62
 /** How near a light of each kind has to be come to, or how near what wins it reaches: no other light may be closer */
-const REACH: Record<Challenge, number> = { walk: CATCH, snowball: 1.3, ice: STAMP, geyser: 2, stars: STARGAZE, sledge: BOARD }
+const REACH: Record<Challenge, number> = { walk: CATCH, snowball: 1.3, ice: STAMP, geyser: 2, stars: STARGAZE, sledge: BOARD_WIDE }
 
 const flat = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z)
 
@@ -60,11 +61,11 @@ function rideLeft(way: { x: number; z: number }[], at: { x: number; z: number })
 const every = HIDING.flatMap(({ id, challenge, spots }) => spots.map((spot, n) => ({ id, challenge, spot, n })))
 
 describe('where the lights can hide', () => {
-  it('gives each of the twelve the first hunt’s spot and two more, each with its own hint', () => {
+  it('gives each of the twelve the first hunt’s spot and three more, each with its own hint', () => {
     expect(HIDING.map((h) => h.id).sort()).toEqual(Object.keys(PLACES).sort())
     HIDING.forEach(({ id, spots }) => {
-      expect(spots, id).toHaveLength(3)
-      expect(new Set(spots.map((s) => s.hint)).size, id).toBe(3)
+      expect(spots, id).toHaveLength(1 + LATER)
+      expect(new Set(spots.map((s) => s.hint)).size, id).toBe(1 + LATER)
       spots.forEach((s) => expect(s.hint.length, id).toBeGreaterThan(5))
       // Somewhere else, not a step aside
       spots.forEach((a, i) => spots.slice(i + 1).forEach((b) => expect(flat(a, b), id).toBeGreaterThan(3)))
@@ -121,13 +122,21 @@ describe('a hunt’s layout', () => {
     expect(HIDDEN_LIGHTS).toEqual(layoutOf(null))
   })
 
-  it('is one of the later spots of each light on a later hunt, and a seed and its opposite use every one', () => {
-    const [a, b] = [layoutOf(1365), layoutOf(1365 ^ 4095)]
+  it('is one of the later spots of each light on a later hunt, and the covering seeds between them use every one', () => {
+    const laid = COVERING_SEEDS.map(layoutOf)
+    COVERING_SEEDS.forEach((seed) => expect(seed).toBeLessThanOrEqual(SEEDS))
     HIDING.forEach(({ id, spots }, i) => {
-      expect([a[i].hint, b[i].hint].sort(), id).toEqual([spots[1].hint, spots[2].hint].sort())
-      expect(new Set([a[i].x, b[i].x]).size, id).toBe(2)
-      expect(a[i].id).toBe(id)
+      expect(laid.map((l) => l[i].hint).sort(), id).toEqual(spots.slice(1).map((s) => s.hint).sort())
+      expect(new Set(laid.map((l) => l[i].x)).size, id).toBe(LATER)
+      laid.forEach((l) => expect(l[i].id).toBe(id))
     })
-    expect(layoutOf(1365)).toEqual(a)
+    expect(layoutOf(COVERING_SEEDS[0])).toEqual(laid[0])
+  })
+
+  it('never puts a light back in its first hunt’s spot, whatever the seed, and every seed up to the last is a layout', () => {
+    for (let seed = 1; seed <= SEEDS; seed += 997) {
+      layoutOf(seed).forEach((l, i) => expect(HIDING[i].spots.slice(1).map((s) => s.hint), `${seed} ${l.id}`).toContain(l.hint))
+    }
+    layoutOf(SEEDS).forEach((l, i) => expect(l.hint).toBe(HIDING[i].spots[LATER].hint))
   })
 })

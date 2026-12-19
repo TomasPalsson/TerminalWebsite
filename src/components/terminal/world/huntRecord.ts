@@ -16,8 +16,8 @@ export type HuntRecord = { seconds: number; throws: number; best: number | null;
 const fresh = (): HuntRecord => ({ seconds: 0, throws: 0, best: null, hunt: 1, seed: null })
 const record: HuntRecord = fresh()
 
-/** Seeds are whole numbers from 1 to this: one bit for each light's choice between its two later places */
-export const SEEDS = 4095
+/** Seeds are whole numbers from 1 to this: one base-3 digit for each of the twelve lights' choice between its three later places */
+export const SEEDS = 3 ** 12 - 1
 
 /** A seed for the next hunt, never the one before it */
 export function newSeed(before: number | null, random = Math.random): number {

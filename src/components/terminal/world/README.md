@@ -213,13 +213,14 @@ world is built at the door, a piece at a time.
 The hunt is the game outside, and it should stay quiet: one line of the terminal's voice at a time, no numbers flying.
 
 - **The lights** (`huntSpots.ts` `HIDING`, laid out by `layoutOf` in `lightHunt.ts`, drawn by `HiddenLights.tsx`): one
-  per place, ids are the places' (the farm's has fallen into the geyser east of it). Each has a `challenge` and three
+  per place, ids are the places' (the farm's has fallen into the geyser east of it). Each has a `challenge` and four
   spots it can hide in, each spot with its own `hint` and `reveal`; what follows describes the first hunt's spots. Seven are
   `walk`: go up to it (within 2.1 m along the ground and 1.9 m up or down, so not from the pier's boards over the one
   under them). Some hide where one has to look: under the land end of the pier, deep in the ice cave over its
   crystals, behind the elves' house. Five have to be won (`wispRules.ts`, a small state machine each): `snowball` (up
   in a tree of the wood, a target for `targets.ts`), `sledge` (rides along with the sledge and races home part way
-  down), `geyser` (goes up with an eruption seen from near; HiddenLights keeps its own `Cycle` from
+  down; it comes along when the sledge passes within `BOARD`, 10 m, and a rider who steers wide of one waiting beside
+  the run still takes it from `BOARD_WIDE`, 15 m: it then flies across to the sledge over `GLIDE` seconds), `geyser` (goes up with an eruption seen from near; HiddenLights keeps its own `Cycle` from
   `places/geyserCycle.ts`, in step with the geyser's, and tells the HUD how long till the next burst), `stars` (waits
   high over star hill until the telescope is used, then comes down to the walker), `ice` (frozen in under the lake's
   ice: three cracks free it, from jumps landing near it or snowballs on the ice; a phone jumps with its button). At most half
@@ -305,24 +306,29 @@ The hunt is the game outside, and it should stay quiet: one line of the terminal
 - **Again, somewhere new**: the map and the closing card offer to start over (R, or the button on a phone); the best
   time stays. The first hunt always hides the lights in their first spots (`HIDDEN_LIGHTS`, `layoutOf(null)`), so the
   opening teaches the same way every time. Starting over counts the hunt on (`hunt` in the record) and deals a new
-  `seed` (1 to 4095, never the last one; `newSeed`), kept in the hunt record (`terminal3d-hunt`) so a reload mid-hunt
-  finds the lights where they were; bit `i` of the seed picks between the `i`th light's second and third spot, so a
-  seed `s` and `s ^ 4095` between them use every spot. `currentLights()` is the layout now: the lights, the frozen one's
+  `seed` (1 to 3^12 - 1 = 531440, never the last one; `newSeed`, `SEEDS`), kept in the hunt record (`terminal3d-hunt`)
+  so a reload mid-hunt finds the lights where they were; digit `i` of the seed written in base 3 picks the `i`th light's
+  second, third or fourth spot (`LATER` = 3 of them), so `COVERING_SEEDS` (429240, 143080, 224840: digit `i` is `i`,
+  `i + 1`, `i + 2` mod 3) between them use every spot. A seed dealt before there were four spots (up to 4095) is still
+  a layout, just not the one it was. `currentLights()` is the layout now: the lights, the frozen one's
   cracks, the bell's pillars, the map's dots, the needle and the fox all go by it. A light keeps its challenge wherever
   it hides: the tree's in a spruce, the ice's under the ice, the geyser's at the geyser, the sledge's by the run (where
-  the sledge comes within `BOARD` of it with `RIDE` still to go), the star over star hill (within `STARGAZE` of the
+  the unsteered sledge comes within `BOARD` of it with `RIDE` still to go; `sledge.test.ts` rides steered runs past
+  every later one), the star over star hill (within `STARGAZE` of the
   telescope). `huntSpots.test.ts` checks every spot stands on ground or boards that can be walked, a light walked up
   to within `REACH_UP` of the eyes and outside the cabin, the pier's things, the cave's walls and the spring's
   furniture, and that no two lights' spots lie closer than what wins either reaches. The closing card says which hunt
   it was ("your 2nd hunt: found in …"); the best time is kept over every hunt, whatever the layout. A new spot: add it
-  to its light in `HIDING` (keep three per light, or `layoutOf`'s one bit per light no longer covers them), look at it
-  from the walker's eye, and play it with `HUNT=2 SEED=…`.
+  to its light in `HIDING` (keep four per light, or `layoutOf`'s base-3 digit per light and `COVERING_SEEDS` no longer
+  cover them), look at it from the walker's eye, and play it with `HUNT=2 SEED=…`.
 - `window.__hunt` (`huntPeek.ts`, up while the world is outdoors): read-only copies of the hunt number, the seed, where
   this hunt's lights wait and where any seed would put them, for the check scripts.
 - `scripts/recheck/outside.mjs` plays all of it, every challenge included, on the first hunt; `HUNT=2` (`huntTwo.mjs`)
   starts over, reloads (`SEED=` writes that seed into the record first) and checks the layout survived, tolls the bell
   and matches the pillars to the layout, and wins every light where `window.__hunt` says it waits, the plain ones
-  walked up to with W from 2.7 to 4.2 m. Seeds 1365 and 2730 between them play every later spot.
+  walked up to with W from 2.7 to 4.2 m. The three `COVERING_SEEDS` between them play every later spot.
+  `phoneworld.mjs` `HUNT=2 [SEED=n]` (`phoneHuntTwo.mjs`) does the same on a phone with the thumbs where it can: the
+  stick, Jump, the snowball and use buttons, the map's start over tapped; getting to each light is a teleport and says so.
 
 ## Sights that are not places
 

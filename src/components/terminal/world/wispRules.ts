@@ -10,8 +10,14 @@ export const CATCH = 2.1
 export const REACH_UP = 1.9
 /** How far down the hill the light rides along before it races off home, in metres */
 export const RIDE = 16
-/** How near the light the sledge has to start for it to come along, in metres */
+/** How near the light the sledge has to come for it to come along, in metres */
 export const BOARD = 10
+/**
+ * A rider who steers wide of a light waiting beside the run still takes it along from this far: it flies across to
+ * the sledge over `GLIDE` seconds rather than appearing in front of it
+ */
+export const BOARD_WIDE = 15
+export const GLIDE = 1.2
 /** From how far the geyser's light can be seen thrown up, in metres */
 export const WITNESS = 25
 /** How near the star-hill light the telescope has to be used, metres, and how long it takes to come down, seconds */
@@ -43,17 +49,21 @@ export type Moment = {
   dt: number
 }
 
-/** What a light remembers between frames; `cracks` is also counted up by snowballs that hit the ice over it; `misses`: jumps that landed near but not near enough */
-export type Memory = { rideFrom: { x: number; z: number } | null; descent: number; cracks: number; rise: number; misses: number }
-export const newMemory = (): Memory => ({ rideFrom: null, descent: 0, cracks: 0, rise: 0, misses: 0 })
+/**
+ * What a light remembers between frames; `cracks` is also counted up by snowballs that hit the ice over it; `misses`:
+ * jumps that landed near but not near enough; `board`: how far across to the sledge it has flown (1: riding with it)
+ */
+export type Memory = { rideFrom: { x: number; z: number } | null; board: number; descent: number; cracks: number; rise: number; misses: number }
+export const newMemory = (): Memory => ({ rideFrom: null, board: 0, descent: 0, cracks: 0, rise: 0, misses: 0 })
 
 const flat = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z)
 
-/** Where the sledge-riding light goes: a little ahead of the rider, above the snow */
-function riding(m: Moment, out: Point) {
-  out.x = m.eye.x + m.ahead.x * 5
-  out.y = m.eye.y + 0.1
-  out.z = m.eye.z + m.ahead.z * 5
+/** Where the sledge-riding light goes: a little ahead of the rider, above the snow; on its way there from `rest` while `k` is under 1 */
+function riding(rest: Point, m: Moment, k: number, out: Point) {
+  const s = k * k * (3 - 2 * k)
+  out.x = rest.x + (m.eye.x + m.ahead.x * 5 - rest.x) * s
+  out.y = rest.y + (m.eye.y + 0.1 - rest.y) * s
+  out.z = rest.z + (m.eye.z + m.ahead.z * 5 - rest.z) * s
 }
 
 /** In front of the walker's face, for the light that comes down from the stars */
@@ -108,9 +118,15 @@ function sledge(rest: Point, m: Moment, memory: Memory, out: Point): boolean {
     memory.rideFrom = null
     return false
   }
-  if (!memory.rideFrom && flat(m.eye, rest) < BOARD) memory.rideFrom = { x: m.eye.x, z: m.eye.z }
-  if (!memory.rideFrom) return false
-  riding(m, out)
+  if (!memory.rideFrom) {
+    const off = flat(m.eye, rest)
+    if (off >= BOARD_WIDE) return false
+    memory.rideFrom = { x: m.eye.x, z: m.eye.z }
+    // From near it is with the sledge at once; from wide it flies across
+    memory.board = off < BOARD ? 1 : 0
+  }
+  memory.board = Math.min(1, memory.board + m.dt / GLIDE)
+  riding(rest, m, memory.board, out)
   // Far enough down the hill it races off ahead and home
   return flat(m.eye, memory.rideFrom) >= RIDE
 }

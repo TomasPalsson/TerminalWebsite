@@ -27,6 +27,7 @@ export async function secondHunt({ p, go, at, label, line, pill, count, caught, 
   for (const l of [...lights].sort((a, b) => ORDER[a.challenge] - ORDER[b.challenge])) await win(l, { p, go, at, label, line, pill, count, caught, snap })
   await p.waitForTimeout(2500); await snap('h2-ending'); await p.waitForFunction(() => /found in/.test(document.body.innerText), null, { timeout: 30000 }).catch(() => {})
   console.log('ending:', await p.evaluate(() => [...document.querySelectorAll('div')].filter(d => /found in/.test(d.innerText)).sort((a, b) => a.innerText.length - b.innerText.length)[0]?.innerText.replace(/\n+/g, ' | ') ?? 'no closing card'))
+  console.log('score line on the card takes', await p.evaluate(() => { const e = [...document.querySelectorAll('p')].find(e => /found in/.test(e.innerText)); return e ? Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight)) : 0 }), 'line(s)')
   console.log('found:', await pill(), '| record:', await p.evaluate(() => localStorage.getItem('terminal3d-hunt')), '|', [...errs].join('\n') || 'no errors')
 }
 

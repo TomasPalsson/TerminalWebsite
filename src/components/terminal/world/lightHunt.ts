@@ -8,13 +8,19 @@ import { CRACKS } from './wispRules'
 
 export type { Challenge, HiddenLight } from './huntSpots'
 
+/** How many spots each light has besides the first hunt's: a later hunt picks one of them */
+export const LATER = 3
+
+/** Three seeds that between them hide every light in each of its later spots: digit `i` of the first is `i` mod 3, of the next `i + 1`, of the last `i + 2` */
+export const COVERING_SEEDS = [429240, 143080, 224840] as const
+
 /**
  * Where the lights hide in a hunt: the first hunt (`seed` null) always in the first spot of each, so the opening
- * teaches the same way every time; a later hunt in one of each light's other spots, bit `i` of the seed choosing for
- * the `i`th light (so seeds `s` and `s ^ 4095` between them use every spot).
+ * teaches the same way every time; a later hunt in one of each light's other spots, digit `i` of the seed written in
+ * base 3 choosing for the `i`th light (so `COVERING_SEEDS` between them use every spot).
  */
 export function layoutOf(seed: number | null): HiddenLight[] {
-  return HIDING.map(({ id, challenge, spots }, i) => ({ id, challenge, ...spots[seed === null ? 0 : 1 + ((seed >>> i) % (spots.length - 1))] }))
+  return HIDING.map(({ id, challenge, spots }, i) => ({ id, challenge, ...spots[seed === null ? 0 : 1 + (Math.floor(seed / LATER ** i) % LATER)] }))
 }
 
 /** The first hunt's lights, in their order: every hunt has these ids, in this order */

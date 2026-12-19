@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useEffect, useRef, useState } from 'react'
+import React, { Fragment, useEffect, useRef, useState } from 'react'
 import { sceneStore, useSceneStore } from '../sceneStore'
 import { HOT, LOST, LOST_AFTER, WARMER, endingLines, greeting, pingEvery } from './huntRules'
 import { addHuntTime, flushHunt, huntRecord, previousBest } from './huntRecord'
@@ -128,6 +128,21 @@ const SIDEWAYS_CARD = ['[@media(max-height:500px)]:top-14', '[@media(max-height:
 /** Seconds the closing card stays up unless put away */
 const CARD = 16
 
+/** The score in its pieces ("your 2nd hunt: found in 3 min", "12 snowballs thrown"): where it has to break, it breaks between them, never inside one */
+function ScoreLine({ score }: { score: string }) {
+  const pieces = score.split(' · ')
+  return (
+    <p className="text-sm text-gray-200">
+      {pieces.map((piece, i) => (
+        <Fragment key={piece}>
+          {i > 0 ? ' · ' : ''}
+          <span className="whitespace-nowrap">{piece}</span>
+        </Fragment>
+      ))}
+    </p>
+  )
+}
+
 /** The closing moment: what was done, kept light, the best time, and an invitation to stay or go again */
 function EndCard() {
   const ending = useHuntNews((n) => n.ending)
@@ -149,9 +164,9 @@ function EndCard() {
     // Under the top row on a narrow phone, where 30% down it would reach the walking hint at the bottom; on a phone on
     // its side wider, tighter and just under the top row, or it runs off the bottom
     <div className={`absolute inset-x-4 top-[30%] [@media(max-width:639px)_and_(min-height:501px)]:top-24 ${SIDEWAYS_CARD[0]} flex justify-center`}>
-      <div className={`flex flex-col items-center gap-2 max-w-md px-6 py-4 ${SIDEWAYS_CARD[1]} font-mono text-center bg-black/80 border border-terminal/50 rounded-lg shadow-lg`}>
+      <div className={`flex flex-col items-center gap-2 max-w-md sm:max-w-lg px-6 py-4 ${SIDEWAYS_CARD[1]} font-mono text-center bg-black/80 border border-terminal/50 rounded-lg shadow-lg`}>
         <p className="text-lg [@media(min-width:640px)_and_(min-height:501px)]:text-2xl text-terminal">{title}</p>
-        <p className="text-sm text-gray-200">{score}</p>
+        <ScoreLine score={score} />
         <p className="text-xs sm:text-sm text-gray-300">{best}</p>
         <p className="text-xs sm:text-sm text-gray-500">{invite}</p>
         <div className="flex flex-wrap justify-center gap-2">
