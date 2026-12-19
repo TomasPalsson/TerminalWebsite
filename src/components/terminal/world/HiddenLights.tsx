@@ -12,7 +12,8 @@ import { noteDone, useNotesListening } from './huntNotesLive'
 import { iceBreaks, iceSings } from './huntSound'
 import { clearMarks, iceMarks, markCrack } from './iceCrack'
 import { IceCracks } from './IceCracks'
-import { HIDDEN_LIGHTS, huntCalls, huntSigns, nearMiss, nearestLight, release, type HiddenLight } from './lightHunt'
+import { HIDDEN_LIGHTS, currentLights, huntCalls, huntSigns, nearMiss, nearestLight, release, type HiddenLight } from './lightHunt'
+import { useHuntPeek } from './huntPeek'
 import { foxGoal } from './places/foxGoal'
 import { Cycle, hurryGeyser } from './places/geyserCycle'
 import { SITE as GEYSER } from './places/geyserLayout'
@@ -136,15 +137,17 @@ function Wisp({ light, index }: { light: HiddenLight; index: number }) {
   const flown = useRef(found ? FLIGHT : 0)
   const flying = useRef(false)
   const memory = useRef(newMemory())
-  const spot = useMemo(() => ({ rest: { x: light.x, y: groundAt(light.x, light.z) + light.up, z: light.z } as Point, now: { x: 0, y: 0, z: 0 } as Point, from: { x: light.x, y: 0, z: light.z } as Point, dir: { x: 0, z: -1 } }), [light])
+  // Which hiding place `memory` is about: a new hunt hides it elsewhere, and nothing it went through there counts
+  const about = useRef(light)
+  const spot = useMemo(() => ({ rest: { x: light.x, y: (light.floor ?? groundAt(light.x, light.z)) + light.up, z: light.z } as Point, now: { x: 0, y: 0, z: 0 } as Point, from: { x: light.x, y: 0, z: light.z } as Point, dir: { x: 0, z: -1 } }), [light])
   const at = useMemo(() => new THREE.Vector3(0, -999, 0), [])
   useKnockDown(light, at)
   useIceNews(light, memory)
   const material = useMemo(() => wispMaterial(index * 0.37), [index])
   useFrame(({ clock }, delta) => {
     if (!sheet.current) return
-    // Started over: back where it fell, with nothing it had been through remembered
-    if (!found && flown.current > 0) memory.current = newMemory()
+    // Started over: fallen again, with nothing it had been through remembered
+    if ((!found && flown.current > 0) || about.current !== light) [memory.current, about.current] = [newMemory(), light]
     if (!found && flying.current) [flying.current, catchFx.flying] = [false, false]
     const caught = found && flown.current === 0
     flown.current = found ? Math.min(FLIGHT, flown.current + delta) : 0
@@ -244,13 +247,14 @@ function useSkyAnswers() {
   })
 }
 
-/** The light frozen in under the lake's ice */
-const FROZEN = HIDDEN_LIGHTS.find((l) => l.challenge === 'ice')
-
 /** Twelve pieces of the sky that fell down; walk up to one, or win it, and it goes home */
 export function HiddenLights() {
+  // Read again whenever the found ones change, which starting over (a new seed) always does
   const found = useSceneStore((s) => s.lights)
+  const lights = currentLights()
+  const frozen = lights.find((l) => l.challenge === 'ice')
   const wait = useRef(0)
+  useHuntPeek()
   useMoment()
   useSkyAnswers()
   useNotesListening()
@@ -263,10 +267,10 @@ export function HiddenLights() {
   })
   return (
     <>
-      {HIDDEN_LIGHTS.map((light, i) => (
+      {lights.map((light, i) => (
         <Wisp key={light.id} light={light} index={i} />
       ))}
-      {FROZEN && <IceCracks x={FROZEN.x} z={FROZEN.z} reveal={FROZEN.reveal} home={found.includes(FROZEN.id)} />}
+      {frozen && <IceCracks x={frozen.x} z={frozen.z} reveal={frozen.reveal} home={found.includes(frozen.id)} />}
       <CatchFx />
     </>
   )

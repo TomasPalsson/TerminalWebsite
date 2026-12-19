@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('./huntSound', () => ({ catchChime: vi.fn(), ping: vi.fn() }))
-const { HIDDEN_LIGHTS, huntSigns, liveHint, nearMiss, nearestLight, release, startOver } = await import('./lightHunt')
+const { HIDDEN_LIGHTS, currentLights, huntSigns, layoutOf, liveHint, nearMiss, nearestLight, release, startOver } = await import('./lightHunt')
 const { onIce } = await import('./ice')
 const { huntNews, hush } = await import('./huntNews')
 const { addHuntTime, forgetHuntRecord, huntRecord, noteThrow } = await import('./huntRecord')
@@ -106,6 +106,40 @@ describe('hidden lights', () => {
     expect(sceneStore.getState().lights).toEqual([])
     expect(sceneStore.getState().storm).toBe(false)
     expect(huntNews().ending).toBe(false)
-    expect(huntRecord()).toEqual({ seconds: 0, throws: 0, best: 30 })
+    expect(huntRecord()).toMatchObject({ seconds: 0, throws: 0, best: 30, hunt: 2 })
+  })
+
+  it('hide somewhere new after starting over, the first hunt always where it always was', () => {
+    expect(currentLights()).toEqual(HIDDEN_LIGHTS)
+    startOver()
+    const later = currentLights()
+    expect(later).toEqual(layoutOf(huntRecord().seed))
+    expect(later.map((l) => l.id)).toEqual(HIDDEN_LIGHTS.map((l) => l.id))
+    later.forEach((l, i) => expect([l.x, l.z], l.id).not.toEqual([HIDDEN_LIGHTS[i].x, HIDDEN_LIGHTS[i].z]))
+    // The fox and the needle go by where they are now
+    const ice = later.find((l) => l.challenge === 'ice')!
+    expect(nearestLight(ice.x + 0.5, ice.z, [])?.id).toBe('lake')
+    // A reload keeps them where they are
+    forgetHuntRecord()
+    expect(currentLights()).toEqual(later)
+  })
+
+  it('say where at the geyser its light hides while the burst is far off', () => {
+    startOver()
+    const farm = currentLights().find((l) => l.id === 'farm')!
+    huntSigns.geyserIn = 90
+    expect(liveHint(farm)).toBe(farm.hint)
+    huntSigns.geyserIn = 10
+    expect(liveHint(farm)).toMatch(/rising/)
+  })
+
+  it('say where under the ice the frozen light is, until the first crack', () => {
+    startOver()
+    const lake = currentLights().find((l) => l.id === 'lake')!
+    huntSigns.cracks = 0
+    expect(liveHint(lake)).toBe(lake.hint)
+    huntSigns.cracks = 1
+    expect(liveHint(lake)).toBe('the ice cracks. again.')
+    huntSigns.cracks = 0
   })
 })

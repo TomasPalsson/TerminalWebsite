@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react'
 import { useSceneStore } from '../sceneStore'
-import { HIDDEN_LIGHTS } from './lightHunt'
+import { currentLights } from './lightHunt'
 import { MapNotes, useNotesDone } from './MapNotes'
 import { SIGHTS } from './sights'
 import { StartOver } from './StartOver'
@@ -83,8 +83,8 @@ function drawMap(ctx: CanvasRenderingContext2D, here: PlaceId | null, lights: st
   ctx.drawImage(drawPaper(), 0, 0, SIZE, SIZE)
   // What is worth a walk and is no place has a smaller dot and a smaller name
   drawNames(ctx, here, shown)
-  // Only the ones already home: the others are for finding
-  HIDDEN_LIGHTS.filter((l) => lights.includes(l.id)).forEach((l) => dot(ctx, ...toMap(l.x, l.z), 3, '#39ff6e'))
+  // Only the ones already home, where this hunt hid them: the others are for finding
+  currentLights().filter((l) => lights.includes(l.id)).forEach((l) => dot(ctx, ...toMap(l.x, l.z), 3, '#39ff6e'))
   const [x, y] = toMap(whereabouts.x, whereabouts.z)
   ctx.save()
   ctx.translate(x, y)

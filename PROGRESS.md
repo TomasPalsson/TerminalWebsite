@@ -239,6 +239,44 @@ lists the makers (also `public/models/CREDITS.md`, `public/audio/world/CREDITS.m
   Still rough: a visitor who leaves early comes back to a room whose desk props arrive in the first seconds back; the
   first sighting of a place still uploads its textures on that frame (a hitch on a real GPU, unmeasured); nobody has
   seen the walking pill fade on a real phone.
+- **Sixteenth wave (a second hunt somewhere new)**: finding the twelve again used to mean the same twelve places.
+  Every light now has three spots (`world/huntSpots.ts` `HIDING`), each with its own hint in the same voice, and keeps
+  its challenge wherever it hides. The first hunt always uses the old spots (`layoutOf(null)`, `HIDDEN_LIGHTS`), so the
+  opening by the snowmen teaches as before. Starting over counts the hunt on and deals a seed (`hunt`, `seed` in
+  `terminal3d-hunt`, `newSeed` in `huntRecord.ts`; a record from before reads as the first hunt, a later hunt whose
+  seed was lost gets a new one at once); bit `i` of the seed picks the `i`th light's second or third spot, so a reload
+  mid-hunt keeps the layout and seeds `s` and `s ^ 4095` use every spot between them. `currentLights()` feeds the
+  lights, the ice's cracks, the bell's pillars, the map's dots, the needle and the fox. The later spots: cabin round
+  the corner past the woodpile, or behind it under the eaves; campfire by the stump on the far side, or out past it
+  towards the sea; spring under the bench, or in the dark behind the pool; star hill two other stars (telescope);
+  sledge half way down the run, or at its foot (it boards within `BOARD` with `RIDE` to go); lake under the middle of
+  the ice, or where the run comes onto it (the hint before the first crack says where, `iceSign(..., whole)`); the
+  wood in a spruce on its north side, or in the tallest one deep in it; elf rock under the birch to the south, or low
+  by the little green door; geyser down an overflow, or in its steam away from the farm (the far-off geyser line says
+  where, `geyserSign(..., far)`); ice cave low by its pool under the lantern, or at the foot of the frozen waterfall;
+  pier down in the moored rowing boat (`floor`: the boat's boards), or at its far end by the rod; lighthouse behind
+  the keeper's hut, or under the foghorn's mouth. The closing card says which hunt it was ("your 2nd hunt: found in
+  …", `huntLine`, `ordinal`); the best time stays one over every hunt and layout. `huntSpots.test.ts`: every spot on
+  walkable ground or boards, a walked-up light within `REACH_UP` of the eyes and out of the cabin, the pier's things,
+  the cave's walls and the spring's furniture; the tree's beside a spruce, the ice's on the ice, the geyser's at it,
+  the star's within `STARGAZE` of the telescope, the sledge's beside the sledge's unsteered run with more than `RIDE`
+  left; no two lights' spots closer than what wins either. `window.__hunt` (`huntPeek.ts`, read-only copies) tells
+  scripts the hunt, seed and layout. `outside.mjs` `HUNT=2 [SEED=n]` (`recheck/huntTwo.mjs`) brings the first light
+  home, starts over with R, writes the seed, reloads and checks the layout was kept, tolls the bell and matches the
+  twelve pillars to the layout, walks up to every plain light with W from 2.7 to 4.2 m (the boat stepped down into
+  from the pier) and wins the rest. On the final build (SwiftShader, 1 to 7 fps): the
+  first hunt reaches the closing card as before ("your first hunt: found in 4 min", best kept, start over makes hunt 2
+  with a seed); `HUNT=2 SEED=1365` and `SEED=2730` each reach "your 2nd hunt: found in 3 / 4 min" with the layout kept
+  through the reload, all twelve pillars standing over that layout and every plain light walked up to (all 24 later
+  spots between them; one more run that kept a random seed, 3076, also caught all twelve); `phoneworld.mjs` Pixel 7
+  plays the first hunt with nothing overlapping; `leak.mjs` 99 99 181 182 182 193 194 194 199 200 202 202 textures,
+  geometries flat at 306, no page errors. Every later spot photographed from the walker's eye (scratch
+  `game18/contact-all-spots.jpg`).
+  Still rough: the spots are found by sight only at 1 to 7 fps; the score line on the closing card wraps a word on a
+  desktop; nobody has played a later hunt on a phone (`phoneworld.mjs` plays the first); the sledge's later spots
+  count on the unsteered run (a sledge steered well wide of one does not board it); the alternatives are plain
+  where they hide (no new props: there is still no outhouse, and the woodpile light stands round the corner, not
+  behind the stack, which is against the wall).
 - **Before deploying**: nothing left to do by hand. Production still serves glb, mp3 and webp as immutable for a
   year under unhashed names, so every baked file the world fetches is now asked for as `name?v=<hash of its bytes>`
   (`src/utils/assetVersions.ts`; table written by `node scripts/asset-versions.mjs`, which `npm run build` runs first

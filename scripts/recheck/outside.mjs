@@ -2,7 +2,7 @@
 // the notes beside the map tick off the bell, the sledge, the geyser seen and the puffin (an animal) on the way; the lake's ice shows a crack for every blow
 // the plain lights walked up to (under the pier, inside the ice cave), one cracked out of the lake's ice, the church bell calling the rest, a light knocked out of a tree, one called down by the telescope,
 // one thrown up by the geyser, a puffin reached out to, one ridden down the sledge run, the closing card with the best time and the storm, start over from the map keeping the best time,
-// near misses with a snowball at the ice and the tree told to come closer, Esc home and type
+// near misses with a snowball at the ice and the tree told to come closer, Esc home and type. HUNT=2 [SEED=n]: a second hunt in another layout instead (huntTwo.mjs)
 import { chromium } from 'playwright-core'
 import { BROWSER } from './browser.mjs'
 const b = await chromium.launch(BROWSER), t00 = Date.now(), say = console.log; console.log = (...a) => say(`${Math.round((Date.now() - t00) / 1000)}s`, ...a)
@@ -18,8 +18,12 @@ const line = () => p.evaluate(() => [...document.querySelectorAll('p')].map(e =>
 const pill = () => p.evaluate(() => [...document.querySelectorAll('span')].find(e => /\d+\/12 lights|every light is home/.test(e.innerText))?.innerText.replace(/\s+/g, ' '))
 const count = () => p.evaluate(() => /every light/.test(document.body.innerText) ? 12 : +(document.body.innerText.match(/(\d+)\/12 lights/)?.[1] ?? -1))
 const caught = async (had, ms = +(process.env.WAIT || 20000)) => p.waitForFunction(n => /every light/.test(document.body.innerText) || +(document.body.innerText.match(/(\d+)\/12 lights/)?.[1] ?? -1) > n, had, { timeout: ms }).then(() => true).catch(() => false)
-await p.getByRole('button', { name: 'Explore' }).click(); await p.waitForTimeout(1500); await go(-1.35, 3.9, -1.35, 5.2, -.1); await p.waitForTimeout(500); console.log('at the door:', await label())
-const t0 = Date.now(); await p.keyboard.press('e'); await p.waitForFunction(() => /lights/.test(document.body.innerText), null, { timeout: 180000 }); console.log('outside after', Date.now() - t0, 'ms at', await at(), 'mouse held:', await p.evaluate(() => !!document.pointerLockElement))
+// through the door: Explore, walk up to it, E
+const goOut = async () => { await p.getByRole('button', { name: 'Explore' }).click(); await p.waitForTimeout(1500); await go(-1.35, 3.9, -1.35, 5.2, -.1); await p.waitForTimeout(500); console.log('at the door:', await label())
+  const t0 = Date.now(); await p.keyboard.press('e'); await p.waitForFunction(() => /lights/.test(document.body.innerText), null, { timeout: 180000 }); console.log('outside after', Date.now() - t0, 'ms at', await at(), 'mouse held:', await p.evaluate(() => !!document.pointerLockElement)) }
+await goOut()
+// HUNT=2: start over, then a whole hunt in the new layout read from the page (huntTwo.mjs); SEED= picks the layout
+if (process.env.HUNT === '2') { await (await import('./huntTwo.mjs')).secondHunt({ p, go, at, label, line, pill, count, caught, snap, goOut, errs }); await b.close(); process.exit(0) }
 await p.waitForFunction(() => [...document.querySelectorAll('p')].some(e => /northern lights/.test(e.innerText)), null, { timeout: 30000 }).catch(() => {}); await snap('1door'); console.log('the goal:', await line(), '|', await pill())
 await p.keyboard.down('w'); await p.waitForTimeout(2500); await p.keyboard.up('w'); const a = await at(); await p.keyboard.press('Space'); await p.waitForTimeout(220); const j = await at(); console.log('walked to', a, 'jumped', (j[1] - a[1]).toFixed(2), 'm', await fps())
 await go(a[0], a[2], a[0] - 1, a[2] - 3, -.75); await p.evaluate(() => { const c = __r3f.getState().camera; c.rotateY(Math.PI) }); await p.waitForTimeout(800); await snap('2prints')

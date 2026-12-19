@@ -1,11 +1,13 @@
 import * as THREE from 'three'
 import { clampToWorld } from './colliders'
-import { groundAt, slopeAt } from './terrain'
+import { PLACES, groundAt, slopeAt } from './terrain'
 
 const GRAVITY = 9.8
 /** Snow on runners: a little always, more with speed */
 const DRAG = { still: 0.42, air: 0.011 } as const
 const STEER = 1.5
+/** Where the sledge waits at the top of the hill, pointing down towards the lake */
+export const SLEDGE_TOP = { x: PLACES.sledhill.x + 6, z: PLACES.sledhill.z + 1, yaw: Math.atan2(-(PLACES.lake.x - PLACES.sledhill.x), -(PLACES.lake.z - PLACES.sledhill.z)) }
 /** A push off at the top */
 export const PUSH = 2.4
 /** Slower than this, it has stopped */

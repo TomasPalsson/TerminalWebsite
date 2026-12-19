@@ -9,14 +9,14 @@ import { Touchable } from '../touch/Touchable'
 import type { Touch } from '../touch/touches'
 import { fineLook, mergeFine } from './places/fineLook'
 import { useScans } from './scans'
-import { Sledge } from './sledge'
+import { SLEDGE_TOP, Sledge } from './sledge'
 import { markerParts, sledgeParts } from './sledgeParts'
-import { PLACES, groundAt, slopeAt } from './terrain'
+import { groundAt, slopeAt } from './terrain'
 import { steering } from './wishes'
 import { setLayer } from './worldAudio'
 
 /** At the top, pointing down towards the lake */
-const TOP = { x: PLACES.sledhill.x + 6, z: PLACES.sledhill.z + 1, yaw: Math.atan2(-(PLACES.lake.x - PLACES.sledhill.x), -(PLACES.lake.z - PLACES.sledhill.z)) }
+const TOP = SLEDGE_TOP
 
 const EYE = 0.95
 /** Wider at speed, so it feels like it */

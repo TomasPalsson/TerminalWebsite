@@ -1,57 +1,33 @@
 import { sceneStore } from '../sceneStore'
-import { SITE as GEYSER } from './places/geyserLayout'
-import { PX as PIER_X } from './places/pierLayout'
 import { caughtLine, geyserSign, iceSign, missSign, type Miss } from './huntRules'
-import { finishHunt, resetHuntRecord } from './huntRecord'
+import { finishHunt, huntRecord, resetHuntRecord } from './huntRecord'
+import { HIDING, type HiddenLight } from './huntSpots'
 import { say, showEnding } from './huntNews'
 import { catchChime } from './huntSound'
-import { PLACES, type PlaceId } from './terrain'
 import { CRACKS } from './wispRules'
 
-/**
- * How a light is caught. Most are found and walked up to; a few have to be won: knocked out of a tree with a
- * snowball, taken for a ride on the sledge, thrown up by the geyser, called down by looking through the telescope,
- * cracked out of the lake's ice.
- */
-export type Challenge = 'walk' | 'snowball' | 'sledge' | 'geyser' | 'stars' | 'ice'
+export type { Challenge, HiddenLight } from './huntSpots'
 
-export type HiddenLight = {
-  id: string
-  x: number
-  z: number
-  /** Metres above the ground */
-  up: number
-  hint: string
-  challenge: Challenge
-  /** Within this many metres it shows itself; beyond, only a glint now and then (see `glowAt`) */
-  reveal: number
-  /** How tall its folds stand while it waits, against a light in the open (1): one under something keeps low */
-  squat?: number
+/**
+ * Where the lights hide in a hunt: the first hunt (`seed` null) always in the first spot of each, so the opening
+ * teaches the same way every time; a later hunt in one of each light's other spots, bit `i` of the seed choosing for
+ * the `i`th light (so seeds `s` and `s ^ 4095` between them use every spot).
+ */
+export function layoutOf(seed: number | null): HiddenLight[] {
+  return HIDING.map(({ id, challenge, spots }, i) => ({ id, challenge, ...spots[seed === null ? 0 : 1 + ((seed >>> i) % (spots.length - 1))] }))
 }
 
-const near = (place: PlaceId, dx: number, dz: number) => ({ x: PLACES[place].x + dx, z: PLACES[place].z + dz })
-const lost = (id: string, at: { x: number; z: number }, up: number, reveal: number, hint: string, challenge: Challenge = 'walk'): HiddenLight => ({ id, ...at, up, reveal, hint, challenge })
+/** The first hunt's lights, in their order: every hunt has these ids, in this order */
+export const HIDDEN_LIGHTS: HiddenLight[] = layoutOf(null)
 
-/** Scattered pieces of the northern lights, one for every place worth the walk */
-export const HIDDEN_LIGHTS: HiddenLight[] = [
-  // The first is in sight from the door, to show how it goes: walk up to it, warmer, hot, home
-  lost('cabin', { x: 6.1, z: 9.7 }, 1.2, 28, 'by the snowmen, outside the door. walk up to it'),
-  lost('campfire', near('campfire', -5, -3), 1.5, 22, 'just out of the firelight'),
-  lost('spring', near('spring', 5, -5), 1.3, 16, 'in the steam'),
-  lost('telescope', near('telescope', -4, 3), 1.6, 80, 'up among the stars. look through the telescope', 'stars'),
-  lost('sledhill', near('sledhill', 8.5, 4), 1.3, 22, 'by the sledge. it wants a ride down the hill', 'sledge'),
-  // Frozen in under the ice, off the swans' side of the lake
-  lost('lake', near('lake', 4, 6), 0.06, 14, 'a glow under the ice. jump on it, or throw snowballs at it.', 'ice'),
-  lost('forest', near('forest', 5, 4), 4.8, 22, 'caught high in the branches. knock it loose with a snowball', 'snowball'),
-  lost('elfrock', near('elfrock', 4.8, 1.5), 1.0, 14, 'behind the elves’ house'),
-  // The farm's fell into the geyser on the flat east of it
-  lost('farm', GEYSER, 0.6, 20, 'deep in the geyser’s pool. wait for it to blow', 'geyser'),
-  // Deep in the ice cave, past its pool, hanging over the crystals under the vault: only seen from inside
-  { ...lost('cave', { x: 79.0, z: PLACES.cave.z - 0.3 }, 2.6, 12, 'deep inside, past the pool, over the crystals'), squat: 0.5 },
-  // At the waterline under the land end of the pier: look under the boards from the beach
-  { ...lost('pier', { x: PIER_X + 0.8, z: -32.8 }, 0.3, 12, 'under the boards, at the water’s edge'), squat: 0.4 },
-  lost('lighthouse', near('lighthouse', 6, 5), 1.5, 16, 'in the lighthouse’s shadow'),
-]
+let laid: { seed: number | null; lights: HiddenLight[] } = { seed: null, lights: HIDDEN_LIGHTS }
+
+/** Where this hunt's lights hide, by the seed kept in the hunt record (the same array until the seed changes) */
+export function currentLights(): HiddenLight[] {
+  const { seed } = huntRecord()
+  if (seed !== laid.seed) laid = { seed, lights: layoutOf(seed) }
+  return laid.lights
+}
 
 /** How long the sky answers once they are all home, in seconds */
 const STORM_SECONDS = 75
@@ -92,8 +68,8 @@ export function nearMiss(id: string, by: Miss) {
 /** The hint of a light, as it stands this moment: the geyser's and the ice's say how far along they are, and one just missed asks for closer */
 export function liveHint(light: HiddenLight): string {
   const missed = huntSigns.missedId === light.id && now() - huntSigns.missed < MISSED_FOR ? huntSigns.missedBy : null
-  if (light.challenge === 'geyser') return geyserSign(huntSigns.geyserIn)
-  if (light.challenge === 'ice') return iceSign(huntSigns.cracks, CRACKS, missed)
+  if (light.challenge === 'geyser') return geyserSign(huntSigns.geyserIn, light.hint)
+  if (light.challenge === 'ice') return iceSign(huntSigns.cracks, CRACKS, missed, light.hint)
   if (missed && light.challenge === 'snowball') return missSign(missed, true)
   return light.hint
 }
@@ -118,17 +94,17 @@ export function release(id: string) {
   showEnding(true)
 }
 
-/** Every light back where it fell, and the score wiped but for the best time */
+/** The lights fall again, somewhere new (a new seed), and the score is wiped but for the best time */
 export function startOver() {
   clearTimeout(calm)
   resetHuntRecord()
   showEnding(false)
   sceneStore.setState({ lights: [], storm: false })
-  say(['the lights have fallen again. go and find them.'], 5)
+  say(['the lights have fallen again, somewhere new. go and find them.'], 6)
 }
 
 /** The nearest one still out there, or null */
 export function nearestLight(x: number, z: number, found: string[]): HiddenLight | null {
-  const left = HIDDEN_LIGHTS.filter((l) => !found.includes(l.id))
+  const left = currentLights().filter((l) => !found.includes(l.id))
   return left.reduce<HiddenLight | null>((best, l) => (!best || Math.hypot(l.x - x, l.z - z) < Math.hypot(best.x - x, best.z - z) ? l : best), null)
 }

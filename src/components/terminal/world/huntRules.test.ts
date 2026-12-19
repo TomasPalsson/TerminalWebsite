@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { GLINT_EVERY, GLINT_LONG, NEAR, NEEDLE_AFTER, bestLine, caughtLine, duration, endingLines, geyserSign, glowAt, greeting, iceSign, missSign, needleOut, noteOf, pingEvery, pingPitch, warmth, warmthWord } from './huntRules'
+import { GLINT_EVERY, GLINT_LONG, NEAR, NEEDLE_AFTER, bestLine, caughtLine, duration, endingLines, geyserSign, glowAt, greeting, huntLine, iceSign, missSign, needleOut, noteOf, ordinal, pingEvery, pingPitch, warmth, warmthWord } from './huntRules'
 
 describe('hot and cold', () => {
   it('is cold out of range and grows steadily warmer to hot on the spot', () => {
@@ -124,8 +124,14 @@ describe('what the terminal says', () => {
   })
 
   it('keeps the score light: how long, and how many snowballs', () => {
-    expect(endingLines({ seconds: 1100, throws: 1 })).toEqual(['every light is home', 'found in 18 min · 1 snowball thrown', 'your best time now. it is kept when you start over.', 'the sky is yours. keep wandering, or start over and beat the time.'])
-    expect(endingLines({ seconds: 40, throws: 7 })[1]).toBe('found in 40 s · 7 snowballs thrown')
+    expect(endingLines({ seconds: 1100, throws: 1 })).toEqual(['every light is home', 'your first hunt: found in 18 min · 1 snowball thrown', 'your best time now. it is kept when you start over.', 'the sky is yours. keep wandering, or start over and beat the time.'])
+    expect(endingLines({ seconds: 40, throws: 7, hunt: 1 })[1]).toBe('your first hunt: found in 40 s · 7 snowballs thrown')
+  })
+
+  it('says which hunt it was', () => {
+    expect(endingLines({ seconds: 40, throws: 0, hunt: 2 })[1]).toBe('your 2nd hunt: found in 40 s · 0 snowballs thrown')
+    expect([1, 2, 3, 4, 11, 12, 13, 21, 22, 23, 101, 111].map(ordinal)).toEqual(['1st', '2nd', '3rd', '4th', '11th', '12th', '13th', '21st', '22nd', '23rd', '101st', '111th'])
+    expect(huntLine(3)).toBe('your 3rd hunt')
   })
 
   it('weighs a finished hunt against the best before it', () => {

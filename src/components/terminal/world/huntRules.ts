@@ -87,12 +87,12 @@ export const LOST = 'lost? toll the church bell, west of the cabin, and the ligh
 /** Seconds outdoors without a catch before that is said */
 export const LOST_AFTER = 150
 
-/** What the geyser's light says to somebody waiting by the pool, `until` seconds before the next burst */
-export function geyserSign(until: number): string {
+/** What the geyser's light says to somebody waiting by the pool, `until` seconds before the next burst; `far`: what it says while that is a while off, where it hides */
+export function geyserSign(until: number, far = 'deep in the geyser’s pool. wait by it, and it will blow.'): string {
   if (until < 6) return 'here it comes. watch the pool.'
   if (until < 16) return 'the pool is rising. not long now.'
   if (until < 45) return 'the pool breathes deeper. wait by it.'
-  return 'deep in the geyser’s pool. wait by it, and it will blow.'
+  return far
 }
 
 /** How a light that has to be hit was narrowly missed: a jump that landed too far from the ice's, or a snowball gone wide */
@@ -104,10 +104,10 @@ export function missSign(by: Miss, inTree = false): string {
   return by === 'jump' ? 'closer to the glow. land right over it.' : 'closer to the glow. throw right onto it.'
 }
 
-/** What the light under the lake's ice says as it is cracked free, by how many cracks it has had; `missed`: how it was just narrowly missed */
-export function iceSign(cracks: number, needed: number, missed: Miss | null = null): string {
+/** What the light under the lake's ice says as it is cracked free, by how many cracks it has had; `missed`: how it was just narrowly missed; `whole`: what it says before the first crack, where it hides */
+export function iceSign(cracks: number, needed: number, missed: Miss | null = null, whole = 'a glow under the ice. jump on it, or throw snowballs at it.'): string {
   if (missed && cracks < needed) return missSign(missed)
-  if (cracks <= 0) return 'a glow under the ice. jump on it, or throw snowballs at it.'
+  if (cracks <= 0) return whole
   if (cracks >= needed - 1) return 'the ice is all cracks. once more.'
   return 'the ice cracks. again.'
 }
@@ -121,10 +121,20 @@ export function caughtLine(found: number, total: number): string {
   return `${found} of ${total} home. the sky grows brighter. ${left} to go.`
 }
 
+/** 1st, 2nd, 3rd, 4th … 11th, 12th, 13th … 21st */
+export function ordinal(n: number): string {
+  const teen = Math.floor(n / 10) % 10 === 1
+  const end = teen ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' } as Record<number, string>)[n % 10] ?? 'th'
+  return `${n}${end}`
+}
+
+/** Which hunt this was, as the closing card says it */
+export const huntLine = (hunt: number) => (hunt <= 1 ? 'your first hunt' : `your ${ordinal(hunt)} hunt`)
+
 /** The closing card: what was done, lightly kept score of, weighed against the best before it (`before`, null: the first hunt finished) */
-export function endingLines(record: { seconds: number; throws: number }, before: number | null = null): string[] {
+export function endingLines(record: { seconds: number; throws: number; hunt?: number }, before: number | null = null): string[] {
   const throws = record.throws === 1 ? '1 snowball thrown' : `${record.throws} snowballs thrown`
-  return ['every light is home', `found in ${duration(record.seconds)} · ${throws}`, bestLine(record.seconds, before), 'the sky is yours. keep wandering, or start over and beat the time.']
+  return ['every light is home', `${huntLine(record.hunt ?? 1)}: found in ${duration(record.seconds)} · ${throws}`, bestLine(record.seconds, before), 'the sky is yours. keep wandering, or start over and beat the time.']
 }
 
 /** One quiet line on the best time: kept the first time, then beaten or not */
