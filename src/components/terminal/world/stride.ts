@@ -13,6 +13,10 @@ import { steering } from './wishes'
 const SPRINT = 1.9
 const GRAVITY = 11
 const JUMP = 3.9
+/** Seconds a jump asked for in the air is kept, to go off the moment the feet are down again: longer than a jump lasts */
+const BUFFER = 0.8
+/** Coming down faster than this, metres a second, is landing from a jump (or a fall), not a step down a bump */
+const THUD = 2.5
 /** Metres walked between footfalls */
 const STRIDE = 0.78
 
@@ -26,8 +30,11 @@ export const onFootfall = (listener: (foot: Foot) => void) => {
   }
 }
 
-/** `last`: where the eyes were at the end of the last frame */
-type Gait = { velocity: THREE.Vector3; rise: number; feet: number; walked: number; left: boolean; bob: number; last: THREE.Vector3 }
+/** Counts every landing from a jump on foot, for whoever has to know (the light frozen in the lake's ice) */
+export const landings = { count: 0 }
+
+/** `last`: where the eyes were at the end of the last frame; `queued`: seconds a jump asked for in the air still waits */
+type Gait = { velocity: THREE.Vector3; rise: number; feet: number; walked: number; left: boolean; bob: number; last: THREE.Vector3; queued: number }
 /** Further than this in one frame, in metres, is no step but being put down somewhere else */
 const BEAMED = 4
 const FORWARD = new THREE.Vector3()
@@ -53,7 +60,9 @@ function land(gait: Gait, floor: number, delta: number) {
   if (falling) {
     gait.rise -= GRAVITY * delta
     gait.feet = Math.max(floor, gait.feet + gait.rise * delta)
-    if (gait.feet === floor) gait.rise = 0
+    if (gait.feet !== floor) return true
+    if (gait.rise < -THUD) landings.count += 1
+    gait.rise = 0
     return true
   }
   // Uphill is smoothed, so rough ground does not shake the view
@@ -72,7 +81,7 @@ function step(gait: Gait, at: THREE.Vector3, place: Place) {
 
 /** Moves the camera on foot */
 export function useStride(walk: boolean, place: Place, movesRef: React.RefObject<Moves>) {
-  const gait = useRef<Gait>({ velocity: new THREE.Vector3(), rise: 0, feet: NaN, walked: 0, left: false, bob: 0, last: new THREE.Vector3() })
+  const gait = useRef<Gait>({ velocity: new THREE.Vector3(), rise: 0, feet: NaN, walked: 0, left: false, bob: 0, last: new THREE.Vector3(), queued: 0 })
   useEffect(() => {
     gait.current.velocity.set(0, 0, 0)
     gait.current.feet = NaN
@@ -106,8 +115,16 @@ export function useStride(walk: boolean, place: Place, movesRef: React.RefObject
     const moved = Math.hypot(camera.position.x - BEFORE.x, camera.position.z - BEFORE.z)
 
     const floor = arena.floor(camera.position.x, camera.position.z)
-    if (movesRef.current.jump && g.feet < floor + 0.1) g.rise = JUMP
+    // A jump asked for while still in the air goes off as soon as the feet are down
+    if (movesRef.current.jump) g.queued = BUFFER
     movesRef.current.jump = false
+    if (g.queued > 0 && g.feet < floor + 0.1) {
+      // Off again a hand's breadth before touching down: that was a landing all the same
+      if (g.rise < -THUD) landings.count += 1
+      g.rise = JUMP
+      g.queued = 0
+    }
+    g.queued = Math.max(0, g.queued - delta)
     const airborne = land(g, floor, delta)
     if (!airborne) g.walked += moved
     if (g.walked > STRIDE * (movesRef.current.sprint ? 1.35 : 1)) step(g, camera.position, place)

@@ -14,6 +14,10 @@ describe('hot and cold', () => {
     expect(warmthWord(warmth(100))).toBe('cold')
     expect(warmthWord(warmth(NEAR - 3))).toBe('cool')
     expect(warmthWord(warmth(3))).toBe('hot')
+    // In plain sight of a light (the nearest reveal is 12 m) it is hot; half way to the edge of the range, warm
+    expect(warmthWord(warmth(6))).toBe('hot')
+    expect(warmthWord(warmth(10))).toBe('warmer')
+    expect(warmthWord(warmth(14))).toBe('warm')
     expect(new Set([NEAR - 3, NEAR * 0.6, NEAR * 0.35, 5, 2].map((m) => warmthWord(warmth(m)))).size).toBeGreaterThanOrEqual(4)
   })
 
@@ -78,6 +82,8 @@ describe('hiding', () => {
     expect(iceSign(0, 3, true)).not.toMatch(/jump/)
     expect(iceSign(1, 3)).toMatch(/cracks/)
     expect(iceSign(2, 3)).toMatch(/once more/)
+    expect(iceSign(1, 3, false, true)).toMatch(/closer to the glow/)
+    expect(iceSign(3, 3, false, true)).not.toMatch(/closer/)
   })
 })
 
@@ -95,6 +101,8 @@ describe('the catch', () => {
     expect(caughtLine(12, 12)).toBe('every light is home.')
     // The first says how the rest are found
     expect(caughtLine(1, 12)).toMatch(/warmer/)
+    // It fits whichever light was first: no light or place is named
+    expect(caughtLine(1, 12)).toBe('1 of 12 home. 11 more hide out there: near one it gets warmer.')
   })
 })
 

@@ -137,6 +137,19 @@ lists the makers (also `public/models/CREDITS.md`, `public/audio/world/CREDITS.m
   snowballs, a Yule Lad in season, hot spring; `huntNotes*.ts`, `MapNotes.tsx`). The first light is by the
   snowmen in the opening view, and the first catch teaches "warmer" and the signpost.
   Still rough: nobody has heard the sounds, sparks and ring only seen at 3 fps, the yule note never exercised.
+- **Twelfth wave (readable game)**: a caught light flies home over 5.5 s as a bright bead never under 14 px with a
+  trail of sparks that live 3.6 s and are laid along its way even at 2 fps, and arrives with a burst, a slow ring and
+  the sky's flare (`CatchFx.tsx`, `catchFx.ts`). Hot is within about 7 m (where every light is in sight), warmer 11 m,
+  warm 17 m (`HOT`, `WARMER`); the first catch line fits any light and stays 9 s (others 7 s). "noted: …" lines are
+  queued and shown under the line or the hint, never in place of it (`sayNote`). Pet five kinds of animal, not all
+  eight. Jumps: landings counted by the feet (`landings` in `stride.ts`), a press in the air goes off on landing, and
+  a landing near but too far from the ice's light says "closer to the glow". Newcomer pass on desktop and Pixel 7:
+  the arrival ring was half the screen (made 15 degrees), the note line was too dim to read on a phone (gray-300 in a
+  box now) and said "on the map" ambiguously ("done; the map lists the rest"). outside.mjs waits for the map to close
+  before moving (its 14 m reading had been taken at the old spot), reads the first catch line before photographing,
+  and checks the near-miss cue and buffered jumps on the ice.
+  Still rough: nobody has seen the flight at a real frame rate; the burst is faint from 150 m; phones still need
+  snowballs for the ice.
 - **Before deploying**: nothing left to do by hand. Production still serves glb, mp3 and webp as immutable for a
   year under unhashed names, so every baked file the world fetches is now asked for as `name?v=<hash of its bytes>`
   (`src/utils/assetVersions.ts`; table written by `node scripts/asset-versions.mjs`, which `npm run build` runs first

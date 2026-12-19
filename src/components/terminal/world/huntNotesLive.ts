@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { touchHeard } from '../touch/touches'
 import { NOTES, notebook, saveNotebook, threw, tick, tickedLine, touched, type NoteId } from './huntNotes'
-import { say } from './huntNews'
+import { sayNote } from './huntNews'
 import { ladsSeason, yuleNow } from './places/yuleCalendar'
 
 /** The notes the map lists now: the yule lads' only in their season */
@@ -10,7 +10,7 @@ export const shownNotes = () => NOTES.filter((n) => !n.seasonal || ladsSeason(yu
 /** Writes the notebook down, and says so when `ids` ticked something */
 function written(ids: NoteId[]) {
   saveNotebook()
-  if (ids.length) say([tickedLine(ids[ids.length - 1], notebook(), shownNotes().length)], 5)
+  if (ids.length) sayNote(tickedLine(ids[ids.length - 1], notebook(), shownNotes().length))
 }
 
 /** Ticks a note that is done by being somewhere or seeing something (the geyser, a yule lad) */

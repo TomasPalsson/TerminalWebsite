@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ANIMAL_KINDS, NOTES, THROWS, animalOf, newNotebook, progress, readNotebook, threw, tickedLine, touched } from './huntNotes'
+import { ANIMAL_KINDS, ANIMALS_WANTED, NOTES, THROWS, animalOf, newNotebook, progress, readNotebook, threw, tickedLine, touched } from './huntNotes'
 
 describe('the notes beside the map', () => {
   it('knows every kind of animal by what touching it says, and tells a cat from a horse', () => {
@@ -14,12 +14,14 @@ describe('the notes beside the map', () => {
     expect(animalOf('Spruce · shake off the snow')).toBeNull()
   })
 
-  it('ticks pet every animal only once the last kind is met, counting each kind once', () => {
+  it('ticks the animals note once five kinds are met, counting each kind once', () => {
+    expect(ANIMALS_WANTED).toBe(5)
+    expect(ANIMALS_WANTED).toBeLessThan(ANIMAL_KINDS)
     const book = newNotebook()
-    const labels = ['Cat · stroke', 'Cat · stroke', 'Sámur · fetch', 'Fox · pet it', 'Mókolla · pet the sheep', 'Gráni · tolt', 'Puffin · reach out to it', 'Owl · say hello']
+    const labels = ['Cat · stroke', 'Cat · stroke', 'Sámur · fetch', 'Fox · pet it', 'Mókolla · pet the sheep']
     labels.forEach((l) => expect(touched(book, l)).toEqual([]))
-    expect(progress(book, 'animals')).toBe(`${ANIMAL_KINDS - 1}/${ANIMAL_KINDS}`)
-    expect(touched(book, 'Raven · say hello')).toEqual(['animals'])
+    expect(progress(book, 'animals')).toBe('4/5')
+    expect(touched(book, 'Gráni · tolt')).toEqual(['animals'])
     expect(touched(book, 'Raven · say hello')).toEqual([])
     expect(progress(book, 'animals')).toBe('')
   })
@@ -45,7 +47,7 @@ describe('the notes beside the map', () => {
   it('says in a line what was ticked, and reads back only what it understands', () => {
     const book = newNotebook()
     touched(book, 'Churchyard bell · toll it')
-    expect(tickedLine('bell', book, NOTES.length)).toBe(`noted: toll the church bell. 1 of ${NOTES.length} on the map.`)
+    expect(tickedLine('bell', book, NOTES.length)).toBe(`noted: toll the church bell. 1 of ${NOTES.length} done; the map lists the rest.`)
     expect(readNotebook({ done: ['bell', 'nonsense', 3], animals: ['cat', 'dragon'], throws: 4.7 })).toEqual({ done: ['bell'], animals: ['cat'], throws: 4 })
     expect(readNotebook('spoilt')).toEqual(newNotebook())
   })

@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react'
 import { sceneStore, useSceneStore } from '../sceneStore'
-import { LOST, LOST_AFTER, endingLines, greeting, pingEvery } from './huntRules'
+import { HOT, LOST, LOST_AFTER, WARMER, endingLines, greeting, pingEvery } from './huntRules'
 import { addHuntTime, flushHunt, huntRecord } from './huntRecord'
 import { beat, huntNews, hush, say, showEnding, useHuntNews } from './huntNews'
 import { ping } from './huntSound'
@@ -77,16 +77,20 @@ function usePings(warmth: number) {
   }, [])
 }
 
-/** One line in the terminal's voice: what the hunt has to say, or else the hint of the light that is near */
+/** One line in the terminal's voice: what the hunt has to say, or else the hint of the light that is near; a ticked note goes quietly under it */
 function HuntLine({ hint }: { hint: string | null }) {
   const line = useHuntNews((n) => n.line)
   const nonce = useHuntNews((n) => n.nonce)
+  const note = useHuntNews((n) => n.note)
   const text = line ?? hint
   return (
-    <p key={line ? nonce : 'hint'} className={`basis-full max-w-[85vw] sm:max-w-md px-3 py-1.5 font-mono text-xs sm:text-sm text-gray-200 bg-black/70 border border-neutral-800 rounded-sm transition-opacity duration-700 ${text ? 'opacity-100' : 'opacity-0'}`}>
-      <span className="text-terminal">&gt; </span>
-      {text ?? ''}
-    </p>
+    <div className="basis-full flex flex-col items-start gap-1">
+      <p key={line ? nonce : 'hint'} className={`max-w-[85vw] sm:max-w-md px-3 py-1.5 font-mono text-xs sm:text-sm text-gray-200 bg-black/70 border border-neutral-800 rounded-sm transition-opacity duration-700 ${text ? 'opacity-100' : 'opacity-0'}`}>
+        <span className="text-terminal">&gt; </span>
+        {text ?? ''}
+      </p>
+      {note && <p className="max-w-[85vw] sm:max-w-md px-3 py-1 font-mono text-xs text-gray-300 bg-black/70 border border-neutral-800 rounded-sm">{note}</p>}
+    </div>
   )
 }
 
@@ -96,7 +100,7 @@ function HuntLine({ hint }: { hint: string | null }) {
  */
 export function HotEdge({ warmth }: { warmth: number }) {
   const pulse = useHuntNews((n) => n.beat)
-  const strength = warmth >= 0.8 ? 'opacity-70' : warmth >= 0.5 ? 'opacity-40' : 'opacity-0'
+  const strength = warmth >= HOT ? 'opacity-70' : warmth >= WARMER ? 'opacity-40' : 'opacity-0'
   return (
     <div className={`absolute inset-0 transition-opacity duration-700 ${strength}`}>
       <div key={pulse} className="absolute inset-0 opacity-0 animate-edge shadow-[inset_0_0_120px_-10px_var(--terminal)]" />

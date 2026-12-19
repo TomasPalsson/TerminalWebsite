@@ -57,7 +57,9 @@ function OutdoorView() {
   }, [get])
   useFrame(({ scene, camera }) => {
     GAZE.setFromQuaternion(camera.quaternion)
-    Object.assign(whereabouts, { x: camera.position.x, z: camera.position.z, yaw: GAZE.y })
+    whereabouts.x = camera.position.x
+    whereabouts.z = camera.position.z
+    whereabouts.yaw = GAZE.y
     // Held every frame: the room sets its own glow again whenever its lighting is drawn up anew
     scene.environmentIntensity = GLOW
     // Far things fade into whatever the sky is doing

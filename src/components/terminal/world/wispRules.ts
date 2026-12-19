@@ -23,6 +23,8 @@ export const ALOFT = 12
 export const CRACKS = 3
 export const STAMP = 2.6
 export const RISE = 1.4
+/** A jump that lands further than `STAMP` but within this many metres is a near miss: the walker is told to come closer */
+export const NEAR_MISS = 9
 
 export type Point = { x: number; y: number; z: number }
 
@@ -41,9 +43,9 @@ export type Moment = {
   dt: number
 }
 
-/** What a light remembers between frames; `cracks` is also counted up by snowballs that hit the ice over it */
-export type Memory = { rideFrom: { x: number; z: number } | null; descent: number; cracks: number; rise: number }
-export const newMemory = (): Memory => ({ rideFrom: null, descent: 0, cracks: 0, rise: 0 })
+/** What a light remembers between frames; `cracks` is also counted up by snowballs that hit the ice over it; `misses`: jumps that landed near but not near enough */
+export type Memory = { rideFrom: { x: number; z: number } | null; descent: number; cracks: number; rise: number; misses: number }
+export const newMemory = (): Memory => ({ rideFrom: null, descent: 0, cracks: 0, rise: 0, misses: 0 })
 
 const flat = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z)
 
@@ -90,7 +92,9 @@ export function stepWisp(light: HiddenLight, rest: Point, m: Moment, memory: Mem
 }
 
 function ice(rest: Point, m: Moment, memory: Memory, out: Point): boolean {
-  if (m.landed && flat(m.eye, rest) < STAMP) memory.cracks += 1
+  const off = flat(m.eye, rest)
+  if (m.landed && off < STAMP) memory.cracks += 1
+  else if (m.landed && off < NEAR_MISS && memory.cracks < CRACKS) memory.misses += 1
   if (memory.cracks < CRACKS) return false
   // Out through the broken ice, up to where one could take it
   memory.rise = Math.min(1, memory.rise + m.dt / RISE)

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { HiddenLight } from './lightHunt'
-import { ALOFT, AWAY, BOARD, CATCH, CLIMB, CRACKS, DESCENT, REACH_UP, RIDE, RISE, STAMP, WITNESS, homeward, newMemory, stepWisp, type Moment, type Point } from './wispRules'
+import { ALOFT, AWAY, BOARD, CATCH, CLIMB, CRACKS, DESCENT, REACH_UP, RIDE, RISE, STAMP, WITNESS, homeward, NEAR_MISS, newMemory, stepWisp, type Moment, type Point } from './wispRules'
 
 const light = (challenge: HiddenLight['challenge']): HiddenLight => ({ id: challenge, x: 0, z: 0, up: 1, hint: '', challenge, reveal: 20 })
 const REST: Point = { x: 0, y: 1, z: 0 }
@@ -27,6 +27,10 @@ describe('the light under the ice', () => {
     expect(stepWisp(light('ice'), REST, moment(0.5, 0), memory, out)).toBe(false)
     expect(stepWisp(light('ice'), REST, moment(STAMP + 1, 0, { landed: true }), memory, out)).toBe(false)
     expect(memory.cracks).toBe(0)
+    // That one landed near enough to be told to come closer; one far off is not counted at all
+    expect(memory.misses).toBe(1)
+    stepWisp(light('ice'), REST, moment(NEAR_MISS + 1, 0, { landed: true }), memory, out)
+    expect(memory.misses).toBe(1)
     for (let i = 0; i < CRACKS - 1; i++) stepWisp(light('ice'), REST, moment(1, 0, { landed: true }), memory, out)
     expect(memory.cracks).toBe(CRACKS - 1)
     expect(out.y).toBe(REST.y)

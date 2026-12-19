@@ -4,7 +4,6 @@ import React, { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { sceneStore, useSceneStore } from '../sceneStore'
-import { floorAt } from './colliders'
 import { CatchFx } from './CatchFx'
 import { catchFx } from './catchFx'
 import { glowAt } from './huntRules'
@@ -18,20 +17,17 @@ import { foxGoal } from './places/foxGoal'
 import { Cycle, hurryGeyser } from './places/geyserCycle'
 import { SITE as GEYSER } from './places/geyserLayout'
 import { huntSky } from './skyStep'
+import { landings } from './stride'
 import { useTarget, type Target } from './targets'
 import { groundAt } from './terrain'
 import { CRACKS, WITNESS, homeward, newMemory, stepWisp, type Memory, type Moment, type Point } from './wispRules'
 import { SHEET, wispMaterial } from './wispLook'
 import { worldUniforms } from './worldUniforms'
 
-/** Seconds it takes to fly home */
-const FLIGHT = 4.2
+/** Seconds it takes to fly home: slow enough to follow it all the way up */
+const FLIGHT = 5.5
 /** Seconds the lights stand as pillars after the church bell tolls */
 const CALLED = 12
-/** The walker's eyes over the ground (see `arena.ts`), and how much higher they are in a jump */
-const EYE = 1.62
-const LIFT = 0.18
-
 /** What every light needs to know this frame, written once by `HiddenLights` before they are moved */
 const moment: Moment = { eye: { x: 0, y: 0, z: 0 }, ahead: { x: 0, z: -1 }, sledging: false, telescope: Infinity, erupted: false, landed: false, dt: 0 }
 const AHEAD = new THREE.Vector3()
@@ -65,13 +61,17 @@ function useKnockDown(light: HiddenLight, at: THREE.Vector3) {
 /** Whether a light is out in the open doing its challenge, so it shows from anywhere: riding, coming down, rising */
 const busy = (light: HiddenLight, memory: Memory) => memory.rideFrom !== null || memory.descent > 0 || memory.rise > 0 || (light.challenge === 'stars' && memory.descent <= 0)
 
-/** Marks every crack in the ice over the frozen-in light where the blow came from, says so, and keeps the HUD's hint up to date */
+/** Marks every crack in the ice over the frozen-in light where the blow came from, says so, and keeps the HUD's hint up to date (near misses too) */
 function useIceNews(light: HiddenLight, memory: React.RefObject<Memory>) {
   const heard = useRef(0)
+  const misses = useRef(0)
   useFrame(() => {
     if (light.challenge !== 'ice') return
     const cracks = memory.current.cracks
     huntSigns.cracks = cracks
+    // A jump that landed near but not near enough: the hint asks for closer
+    if (memory.current.misses > misses.current) huntSigns.missed = performance.now() / 1000
+    misses.current = memory.current.misses
     if (cracks === heard.current) return
     // Started over: the ice is whole again
     if (cracks < heard.current) clearMarks(iceMarks)
@@ -146,8 +146,8 @@ function Wisp({ light, index }: { light: HiddenLight; index: number }) {
     flown.current = found ? Math.min(FLIGHT, flown.current + delta) : 0
     const k = flown.current / FLIGHT
     if (k >= 1) {
-      // Home: the sky flares with it
-      if (flying.current) [flying.current, catchFx.flying, huntSky.flare] = [false, false, 1]
+      // Home: a burst where it arrives, and the sky flares with it
+      if (flying.current) [flying.current, catchFx.flying, catchFx.home, huntSky.flare] = [false, false, clock.elapsedTime, 1]
       sheet.current.visible = false
       at.set(0, -999, 0)
       return
@@ -189,7 +189,7 @@ function useImpatience(geyser: Cycle) {
 /** Writes this frame's `moment`, and keeps the geyser's own clock in step with the one that draws it */
 function useMoment() {
   const geyser = useMemo(() => new Cycle(), [])
-  const air = useRef(false)
+  const landed = useRef(landings.count)
   useImpatience(geyser)
   useFrame(({ camera }, delta) => {
     const t = worldUniforms.uTime.value
@@ -207,10 +207,9 @@ function useMoment() {
     moment.erupted = seen?.kind === 'burst' && t - seen.burst.at < 3
     if (moment.erupted && Math.hypot(camera.position.x - GEYSER.x, camera.position.z - GEYSER.z) < WITNESS) noteDone('geyser')
     huntSigns.geyserIn = geyser.next.at - t
-    // Feet back on the ground after a jump (not on the sledge, and not a walker put down somewhere new)
-    const up = camera.position.y - floorAt(camera.position.x, camera.position.z) - EYE > LIFT
-    moment.landed = air.current && !up && !moment.sledging
-    air.current = up && !moment.sledging
+    // Feet back on the ground after a jump, as the feet themselves count it (not on the sledge): every landing, however few frames it took
+    moment.landed = landings.count !== landed.current && !moment.sledging
+    landed.current = landings.count
     moment.dt = Math.min(delta, 0.1)
   }, -1)
 }

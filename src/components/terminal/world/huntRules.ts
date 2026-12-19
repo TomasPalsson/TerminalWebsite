@@ -39,12 +39,16 @@ export function warmth(metres: number): number {
   return k * k
 }
 
+/** Warmths from which it is hot (within about 7 m of a light) and warmer (about 11 m): a light shows itself from 12 m or more, so hot means it is in plain sight */
+export const HOT = 0.6
+export const WARMER = 0.35
+
 /** The word for a warmth, as the hunt's own game of hot and cold has it */
 export function warmthWord(w: number): string {
   if (w <= 0) return 'cold'
-  if (w < 0.2) return 'cool'
-  if (w < 0.5) return 'warm'
-  if (w < 0.8) return 'warmer'
+  if (w < 0.12) return 'cool'
+  if (w < WARMER) return 'warm'
+  if (w < HOT) return 'warmer'
   return 'hot'
 }
 
@@ -91,8 +95,9 @@ export function geyserSign(until: number): string {
   return 'deep in the geyser’s pool. wait by it, and it will blow.'
 }
 
-/** What the light under the lake's ice says as it is cracked free, by how many cracks it has had; `thumbs`: played on a phone */
-export function iceSign(cracks: number, needed: number, thumbs = false): string {
+/** What the light under the lake's ice says as it is cracked free, by how many cracks it has had; `thumbs`: played on a phone; `missed`: a jump just landed too far from it */
+export function iceSign(cracks: number, needed: number, thumbs = false, missed = false): string {
+  if (missed && cracks < needed) return 'closer to the glow. land right over it.'
   // A phone has no jump
   if (cracks <= 0) return thumbs ? 'a glow under the ice. crack it with snowballs.' : 'a glow under the ice. jump on it, or throw snowballs at it.'
   if (cracks >= needed - 1) return 'the ice is all cracks. once more.'
@@ -103,8 +108,8 @@ export function iceSign(cracks: number, needed: number, thumbs = false): string 
 export function caughtLine(found: number, total: number): string {
   if (found >= total) return 'every light is home.'
   const left = total - found
-  // The first one shows how it goes; the rest are for finding
-  if (found === 1) return `1 of ${total} home. the rest hide better: walk till it gets warmer. the signpost names the places.`
+  // The first one, whichever it was, says how the rest are found
+  if (found === 1) return `1 of ${total} home. ${left} more hide out there: near one it gets warmer.`
   return `${found} of ${total} home. the sky grows brighter. ${left} to go.`
 }
 

@@ -202,11 +202,12 @@ The hunt is the game outside, and it should stay quiet: one line of the terminal
   by the door 28, the star over the hill always), fading in from the edge; beyond, a soft glint swells and fades every
   6.5 seconds, seen only by whoever looks roughly its way (`glintSeen`), so looking round is rewarded. A light under
   something keeps its folds low (`squat`). The first light stands in the view from the door, by the snowmen, to show
-  how it goes; after it the terminal says how the rest are found.
+  how it goes; after the first catch (whichever light it was) the terminal says how the rest are found.
 - **What a light looks like** (`wispLook.ts`): a heart with two arms of green and violet turning round it like a
   pinwheel, and bands of the two colours climbing its folds. Nothing else in the world turns like that (the cave's
   crystals glow, lamps glow), so a light is always told apart; the cave's hangs over the crystals, under the vault.
-- **Finding them**: inside `NEAR` metres hot and cold (a word, the hint and a faint ping that comes quicker and
+- **Finding them**: inside `NEAR` metres hot and cold (a word: cool, warm from about 17 m, warmer from 11 m, hot
+  within 7 m, where every light is already in sight; `HOT` and `WARMER` in `huntRules.ts`; the hint and a faint ping that comes quicker and
   climbs an octave, `pingEvery`, `pingPitch`; from warmer on, the screen's edges breathe green with every ping, sound
   on or off: `HotEdge` in `HuntHud.tsx`); the geyser's and the ice's hints say how far along they are (`liveHint`).
   The needle that points from afar comes out only after `NEEDLE_AFTER` seconds without a find. Tolling the church
@@ -218,13 +219,18 @@ The hunt is the game outside, and it should stay quiet: one line of the terminal
 - **The lake's ice** (`iceCrack.ts`, `IceCracks.tsx`): every crack is drawn where the blow came from, a star of
   hairlines and one running back to the light, lit from below near it; the third breaks a hole of black water with
   shards thrown up round it, and the light rises through. The frozen light is its glow under the ice until then.
+  Landings are counted by the feet (`landings` in `stride.ts`), so none is missed at a low frame rate, and a jump
+  pressed while still in the air goes off on landing; one that lands within 9 m but too far (`NEAR_MISS`) turns the
+  hint to "closer to the glow" for four seconds.
 - **Throwing on a phone**: a target with `assist` (the tree's light, the ice) catches a throw within 0.2 radians of it
   on a phone (0.07 with a mouse): the ball is sent on the arc that lands on it (`assistAim`).
 - **Catching one**: a thin ring in the light's two colours opens round it on the screen, it flies off the way the
-  walker looks and up towards the aurora (`homeward` in `wispRules.ts`, low enough to stay in sight most of the way)
-  shedding sparks (`CatchFx.tsx`, `catchFx.ts`), and the sky flares as it arrives (`huntSky.flare`). It rings its own
+  walker looks and up towards the aurora over 5.5 s (`homeward` in `wispRules.ts`, low enough to stay in sight most
+  of the way) as a bright bead never under 14 px (`headPixels`), shedding sparks that live 3.6 s and are laid along
+  the way it came even on a slow frame (`sparksDue`); where it arrives a burst of sparks flies apart, a wide slow
+  ring opens and the sky flares (`huntSky.flare`). All in `CatchFx.tsx`, `catchFx.ts`; the buffers are made once. It rings its own
   note of a scale that climbs with every catch (`huntSound.ts`), the count on the HUD glows for a moment, the terminal
-  says how many are home, and the aurora stays a little brighter for each (`huntSky.home` in `skyStep.ts`). The last
+  says how many are home (7 s, the first 9 s), and the aurora stays a little brighter for each (`huntSky.home` in `skyStep.ts`). The last
   raises the storm, turns the head up at the sky and puts up a closing card with the time hunted and snowballs thrown
   (`huntRecord.ts`, kept in `localStorage` beside the found ids); place names wait while it is up.
 - **Sounds, measured**: rendered off line and weighed A-weighted (`scripts/recheck/huntsound.mjs`, which also
@@ -232,10 +238,11 @@ The hunt is the game outside, and it should stay quiet: one line of the terminal
   -25, G major pentatonic from G4 and in tune; the ice's crack -29 and its break -25; the bell -25. Nothing peaks
   above -9 dBFS.
 - **Notes** (`huntNotes.ts`, `huntNotesLive.ts`, `MapNotes.tsx`): small things to do besides the hunt, listed under
-  the map and kept in `localStorage` (`terminal3d-notes`): pet every kind of animal, ride the sledge, toll the bell,
+  the map and kept in `localStorage` (`terminal3d-notes`): pet five of the eight kinds of animal, ride the sledge, toll the bell,
   see the geyser blow, throw 20 snowballs, catch a yule lad at his mischief (in season), get into the hot spring.
   They are ticked by what touches say (every touch is told to `touchHeard` in `touch/touches.ts`), by throws, by the
-  geyser seen from near and by a lad frozen under a stare; the terminal says one line when one is ticked.
+  geyser seen from near and by a lad frozen under a stare; when one is ticked a quieter line goes under the
+  terminal's line or the hint (`sayNote` in `huntNews.ts`: queued, never in their place).
 - **Again**: the map offers to start over (R, or the button on a phone).
 - `scripts/recheck/outside.mjs` plays all of it, every challenge included.
 

@@ -74,13 +74,15 @@ export const tollForLights = () => void (huntCalls.bell = now())
 /** Somebody looks through the telescope: the light up among the stars comes down */
 export const lookThroughTelescope = () => void (huntCalls.telescope = now())
 
-/** What the lights that have to be won are doing, written by HiddenLights: seconds till the geyser blows, cracks in the lake's ice */
-export const huntSigns = { geyserIn: Infinity, cracks: 0 }
+/** What the lights that have to be won are doing, written by HiddenLights: seconds till the geyser blows, cracks in the lake's ice, and when (seconds of `performance.now`) a jump last landed near it but too far */
+export const huntSigns = { geyserIn: Infinity, cracks: 0, missed: -Infinity }
+/** Seconds the ice's light asks to be come closer to after a jump that missed */
+const MISSED_FOR = 4
 
 /** The hint of a light, as it stands this moment: the geyser's and the ice's say how far along they are; `thumbs`: on a phone */
 export function liveHint(light: HiddenLight, thumbs = false): string {
   if (light.challenge === 'geyser') return geyserSign(huntSigns.geyserIn)
-  if (light.challenge === 'ice') return iceSign(huntSigns.cracks, CRACKS, thumbs)
+  if (light.challenge === 'ice') return iceSign(huntSigns.cracks, CRACKS, thumbs, now() - huntSigns.missed < MISSED_FOR)
   return light.hint
 }
 
@@ -93,7 +95,8 @@ export function release(id: string) {
   const total = HIDDEN_LIGHTS.length
   if (sound) catchChime(home.length, total)
   if (!HIDDEN_LIGHTS.every((l) => home.includes(l.id))) {
-    say([caughtLine(home.length, total)], 5)
+    // Long enough to be read while the light flies off, the first (which says how it goes) longer
+    say([caughtLine(home.length, total)], home.length === 1 ? 9 : 7)
     return
   }
   flushHunt()

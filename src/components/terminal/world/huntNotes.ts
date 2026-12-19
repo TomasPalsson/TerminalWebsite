@@ -8,7 +8,7 @@ export type NoteId = 'animals' | 'sledge' | 'bell' | 'geyser' | 'snowballs' | 'y
 
 /** In the order the map lists them; `seasonal` ones show only while it is their season */
 export const NOTES: { id: NoteId; text: string; seasonal?: boolean }[] = [
-  { id: 'animals', text: 'pet every animal' },
+  { id: 'animals', text: 'pet five kinds of animal' },
   { id: 'sledge', text: 'ride the sledge down the hill' },
   { id: 'bell', text: 'toll the church bell' },
   { id: 'geyser', text: 'see the geyser blow' },
@@ -32,6 +32,8 @@ const ANIMALS: [string, RegExp][] = [
   ['raven', /^Raven ·/],
 ]
 export const ANIMAL_KINDS = ANIMALS.length
+/** Kinds to meet for the note: five of the eight, so the shy ones far off (owl, puffin, raven) are not all needed */
+export const ANIMALS_WANTED = 5
 
 /** Which kind of animal a touch is of, or null */
 export const animalOf = (label: string): string | null => ANIMALS.find(([, test]) => test.test(label))?.[0] ?? null
@@ -53,12 +55,12 @@ export function tick(book: Notebook, id: NoteId): boolean {
   return true
 }
 
-/** Somebody touched something: the notes it ticks, if any (an animal's only once the last kind has been met) */
+/** Somebody touched something: the notes it ticks, if any (an animal's once enough kinds have been met) */
 export function touched(book: Notebook, label: string): NoteId[] {
   const kind = animalOf(label)
   if (kind && !book.animals.includes(kind)) book.animals.push(kind)
   const ticked = TOUCHES.filter(([id, test]) => test.test(label) && tick(book, id)).map(([id]) => id)
-  if (book.animals.length >= ANIMAL_KINDS && tick(book, 'animals')) ticked.push('animals')
+  if (book.animals.length >= ANIMALS_WANTED && tick(book, 'animals')) ticked.push('animals')
   return ticked
 }
 
@@ -68,10 +70,10 @@ export function threw(book: Notebook): boolean {
   return book.throws >= THROWS && tick(book, 'snowballs')
 }
 
-/** How far along a note is, for the map: "3/8", or empty */
+/** How far along a note is, for the map: "3/5", or empty */
 export function progress(book: Notebook, id: NoteId): string {
   if (book.done.includes(id)) return ''
-  if (id === 'animals' && book.animals.length) return `${book.animals.length}/${ANIMAL_KINDS}`
+  if (id === 'animals' && book.animals.length) return `${Math.min(book.animals.length, ANIMALS_WANTED)}/${ANIMALS_WANTED}`
   if (id === 'snowballs' && book.throws) return `${Math.min(book.throws, THROWS)}/${THROWS}`
   return ''
 }
@@ -79,7 +81,7 @@ export function progress(book: Notebook, id: NoteId): string {
 /** What the terminal says when a note is ticked */
 export function tickedLine(id: NoteId, book: Notebook, shown: number): string {
   const note = NOTES.find((n) => n.id === id)
-  return `noted: ${note?.text ?? id}. ${book.done.length} of ${shown} on the map.`
+  return `noted: ${note?.text ?? id}. ${book.done.length} of ${shown} done; the map lists the rest.`
 }
 
 /** Keeps a notebook read from storage sane: anything not understood is left out */
