@@ -1,5 +1,9 @@
 import * as THREE from 'three'
 import { AURORA_FRAG, FULLSCREEN_VERT } from './skyShaders'
+import { versioned } from '../../utils/assetVersions'
+
+/** The mountains painted round the sky, seen from the room's window and over the world: one address, so one download */
+export const MOUNTAINS_URL = versioned('/textures/mountains.webp')
 
 /** The panorama is redrawn one vertical strip per frame: the curtains drift slowly, and the cost stays even */
 const STRIPS = 4

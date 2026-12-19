@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useMemo } from 'react'
+import React, { use, useMemo } from 'react'
 import { useGLTF } from '@react-three/drei'
 import type { ThreeElements } from '@react-three/fiber'
 import * as THREE from 'three'
@@ -8,8 +8,10 @@ import { ROOM } from './exhibits'
 import { MODEL_TOUCH } from './touch/things'
 import { Touchable } from './touch/Touchable'
 import { RACK_HEIGHT } from './room/ServerRack'
+import { versioned } from '../../utils/assetVersions'
+import { roomLoadWait } from './roomLoads'
 
-/** CC0 models from Poly Haven, compressed with meshopt + webp (see public/models/CREDITS.md) */
+/** CC0 models from Poly Haven, compressed with meshopt + webp (see public/models/CREDITS.md); asked for by `versioned` */
 const MODELS = {
   // Baked by scripts/bake-models.mjs
   scope: '/models/scope.glb',
@@ -69,8 +71,12 @@ function cheapGlass(material: THREE.Material): THREE.Material {
 
 /** A placed copy of a model with shadows on */
 export function Model({ name, ...group }: { name: ModelName } & ThreeElements['group']) {
+  const path = versioned(MODELS[name])
+  // Not begun before the walker went outdoors: waits for them to come back in (see roomLoads)
+  const wait = roomLoadWait(path)
+  if (wait) use(wait)
   // The second argument turns Draco off so no decoder is fetched from a CDN; meshopt ships with drei
-  const { scene } = useGLTF(MODELS[name], false)
+  const { scene } = useGLTF(path, false)
   const copy = useMemo(() => {
     const root = scene.clone(true)
     root.traverse((obj) => {

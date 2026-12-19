@@ -33,20 +33,57 @@ export function say(lines: string[], seconds = 6) {
   timers.push(setTimeout(() => set({ line: null }), lines.length * seconds * 1000))
 }
 
-/** Notes waiting to be said, and the timer of the one being said */
+/** Seconds a note stays: long enough to read at a glance and a half, longer for a long one, never past ten */
+export const noteSeconds = (line: string) => Math.min(10, Math.max(5, line.length / 12))
+
+/** A blank moment between two notes, so the second reads as a new one and not as the first changing */
+const NOTE_GAP = 400
+
+/** Notes waiting to be said; the one on show with the milliseconds it has left; its timer, or the gap's */
 const notes: { line: string; seconds: number }[] = []
+let showing: { left: number; since: number } | null = null
 let noting: ReturnType<typeof setTimeout> | undefined
+/** While the map or the closing card hides the note, its time stands still */
+let held = false
 
 function nextNote() {
+  noting = undefined
   const next = notes.shift()
   set({ note: next?.line ?? null })
-  noting = next ? setTimeout(nextNote, next.seconds * 1000) : undefined
+  showing = next ? { left: next.seconds * 1000, since: Date.now() } : null
+  countDown()
 }
 
-/** Says a ticked note under whatever else is on show, after any note already being said */
-export function sayNote(line: string, seconds = 5) {
+function countDown() {
+  if (!showing || held) return
+  showing.since = Date.now()
+  noting = setTimeout(endNote, showing.left)
+}
+
+function endNote() {
+  showing = null
+  set({ note: null })
+  noting = notes.length ? setTimeout(nextNote, NOTE_GAP) : undefined
+}
+
+/**
+ * Says a ticked note under whatever else is on show, after any note already being said, each for its own time
+ * (`noteSeconds`), so a queue of them takes as long as it needs
+ */
+export function sayNote(line: string, seconds = noteSeconds(line)) {
   notes.push({ line, seconds })
-  if (!noting) nextNote()
+  if (!noting && !showing) nextNote()
+}
+
+/** The note is hidden (true) or shown again (false): the time it has left only runs while it can be read */
+export function holdNotes(on: boolean) {
+  if (on === held) return
+  held = on
+  if (!on) return countDown()
+  if (!showing || !noting) return
+  clearTimeout(noting)
+  noting = undefined
+  showing.left = Math.max(0, showing.left - (Date.now() - showing.since))
 }
 
 /** A ping of hot and cold has sounded (or would have, with the sound off) */
@@ -67,6 +104,8 @@ export function hush() {
   timers = []
   clearTimeout(noting)
   noting = undefined
+  showing = null
+  held = false
   notes.length = 0
   set({ line: null, note: null, ending: false })
 }

@@ -1,5 +1,6 @@
 import { useTexture } from '@react-three/drei'
 import * as THREE from 'three'
+import { versioned } from '../../utils/assetVersions'
 
 const prepare = (texture: THREE.Texture, repeat: [number, number], srgb: boolean) => {
   const t = texture.clone()
@@ -17,7 +18,7 @@ const cache = new Map<string, { map: THREE.Texture; normalMap: THREE.Texture; ro
 
 /** Tiling PBR texture set from /textures, ready to spread onto a standard material */
 export function useSurface(name: SurfaceName, repeat: [number, number]) {
-  const [color, normal, rough] = useTexture([`/textures/${name}-color.webp`, `/textures/${name}-normal.webp`, `/textures/${name}-rough.webp`])
+  const [color, normal, rough] = useTexture(['color', 'normal', 'rough'].map((kind) => versioned(`/textures/${name}-${kind}.webp`)))
   const key = `${name}:${repeat.join('x')}`
   let surface = cache.get(key)
   if (!surface) {
@@ -31,7 +32,7 @@ const concreteCache = new Map<string, THREE.Texture>()
 
 /** Concrete used both as colour and (in greyscale) as a bump map on the walls */
 export function useConcrete(repeat: [number, number]) {
-  const source = useTexture('/textures/concrete-color.webp')
+  const source = useTexture(versioned('/textures/concrete-color.webp'))
   const key = repeat.join('x')
   let texture = concreteCache.get(key)
   if (!texture) {

@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useRef } from 'react'
 import { useTexture } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
-import { AuroraPanorama } from '../aurora'
+import { AuroraPanorama, MOUNTAINS_URL } from '../aurora'
 import { QUALITY } from '../quality'
 import { sceneStore, useSceneStore } from '../sceneStore'
 import { allLamps, nearestLamps } from './lamps'
@@ -24,7 +24,7 @@ export { Snowfall } from './Weather'
 export function Heavens() {
   const { aurora } = QUALITY[useSceneStore((s) => s.quality)]
   const panorama = useMemo(() => new AuroraPanorama(aurora, 2, { fragment: WORLD_AURORA_FRAG, uniforms: auroraUniforms }), [aurora])
-  const mountains = keep(useTexture('/textures/mountains.webp'))
+  const mountains = keep(useTexture(MOUNTAINS_URL))
   // Made by hand: as JSX, the uniforms would be copied and stop being shared
   const dome = useMemo(() => new THREE.ShaderMaterial({ vertexShader: DOME_VERT, fragmentShader: DOME_FRAG, uniforms: worldUniforms, side: THREE.BackSide, depthWrite: false }), [])
   const uniforms = useRef(worldUniforms)

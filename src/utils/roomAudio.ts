@@ -1,4 +1,5 @@
 import { liveContext } from './audio'
+import { versioned } from './assetVersions'
 
 /** Sounds that go on for a while: the record, the fire with the wind outside, and the cat */
 
@@ -47,7 +48,7 @@ function ticks(chance: number, decay: number) {
 }
 
 /** "Norðurljós", for orchestra: written and rendered by scripts/score */
-const RECORD = '/audio/nordurljos.mp3'
+const RECORD = versioned('/audio/nordurljos.mp3')
 
 let player: { element: HTMLAudioElement; source: MediaElementAudioSourceNode; meter: AnalyserNode } | null = null
 

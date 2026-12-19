@@ -4,7 +4,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { sceneStore, useSceneStore } from '../sceneStore'
 import { HOT, LOST, LOST_AFTER, WARMER, endingLines, greeting, pingEvery } from './huntRules'
 import { addHuntTime, flushHunt, huntRecord, previousBest } from './huntRecord'
-import { beat, huntNews, hush, say, showEnding, useHuntNews } from './huntNews'
+import { beat, holdNotes, huntNews, hush, say, showEnding, useHuntNews } from './huntNews'
 import { ping } from './huntSound'
 import { HIDDEN_LIGHTS } from './lightHunt'
 import { StartOver } from './StartOver'
@@ -84,7 +84,7 @@ const LINE_WIDTH = 'max-w-[85vw] [@media(max-height:500px)]:max-w-[56vw] [@media
 /**
  * One line in the terminal's voice: what the hunt has to say, or else the hint of the light that is near; a ticked
  * note goes quietly under it. Both step aside while the closing card or the map is up, which would lie on them on a
- * short screen (the map's own notes show what was ticked).
+ * short screen (the map's own notes show what was ticked); the note waits for them to go.
  */
 function HuntLine({ hint }: { hint: string | null }) {
   const line = useHuntNews((n) => n.line)
@@ -94,6 +94,8 @@ function HuntLine({ hint }: { hint: string | null }) {
   const map = useSceneStore((s) => s.map)
   const aside = ending || map
   const text = aside ? null : (line ?? hint)
+  // A note's time runs only while it can be read
+  useEffect(() => holdNotes(aside), [aside])
   if (map) return null
   return (
     <div className="basis-full flex flex-col items-start gap-1">

@@ -161,9 +161,22 @@ wakes it. So for a place:
 - **Addresses carry a version.** The site serves glb, mp3 and webp as unchanging for a year, so every baked file is
   asked for as `name?v=<ten letters of its SHA-256>`: `versioned(path)` from `src/utils/assetVersions.ts`, table in
   `src/utils/assetVersionTable.ts`, written by `node scripts/asset-versions.mjs` (run by `npm run build` and at the end
-  of every bake script). Covered: `/models/world/*.glb`, `/audio/world/*.mp3`, both folders' credits (`*.json`),
-  `/textures/scan-*.webp` and the music `/audio/uti.mp3`. A new kind of file is added to `VERSIONED` in that script and
-  asked for through `versioned()`. `assetVersions.test.ts` fails while the table is behind the files.
+  of every bake script, `bake-models.mjs` for the room's included). Covered: `/models/world/*.glb`,
+  `/audio/world/*.mp3`, both folders' credits (`*.json`), the room's own models `/models/*.glb`, every texture
+  `/textures/*.webp` (scans, the room's floor, walnut and concrete, and `mountains.webp`, which the room's window and
+  the world's sky share through one address, `MOUNTAINS_URL` in `aurora.ts`) and both pieces of music
+  (`/audio/uti.mp3` outdoors, the room's record `/audio/nordurljos.mp3`). A new kind of file is added to `VERSIONED`
+  in that script and asked for through `versioned()`. `assetVersions.test.ts` fails while the table is behind the files.
+- **The room's furniture waits while the walker is out** (`roomLoads.ts`, read by `Model` in `SceneModels.tsx`). Each
+  of the room's 44 models suspends its Suspense until it has come, so they come one after another, not side by side;
+  somebody who walked out early used to pull in the rest of them (about 2.6 MB, 20 files: desk props, the shelf behind
+  the desk, the sofa corner) during their first one to two minutes outside, on the same wire as the world's models and
+  recordings. Now a room model that has not begun by the time the walker steps out waits for them to come back in; one
+  already on its way, or here, is never held back, so the room is as they left it. Measured on the built site
+  (`recheck/arrivals.mjs`, Explore after 13 s, a minute outside): room files fetched while outdoors 2.6 MB before, none
+  now until the walker turns back; then the 27 waiting files (3.15 MB) all came within 16 s here, while the walker stands at the door
+  in the warm; the big pieces seen from the door (desk lamp, plant, sideboard, pendant, chair, television, shelves)
+  come before anybody can reach the door.
 - **Models** (`creatures/models.ts`) come in the order of `CREATURES`: the twelve seen from the cabin door together,
   then the rest four at a time, what lives far off last (`creatures/line.ts`). `useCreature` waits for its model's
   turn, then for the model; a place appears when all its models have come, so keep one place's models side by side
@@ -172,6 +185,18 @@ wakes it. So for a place:
   `earshot.ts` with the spots it is heard from, and fetched when the walker comes within reach of one; `playRecording`
   is unchanged and still answers false (make the sound yourself) until the file is there, and asks for it if nobody has.
   A new recording must be added to `HEARD_FROM` or `AT_ONCE` there: the types insist.
+- **Textures on the graphics card** (`recheck/leak.mjs`, `TEXLOG=1` names them with `texlog.mjs`): three.js sends a
+  texture to the card the first time something wearing it is drawn, and both the room and the world stay built while
+  the other is shown, so the count climbs on the trips that first bring a thing into view and then stays. On the built
+  site, with `REPEAT=2` (24 trips, twice): 99 at the first arrival, 202 after the first round (the +9 to +11 after
+  "light" are the camp's props, planks and burnt ground, the eagle and a few more model textures first seen on that
+  walk; the +4 to +7 after "farm" the farm's; the rest arrive with the world's models), then 202 on every trip of
+  the second round except one, on coming back in from its "light" trip, when the room's own corners were first drawn:
+  +20 in one run (sofa corner: pillows, chess set, tall table, pipe lamp, a 768 x 474 canvas), +48 in the other (the
+  same, the cat statue and 25 book-spine canvases of 64 x 384, with +50 geometries); flat to the end after that.
+  Textures made anew each trip (the aurora's target, the land's height map, a
+  2048 px canvas, the small canvases) are deleted with the old ones, so they come and go in step. Geometry stays
+  flat. Nothing leaks; a texture count that keeps climbing on a repeat of the same trips would.
 - **How much** (bytes on the wire, measured on the built site, December 2026): the curtain waits for 1.6 MB (the
   world's code 0.3 MB, the seven scans 1.3 MB); the wood's needles (0.18 MB) and all 24 models (3.8 MB) come while
   the walker is still indoors or within the first half minute outside, in the order above; recordings are 0.6 to
@@ -238,8 +263,14 @@ The hunt is the game outside, and it should stay quiet: one line of the terminal
   way back). On a phone on its side the line and its note keep to the left 56% and what is pointed at to the right
   36%, so they sit side by side; on a phone a place's name comes up in the same column under the line and its note
   (with a mouse it stays big over the view). The line and its note
-  step aside while the closing card or the map is up. `recheck/phoneworld.mjs` plays the whole hunt with the thumbs
-  and reports anything on the screen lying on anything else (`DEVICE=` Pixel 7, iPhone SE, either way up).
+  step aside while the closing card or the map is up. The "left thumb walks · right thumb looks" pill at the bottom
+  fades once the stick has been pushed a full reach and the view dragged 80 px, or after 20 s of walking about
+  whatever was done, and comes back only to somebody who has not done both and has stood 45 s with no thumb on the
+  glass (`thumbHint.ts`, fed by `ThumbWalk.tsx`; seconds of walking about count indoors and out, not the trip
+  through the door). On a phone held
+  upright the map's paper hangs just under its tabs. `recheck/phoneworld.mjs` plays the whole hunt with the thumbs
+  and reports anything on the screen lying on anything else (`DEVICE=` Pixel 7, iPhone SE, either way up), the
+  walking pill's state, how far under the tabs the paper starts and how long each "noted:" line stayed up.
 - **Throwing on a phone**: a target with `assist` (the tree's light, the ice) catches a throw within 0.2 radians of it
   on a phone (0.07 with a mouse): the ball is sent on the arc that lands on it (`assistAim`).
 - **Catching one**: a thin ring in the light's two colours opens round it on the screen, it flies off the way the
@@ -267,7 +298,9 @@ The hunt is the game outside, and it should stay quiet: one line of the terminal
   see the geyser blow, throw 20 snowballs, catch a yule lad at his mischief (in season), get into the hot spring.
   They are ticked by what touches say (every touch is told to `touchHeard` in `touch/touches.ts`), by throws, by the
   geyser seen from near and by a lad frozen under a stare; when one is ticked a quieter line goes under the
-  terminal's line or the hint (`sayNote` in `huntNews.ts`: queued, never in their place).
+  terminal's line or the hint (`sayNote` in `huntNews.ts`: queued, never in their place). Each stays `noteSeconds`
+  (5 s, a long one up to 10), a queue of them one after another with a blink between, and its time stands still while
+  the map or the closing card hides it (`holdNotes`), so it is never used up unseen.
 - **Again**: the map and the closing card offer to start over (R, or the button on a phone); the best time stays.
 - `scripts/recheck/outside.mjs` plays all of it, every challenge included.
 

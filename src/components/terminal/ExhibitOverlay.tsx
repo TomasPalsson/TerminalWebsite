@@ -7,6 +7,8 @@ import { useSceneStore } from './sceneStore'
 import { closeCard } from './exhibitActions'
 import { requestWalkLock } from './walkLock'
 import { useTouchDevice } from './useTouchDevice'
+import { thumbsLearned, useThumbHint } from './thumbHint'
+import { walkPad } from './world/walkPad'
 import { MousePointerClick } from 'lucide-react'
 
 /** Tag pills and link buttons under the card body */
@@ -106,6 +108,9 @@ export function ExhibitCard() {
   )
 }
 
+/** The walking stick is held over, which is walking even with the thumb still */
+const stickHeld = () => Math.hypot(walkPad.x, walkPad.y) > 0.2
+
 /** Crosshair plus movement hints while walking; names the exhibit you are facing */
 export function WalkHud() {
   const walk = useSceneStore((s) => s.walk)
@@ -118,6 +123,10 @@ export function WalkHud() {
   const cardOpen = useSceneStore((s) => s.focusedExhibit !== null)
   // The map outdoors covers the view, and its last line would lie on this one on a small phone
   const map = useSceneStore((s) => s.map && s.place === 'world')
+  // On a phone the words on the thumbs fade once both have been used, or after a while
+  const travelling = useSceneStore((s) => s.travelling)
+  const thumbHint = useThumbHint(walk && touch && !travelling, stickHeld)
+  const hint = !map && (thumbHint || !touch)
   if (!walk) return null
   const target = pointed ?? exhibits.find((e) => e.id === near)?.title
   return (
@@ -140,7 +149,7 @@ export function WalkHud() {
         </div>
       )}
       {!map && (
-        <div className="absolute bottom-4 left-1/2 -translate-x-1/2 px-3 py-1.5 font-mono text-[10px] text-gray-400 bg-black/70 border border-neutral-800 rounded-full whitespace-nowrap">
+        <div data-walk-hint={hint ? 'shown' : thumbsLearned() ? 'faded: walked and looked' : 'faded'} className={`absolute bottom-4 left-1/2 -translate-x-1/2 px-3 py-1.5 font-mono text-[10px] text-gray-400 bg-black/70 border border-neutral-800 rounded-full whitespace-nowrap transition-opacity duration-1000 ${hint ? 'opacity-100' : 'opacity-0'}`}>
           <Footprints size={10} className="inline mr-1 text-terminal" />
           {touch ? 'left thumb walks · right thumb looks' : `WASD move · shift run · space jump · E use${outside ? ' · F snowball · M map' : ' · hold to pick up, let go to throw'} · Esc terminal`}
         </div>

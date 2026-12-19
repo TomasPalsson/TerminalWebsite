@@ -1,5 +1,5 @@
 /**
- * Writes src/utils/assetVersionTable.ts: a few letters for each file the world outside downloads, made from the
+ * Writes src/utils/assetVersionTable.ts: a few letters for each file the room and the world outside download, made from the
  * file's bytes. The site serves these files as unchanging for a year under names that never change, so each is asked
  * for as `name?v=<letters>` (src/utils/assetVersions.ts): bake a file anew and its address changes with it.
  *
@@ -24,12 +24,13 @@ const here = () => {
 const ROOT = here() ? dirname(dirname(here())) : process.cwd()
 export const TABLE_FILE = 'src/utils/assetVersionTable.ts'
 
-/** Folders under public/ and which of their files are versioned: models, recordings, credits, the music and the scans */
+/** Folders under public/ and which of their files are versioned: the room's and the world's models, recordings, credits, both pieces of music and every texture */
 export const VERSIONED = [
+  ['models', /\.glb$/],
   ['models/world', /\.(glb|json)$/],
   ['audio/world', /\.(mp3|json)$/],
-  ['audio', /^uti\.mp3$/],
-  ['textures', /^scan-.*\.webp$/],
+  ['audio', /\.mp3$/],
+  ['textures', /\.webp$/],
 ]
 
 /** The first letters of a file's SHA-256: enough to tell one baking from the next */

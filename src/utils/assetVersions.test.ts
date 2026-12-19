@@ -12,8 +12,8 @@ describe('versioned', () => {
     expect(versioned('/a/c.glb', { '/a/b.glb': 'abc123' })).toBe('/a/c.glb')
   })
 
-  it('knows the files the world asks for', () => {
-    for (const path of ['/models/world/horse.glb', '/audio/world/wind.mp3', '/textures/scan-snow.webp', '/models/world/credits.json', '/audio/uti.mp3']) {
+  it('knows the files the room and the world ask for', () => {
+    for (const path of ['/models/world/horse.glb', '/audio/world/wind.mp3', '/textures/scan-snow.webp', '/models/world/credits.json', '/audio/uti.mp3', '/models/sofa.glb', '/textures/floor-color.webp', '/textures/mountains.webp']) {
       expect(versioned(path), path).toMatch(/\?v=[0-9a-f]{10}$/)
     }
   })
@@ -27,8 +27,8 @@ describe('the table of versions', () => {
     expect(versionOf(Buffer.from('ab'))).toMatch(/^[0-9a-f]{10}$/)
   })
 
-  it('covers models, recordings, credits, music and scans', () => {
-    expect(VERSIONED.length).toBe(4)
+  it('covers models, recordings, credits, music and textures', () => {
+    expect(VERSIONED.length).toBe(5)
     for (const ending of ['.glb', '.mp3', '.webp', '.json']) expect(shipped.some(([path]) => path.endsWith(ending)), ending).toBe(true)
   })
 

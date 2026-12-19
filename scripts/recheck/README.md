@@ -11,12 +11,12 @@ Pictures land in `shots/`. Set `CHROME=/path/to/chrome` if Chrome is not install
 | Script | What it does |
 |---|---|
 | `outside.mjs` | A whole visit: door, walk, jump, snowballs, map, 12 lights (near misses with a snowball told to come closer), storm, closing card with the best time, start over, sledge, home (`WAIT=ms` a light on a slow machine) |
-| `phoneworld.mjs`, `phonegame.mjs` | Outside and the games on an emulated phone (`SLOW=4` for a slow one); phoneworld plays the whole hunt with the thumbs (stick, look drag, Jump, snowball and use buttons; getting to each place and waiting out the geyser are teleports, and it says so), photographs the HUD at its busiest (hint, hot edge, use prompt, note, closing card, the map's two tabs) and lists anything on the screen lying on anything else (`DEVICE='iPhone SE landscape'`, `SHOTS=prefix`) |
+| `phoneworld.mjs`, `phonegame.mjs` | Outside and the games on an emulated phone (`SLOW=4` for a slow one); phoneworld plays the whole hunt with the thumbs (stick, look drag, Jump, snowball and use buttons; getting to each place and waiting out the geyser are teleports, and it says so), photographs the HUD at its busiest (hint, hot edge, use prompt, note, closing card, the map's two tabs) and lists anything on the screen lying on anything else (`DEVICE='iPhone SE landscape'`, `SHOTS=prefix`); also says whether the walking pill is up or faded, how far under the tabs the map's paper starts and how long each "noted:" line stayed on the screen |
 | `film.mjs` | All 20 shots, and how far each is from the beat |
 | `leave.mjs` | Every way back from walking; `unlock` is what Esc does in a real browser |
 | `everything.mjs` | Touches every thing indoors, starts every game |
 | `terminal.mjs`, `touch.mjs`, `sound.mjs` | Terminal, pointer and loudness |
-| `visit.mjs`, `leak.mjs` | Through the real door both ways, Escape; and what each trip outside leaves on the graphics card |
+| `visit.mjs`, `leak.mjs` | Through the real door both ways, Escape; and what each trip outside leaves on the graphics card (`ORDER=a,b`, `REPEAT=2` for the long run, `TEXLOG=1` names every texture that stayed or went, with `texlog.mjs`) |
 | `world.mjs a here=x,z,yaw` | Photographs any spot outside |
 | `piece.mjs File Component out.png "x,y,z>tx,ty,tz"` | One place from `world/places` by itself, with its cost |
 | `strip.mjs File Component out.png "x,y,z>tx,ty,tz" [key=value ...]` | One place by itself as a film strip: how its animals move (below) |
@@ -24,6 +24,7 @@ Pictures land in `shots/`. Set `CHROME=/path/to/chrome` if Chrome is not install
 | `pop.mjs out [quality ...]` | Whether anything jumps when the walker takes a step: each spot drawn, the walker moved `STEP` m on and back, drawn again; before, after and the difference side by side |
 | `game.mjs id out.png` | One game outside the room |
 | `door.mjs`, `worldcost.mjs`, `ms.mjs`, `bytes.mjs` | Time through the door, milliseconds per frame, download size |
+| `arrivals.mjs` | Every model, texture and recording of one visit through the door with the second it came and where the walker was (desk, walking in, at the door, outdoors, back in); the room's own listed apart |
 | `loudness.mjs [name ...]` | Each sound outdoors made from noise against its recording, in dB as an ear weighs them (needs no server) |
 | `flare.mjs prefix` | The first light caught by the snowmen and its arrival in the sky, on the high tier with bloom pinned and the page's clock slowed (`SLOW=30`, `AT=5.3,6.1,...` seconds after the catch) |
 | `huntsound.mjs [name ...]` | The light hunt's pings, catch chimes, ice and bell: WAVs in `shots/`, A-weighted level, peak and pitch over time (needs no server) |

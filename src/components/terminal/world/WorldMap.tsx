@@ -106,6 +106,9 @@ const OFF_UPRIGHT = '[@media(max-width:639px)_and_(min-height:501px)]:hidden'
 const OFF_SIDEWAYS = '[@media(max-height:500px)]:hidden'
 const OFF_ON_SMALL = `${OFF_UPRIGHT} ${OFF_SIDEWAYS}`
 
+/** On a phone held upright the paper (or the notes) hangs just under the tabs, not in the middle of the tall space left */
+const TOP_UPRIGHT = '[@media(max-width:639px)_and_(min-height:501px)]:justify-start'
+
 type Tab = 'map' | 'notes'
 
 /** The two tabs over a small screen's map: the paper, or the notes with their count */
@@ -146,7 +149,7 @@ export function WorldMap({ here }: { here: PlaceId | null }) {
     // everything else go side by side, as the screen is short
     <div className="flex-1 min-h-0 flex flex-col [@media(max-height:500px)]:flex-row items-center justify-center gap-2 p-4 [@media(max-height:500px)]:p-2">
       <Tabs tab={tab} onTab={setTab} />
-      <div className="flex-1 min-h-0 min-w-0 max-w-full self-stretch flex flex-col [@media(max-height:500px)]:flex-row items-center justify-center gap-2">
+      <div className={`flex-1 min-h-0 min-w-0 max-w-full self-stretch flex flex-col [@media(max-height:500px)]:flex-row items-center justify-center ${TOP_UPRIGHT} gap-2`}>
         <canvas ref={canvas} width={SIZE} height={SIZE} className={`max-w-full min-h-0 max-h-full aspect-square border border-terminal/50 rounded-lg shadow-lg ${onMap}`} />
         <MapNotes className={onNotes} />
         {/* On a plate of its own, or it cannot be read against the snow */}

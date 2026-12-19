@@ -9,6 +9,9 @@ const b = await chromium.launch(BROWSER), device = process.env.DEVICE || 'Pixel 
 const t00 = Date.now(), say = console.log; console.log = (...a) => say(`${Math.round((Date.now() - t00) / 1000)}s`, ...a)
 const c = await b.newContext(phone), p = await c.newPage(), cdp = await c.newCDPSession(p); p.on('pageerror', e => console.log('ERR', e.message)); if (process.env.SLOW) await cdp.send('Emulation.setCPUThrottlingRate', { rate: +process.env.SLOW })
 await p.addInitScript(() => { window.__REACT_DEVTOOLS_GLOBAL_HOOK__ = { renderers: new Map(), supportsFiber: true, inject: () => 1, onScheduleFiberRoot() {}, onCommitFiberUnmount() {}, onPostCommitFiberRoot() {}, onCommitFiberRoot(_, r) { const c = r.containerInfo; if (c?.getState?.().camera) window.__r3f = c } } })
+// how long every "noted:" line stays readable on the screen, measured in the page (the pictures are a second apart)
+await p.addInitScript(() => { const seen = window.__notes = []; let on = null; setInterval(() => { const t = [...document.querySelectorAll('p')].map(e => e.innerText).find(t => /^noted:/.test(t)) ?? null; if (t === on) return; const now = performance.now(); if (on) seen.at(-1).s = ((now - seen.at(-1).from) / 1000).toFixed(1); if (t) seen.push({ text: t.slice(0, 40), from: now }); on = t }, 100) })
+const walkHint = () => p.evaluate(() => document.querySelector('[data-walk-hint]')?.dataset.walkHint ?? 'none')
 await p.goto((process.env.URL || 'http://localhost:3000') + (process.env.P || '/blob')); await p.waitForTimeout(14000)
 const name = process.env.SHOTS || 'pw', snap = n => p.screenshot({ path: `${import.meta.dirname}/shots/${name}-${n}.png` }), at = () => p.evaluate(() => { const c = __r3f.getState().camera; return [c.position.x, c.position.z, c.rotation.y].map(v => +v.toFixed(2)) })
 const go = (x, z, tx, tz, ty = 0) => p.evaluate(([x, z, tx, tz, ty]) => { const c = __r3f.getState().camera; c.position.x = x; c.position.z = z; c.rotation.set(ty, Math.atan2(-(tx - x), -(tz - z)), 0, 'YXZ') }, [x, z, tx, tz, ty])
@@ -45,10 +48,10 @@ console.log(device, `${w}x${h}`, '| 3D view', `${Math.round(view.width)}x${Math.
 // out of the door: the command line under the view is put away outside, the slow link moves to the top row
 await p.getByRole('button', { name: 'Outside' }).tap(); await p.waitForFunction(() => /lights/.test(document.body.innerText), null, { timeout: 180000 }); await p.waitForFunction(() => /fell tonight/.test(document.body.innerText), null, { timeout: 30000 }).catch(() => {})
 const outside = await p.evaluate(() => { const r = document.querySelector('canvas').getBoundingClientRect(); return { view: `${Math.round(r.width)}x${Math.round(r.height)}`, commandLine: !!document.querySelector('[aria-label="Terminal command"]'), slow: [...[...document.querySelectorAll('a[href="/terminal"]')].filter(a => /slow/i.test(a.innerText))].map(a => a.innerText).join() || 'not offered' } })
-view = await viewBox(); aim(); console.log('outside: 3D view', outside.view, '| command line under it:', outside.commandLine ? 'SHOWN' : 'put away', '| slow link:', outside.slow); await busy('1start', 'the goal')
+view = await viewBox(); aim(); console.log('outside: 3D view', outside.view, '| command line under it:', outside.commandLine ? 'SHOWN' : 'put away', '| slow link:', outside.slow); await busy('1start', 'the goal'); console.log('walking hint before the thumbs did anything:', await walkHint())
 // the stick from low in the middle of the left half, where the slow link used to lie on small phones
 { const v = await p.evaluate(() => { const r = document.querySelector('canvas').getBoundingClientRect(); return [r.left, r.top, r.width, r.height] }); const a0 = await at(); await drag(v[0] + v[2] * 0.3, v[1] + v[3] - 70, 0, -60, 2500); const a1 = await at(); console.log('stick from the low middle moved', Math.hypot(a1[0] - a0[0], a1[1] - a0[1]).toFixed(2), 'm') }
-await drag(...lookAt, -90, 10, 50); console.log('looked', await at()); await p.getByLabel('Throw a snowball').tap(); await p.waitForTimeout(250)
+await drag(...lookAt, -90, 10, 50); console.log('looked', await at()); await p.waitForTimeout(1500); console.log('walking hint once walked and looked:', await walkHint()); await p.getByLabel('Throw a snowball').tap(); await p.waitForTimeout(250)
 
 // the seven lights that are only found: put 3.6 m off (TELEPORT; the first 6 m, the elf rock's from the east), then the stick walks up to it; put right by it only if the stick does not get there
 const WALK = [[6.1, 9.7], [-20, -16], [32, -19], [70.8, 61.5, 71.6, 61.5], [79.0, -20.3, 78.0, -20.3], [6.8, -32.8, 8.6, -32.6], [-56, -45]]
@@ -101,12 +104,15 @@ for (const [i, spot] of WALK.entries()) await walkUp(spot, i)
 const card = await p.waitForFunction(() => /found in/.test(document.body.innerText), null, { timeout: 60000 }).then(() => true).catch(() => false); await p.waitForTimeout(800)
 await busy('6card', `closing card: ${card ? await p.evaluate(() => [...document.querySelectorAll('div')].filter(d => /found in/.test(d.innerText)).sort((a, b) => a.innerText.length - b.innerText.length)[0]?.innerText.replace(/\n+/g, ' | ')) : 'NONE'}`)
 console.log('found:', await found(), '| missing:', await p.evaluate(() => { const f = JSON.parse(localStorage.getItem('terminal3d-scene'))?.lights ?? []; return ['cabin', 'campfire', 'spring', 'telescope', 'sledhill', 'lake', 'forest', 'elfrock', 'farm', 'cave', 'pier', 'lighthouse'].filter(i => !f.includes(i)).join() || 'none' }))
+console.log('walking hint at the closing card:', await walkHint())
 await p.getByRole('button', { name: 'keep wandering' }).tap().catch(() => {})
 
 // the map: the paper on one tab, the notes on the other, and starting over (asked twice) from the notes
 await p.getByRole('button', { name: /^Map/ }).tap(); await p.waitForFunction(() => /notes/.test(document.body.innerText), null, { timeout: 20000 }); await p.waitForTimeout(600)
-const tabs = await p.getByRole('tab').count(); await busy('7map', `map open, ${tabs ? 'tabs' : 'no tabs (all in one)'} | paper ${await p.evaluate(() => { const r = document.querySelector('.z-20 canvas')?.getBoundingClientRect(); return r ? `${Math.round(r.width)}x${Math.round(r.height)}` : 'none' })}`)
+const tabs = await p.getByRole('tab').count(); await busy('7map', `map open, ${tabs ? 'tabs' : 'no tabs (all in one)'} | paper ${await p.evaluate(() => { const r = document.querySelector('.z-20 canvas')?.getBoundingClientRect(), t = document.querySelector('[role=tablist]')?.getBoundingClientRect(); return r ? `${Math.round(r.width)}x${Math.round(r.height)}${t?.height ? `, ${Math.round(r.top - t.bottom)} px under the tabs` : ''}` : 'none' })}`)
 if (tabs) { await p.getByRole('tab', { name: /notes/ }).tap(); await p.waitForTimeout(500); await busy('8notes', `notes tab: ${await p.evaluate(() => [...document.querySelectorAll('li')].filter(l => /^\[[x ]\]/.test(l.innerText)).length)} notes`) }
 { const again = p.getByRole('button', { name: /start the hunt over/ }); if (await again.count()) { await again.tap(); await p.getByRole('button', { name: /scatter them all again/ }).tap(); console.log('started over from the map:', await p.waitForFunction(() => /0\/12 lights/.test(document.body.innerText), null, { timeout: 30000 }).then(() => true).catch(() => false)) } else console.log('start over: NOT on the map') }
 await p.getByRole('button', { name: /^Map/ }).tap(); console.log(await p.locator('text=/\\d+ fps/').first().textContent().catch(() => 'no fps'))
-await p.getByRole('button', { name: 'Terminal', exact: true }).tap(); await p.waitForTimeout(3000); console.log('home: command line back:', await p.locator('[aria-label="Terminal command"]').count() > 0); await snap('9home'); await b.close()
+await p.getByRole('button', { name: 'Terminal', exact: true }).tap(); await p.waitForTimeout(3000); console.log('home: command line back:', await p.locator('[aria-label="Terminal command"]').count() > 0); await snap('9home')
+console.log('notes on the screen:', await p.evaluate(() => window.__notes.map(n => `"${n.text}…" ${n.s ?? 'still up'} s`).join('; ') || 'none'))
+await b.close()

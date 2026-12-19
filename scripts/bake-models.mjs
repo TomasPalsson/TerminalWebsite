@@ -117,3 +117,6 @@ async function bake(name) {
 let total = 0
 for (const name of only.length ? only : Object.keys(PROPS)) total += await bake(name)
 console.log(`total ${(total / 1024 / 1024).toFixed(2)} MB`)
+// The room's models are asked for by the version of their bytes: a model baked anew gets a new address
+const { writeAssetVersions } = await import('./asset-versions.mjs')
+writeAssetVersions()

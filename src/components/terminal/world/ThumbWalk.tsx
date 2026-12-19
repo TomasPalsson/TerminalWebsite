@@ -4,6 +4,7 @@ import React, { useEffect, useRef } from 'react'
 import { useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { useSceneStore } from '../sceneStore'
+import { thumbMoved } from '../thumbHint'
 import { useTouchDevice } from '../useTouchDevice'
 import { walkPad } from './walkPad'
 
@@ -13,7 +14,8 @@ const TURN = 0.0046
 
 const EULER = new THREE.Euler(0, 0, 0, 'YXZ')
 
-type Thumb = { id: number; x: number; y: number }
+/** A thumb on the glass: where it came down, and (for the hint that says how to walk) where it was last */
+type Thumb = { id: number; x: number; y: number; lastX: number; lastY: number }
 
 /** On phones: the left half of the screen is a stick that appears under the thumb, the right half looks around */
 export function ThumbWalk() {
@@ -28,7 +30,7 @@ export function ThumbWalk() {
     if (!walk || !touch) return
     const onDown = (e: PointerEvent) => {
       const box = canvas.getBoundingClientRect()
-      const thumb = { id: e.pointerId, x: e.clientX, y: e.clientY }
+      const thumb = { id: e.pointerId, x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY }
       if (e.clientX - box.left < box.width * 0.45 && !stick.current) stick.current = thumb
       else if (!look.current) look.current = thumb
     }
@@ -37,6 +39,8 @@ export function ThumbWalk() {
         const [x, y] = [(e.clientX - stick.current.x) / REACH, (e.clientY - stick.current.y) / REACH]
         const far = Math.max(1, Math.hypot(x, y))
         Object.assign(walkPad, { x: x / far, y: y / far })
+        thumbMoved('walk', Math.hypot(e.clientX - stick.current.lastX, e.clientY - stick.current.lastY))
+        Object.assign(stick.current, { lastX: e.clientX, lastY: e.clientY })
       }
       if (e.pointerId !== look.current?.id) return
       const { camera } = get()
@@ -44,6 +48,7 @@ export function ThumbWalk() {
       EULER.y += (e.clientX - look.current.x) * TURN
       EULER.x = THREE.MathUtils.clamp(EULER.x + (e.clientY - look.current.y) * TURN, -1.4, 1.4)
       camera.quaternion.setFromEuler(EULER)
+      thumbMoved('look', Math.hypot(e.clientX - look.current.x, e.clientY - look.current.y))
       look.current.x = e.clientX
       look.current.y = e.clientY
     }

@@ -206,12 +206,46 @@ lists the makers (also `public/models/CREDITS.md`, `public/audio/world/CREDITS.m
   missed it although the page had it; the walking hint at the bottom stays up all visit; the status bar (camera
   presets of the room, fps) still takes a row under the view on an upright phone; nothing was tried on a real phone,
   a notch or Safari's toolbars.
+- **Fifteenth wave (textures, notes, thumbs, the room's downloads)**: the texture count that crept 182 to 202 over
+  nine trips is no leak. `recheck/leak.mjs` takes `REPEAT=2` (the trips twice over) and `TEXLOG=1`, which with
+  `recheck/texlog.mjs` follows every WebGL texture made and deleted and names it by the three.js texture in the scene
+  that owns it. three sends a texture to the card when something wearing it is first drawn, and the room and the world
+  both stay built, so what is added are first sightings: after "light" the camp's props, planks and burnt ground, the
+  eagle and a few more model textures (+9 to +11), after "farm" the farm's (+4 to +7); the aurora's target, the land's
+  height map and some canvases are made anew each trip but the old ones are deleted with them. Two long runs of 24
+  trips on the built site, the last on the final tree: 99 99 181 182 182 191 192 192 199 200 202 202, then 202 on every
+  trip of the second round but one, on coming back in from its "light" trip, when the room's own corners were first
+  drawn (+20 in one run: pillows, chess set, tall table, pipe lamp, a canvas; +48 in the other: the same, the cat
+  statue and 25 book-spine canvases from `RoomExhibits.tsx`, +50 geometries), flat to the end after that; documented in the
+  world README beside the downloads. The "noted:" line stays `noteSeconds` (5 s, up to 10 for a long one), a queue
+  one after another with a 0.4 s blink between, and its time stands still while the map or the closing card hides
+  it (`holdNotes` in `huntNews.ts`, called by `HuntLine`); it still goes under the line or the hint, never on them.
+  On an upright phone the map's paper hangs just under its tabs (`TOP_UPRIGHT` in `WorldMap.tsx`), not in the middle
+  of the space left. The "left thumb walks · right thumb looks" pill fades once the stick has been pushed a full
+  reach and the view dragged 80 px, or after 20 s of walking about (the trip through the door not counted), and comes
+  back only to somebody who has not done both and has stood 45 s untouched (`thumbHint.ts`, fed by `ThumbWalk.tsx`,
+  read by `WalkHud`). The room's furniture: its 44 models each suspend until they come, so they come one after
+  another, and somebody who walked out after 13 s pulled in 20 of them (2.6 MB: desk props, the shelf behind the
+  desk, the sofa corner) during their first minute and a half outside (`recheck/arrivals.mjs` lists every file with
+  the second it came and where the walker was). They are versioned now (see "Before deploying"), and a room model not begun when the
+  walker steps out waits for them to come back in (`roomLoads.ts`, read by `Model` in `SceneModels.tsx`); one on its
+  way or here is never held back. Measured on the built site: room files while outdoors 2.6 MB before; after, nothing
+  for the whole minute, then 3 files (0.26 MB) in the second the walker pressed Q and 24 more (3.15 MB) within 16 s; the big pieces seen from the door come before
+  anybody reaches it. `phoneworld.mjs` now says whether the walking pill is up, how far under the tabs the paper starts
+  and how long each "noted:" line stayed on the screen, measured in the page: on the final tree, Pixel 7, the pill was
+  up at the start and faded by the time the stick and look had been used, the paper 380 px wide starts 8 px under
+  the tabs, and the three notes of the hunt stayed 6.2, 5.7 and 7.0 s; `outside.mjs` and `phoneworld.mjs` reach the
+  closing card with nothing on anything.
+  Still rough: a visitor who leaves early comes back to a room whose desk props arrive in the first seconds back; the
+  first sighting of a place still uploads its textures on that frame (a hitch on a real GPU, unmeasured); nobody has
+  seen the walking pill fade on a real phone.
 - **Before deploying**: nothing left to do by hand. Production still serves glb, mp3 and webp as immutable for a
   year under unhashed names, so every baked file the world fetches is now asked for as `name?v=<hash of its bytes>`
   (`src/utils/assetVersions.ts`; table written by `node scripts/asset-versions.mjs`, which `npm run build` runs first
   and every bake script runs last; `assetVersions.test.ts` fails when a file and the table disagree). A re-bake
-  reaches returning visitors; an unchanged file stays cached. The room's own models and textures (`/models/*.glb`,
-  `/textures/*` other than `scan-*`) are still unversioned: version them the same way before re-baking one.
+  reaches returning visitors; an unchanged file stays cached. Since the fifteenth wave the room's own models
+  (`/models/*.glb`), every texture (`/textures/*.webp`) and the room's record (`/audio/nordurljos.mp3`) are versioned
+  the same way, and `bake-models.mjs` rewrites the table when it has finished.
 - **What arrives when** (world README, "What is downloaded, and when"): the curtain waits only for code and scans.
   Models: the twelve seen from the cabin door together, then the rest four at a time, farthest last
   (`creatures/line.ts`, order = `CREATURES` in `creatures/models.ts`); recordings:

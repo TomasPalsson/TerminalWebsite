@@ -14,14 +14,14 @@ import { Touchable } from './touch/Touchable'
 import { seededRandom } from './random'
 import { sceneStore, useSceneStore } from './sceneStore'
 import { QUALITY } from './quality'
-import { AuroraPanorama } from './aurora'
+import { AuroraPanorama, MOUNTAINS_URL } from './aurora'
 import { SKY_FRAG, SKY_VERT, SNOW_FRAG, SNOW_VERT } from './skyShaders'
 
 /** Sky, mountains and fjord on a big plane outside; shaded per view ray, so its distance does not matter */
 function Outside() {
   const quality = useSceneStore((s) => s.quality)
   const panorama = useMemo(() => new AuroraPanorama(QUALITY[quality].aurora), [quality])
-  const mountains = useTexture('/textures/mountains.webp')
+  const mountains = useTexture(MOUNTAINS_URL)
   const uniforms = useMemo(
     () => ({ uTime: { value: 0 }, uAurora: { value: panorama.target.texture }, uMountains: { value: mountains } }),
     [panorama, mountains]
