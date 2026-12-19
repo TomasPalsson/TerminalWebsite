@@ -162,7 +162,7 @@ export default function CameraRig({ config, ready }: { config: CameraConfig; rea
   const nonce = useSceneStore((s) => s.cameraNonce)
   const spin = useSceneStore((s) => s.spin)
   // Walking and the film move the camera themselves
-  const away = useSceneStore((s) => s.walk || s.film || s.place === 'world')
+  const away = useSceneStore((s) => s.walk || s.film || s.arena || s.place === 'world')
   const get = useThree((s) => s.get)
   const intro = useIntro(ready, config, controlsRef)
   const sway = useSway()

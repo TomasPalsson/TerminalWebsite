@@ -9,3 +9,10 @@ Textures (`/textures`): herringbone_parquet (floor), smoked_walnut_veneer (walnu
 
 Everything else in the room (computer, keyboard, hi-fi, server rack, curtains, rug, hanging plants and so on) is built
 in code under `src/components/terminal/room`.
+
+## CC-BY (credit shown on the page by the `credits` terminal command)
+
+- `whale.glb`: "Game-ready Humpback Whale" by Allie2k, CC-BY 4.0,
+  https://sketchfab.com/3d-models/da07e3ff73914ff28d2b8cf9da794036 (the 2k .glb), baked by `scripts/bake-whale.mjs`.
+- `crystals.glb`: "CrystalPack" by Vergil190202, CC-BY 4.0,
+  https://sketchfab.com/3d-models/25ff46fd33624c91b36307575b000891 (the 1k .glb), baked by `scripts/bake-crystals.mjs`.

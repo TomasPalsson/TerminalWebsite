@@ -8,6 +8,7 @@ import { Fox } from './Fox'
 import { Horses } from './Horses'
 import { HotSpring } from './HotSpring'
 import { IceCave } from './IceCave'
+import { Launchpad } from './Launchpad'
 import { Lighthouse } from './Lighthouse'
 import { Pier } from './Pier'
 import { StarHill } from './StarHill'
@@ -25,6 +26,7 @@ export const PLACES_ON_STAGE: [string, ComponentType][] = [
   ['horses', Horses],
   ['hotSpring', HotSpring],
   ['iceCave', IceCave],
+  ['launchpad', Launchpad],
   ['lighthouse', Lighthouse],
   ['pier', Pier],
   ['starHill', StarHill],

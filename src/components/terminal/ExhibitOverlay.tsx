@@ -116,7 +116,8 @@ export function WalkHud() {
   const outside = useSceneStore((s) => s.place === 'world')
   const locked = useSceneStore((s) => s.pointerLocked)
   const cardOpen = useSceneStore((s) => s.focusedExhibit !== null)
-  if (!walk) return null
+  const flying = useSceneStore((s) => s.voyage !== null || s.arena)
+  if (!walk || flying) return null
   const target = pointed ?? exhibits.find((e) => e.id === near)?.title
   return (
     <div className="absolute inset-0 z-20 pointer-events-none">

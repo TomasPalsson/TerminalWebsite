@@ -30,7 +30,7 @@ describe('the land', () => {
 
   it('knows where you are', () => {
     expect(placeAt(PLACES.farm.x + 2, PLACES.farm.z)).toBe('farm')
-    expect(placeAt(-48, 0)).toBeNull()
+    expect(placeAt(-40, 40)).toBeNull()
   })
 
   it('lets you walk everywhere but into the sea or off the edge', () => {

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { buildExhibits, duckTip, exhibitNormal, exhibitView, skillBooks, ROOM, DESK_BOUNDS, WINDOW } from './exhibits'
+import { buildExhibits, duckTip, exhibitNormal, exhibitView, skillBooks, ALCOVE, ROOM, DESK_BOUNDS, WINDOW } from './exhibits'
 import * as THREE from 'three'
 import { clampToRoom, findNearExhibit } from './WalkControls'
 import type { Profile } from '@/types/profile'
@@ -94,7 +94,9 @@ describe('buildExhibits', () => {
 
   it('keeps every exhibit inside the room and off the walkable desk area unless it sits on the desk', () => {
     buildExhibits(profile).forEach((e) => {
-      expect(e.position[0]).toBeGreaterThanOrEqual(ROOM.minX)
+      // The nook off the left wall is part of the room
+      const nook = e.position[2] >= ALCOVE.minZ && e.position[2] <= ALCOVE.maxZ
+      expect(e.position[0]).toBeGreaterThanOrEqual(nook ? ALCOVE.minX : ROOM.minX)
       expect(e.position[0]).toBeLessThanOrEqual(ROOM.maxX)
       expect(e.position[2]).toBeGreaterThanOrEqual(ROOM.minZ)
       expect(e.position[2]).toBeLessThanOrEqual(ROOM.maxZ)

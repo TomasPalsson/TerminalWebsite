@@ -77,13 +77,13 @@ export function useStride(walk: boolean, place: Place, movesRef: React.RefObject
   }, [walk, place])
 
   useFrame(({ camera }, frame) => {
-    const { sledging, travelling } = sceneStore.getState()
+    const { sledging, travelling, voyage } = sceneStore.getState()
     const keys = movesRef.current
     steering.turn = THREE.MathUtils.clamp(Number(keys.right) - Number(keys.left) + walkPad.x, -1, 1)
     steering.brake = keys.back || walkPad.y > 0.6
     // Stepping off the sledge, the feet start from where it stopped
     if (sledging) gait.current.feet = NaN
-    if (!walk || sledging || travelling) return
+    if (!walk || sledging || travelling || voyage) return
     const arena = arenaOf(place, clampToRoom)
     if (seat.eye) {
       const m = movesRef.current

@@ -1,6 +1,7 @@
 'use client'
 
 import React, { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { useGLTF } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { mergeParts } from '../../room/geometry'
@@ -21,6 +22,9 @@ import { sparkGeometry } from './iceCaveSpark'
 import { vaultGeometry } from './iceCaveVault'
 
 type Vec3 = [number, number, number]
+
+/** Five single crystals from Vergil190202's CrystalPack (CC-BY), baked by scripts/bake-crystals.mjs */
+const CRYSTAL_MODEL = '/models/crystals.glb'
 
 /** What can be touched: each crystal rings its own note */
 const TOUCHES: Touch[] = CRYSTALS.map((c, i) => ({ label: `${c.name} crystal · make it ring`, act: () => strike(i) }))
@@ -64,15 +68,17 @@ function Basalt() {
 
 /** The hall, the frozen fall, the pool, the small stones and the crystals: each one draw call */
 function Hall() {
-  const parts = useMemo(
-    () => ({
+  const { scene } = useGLTF(CRYSTAL_MODEL, false)
+  const parts = useMemo(() => {
+    const cuts = [0, 1, 2, 3, 4].map((i) => scene.getObjectByName(`c${i}`) as THREE.Mesh)
+    const skin = cuts[0].material as THREE.MeshStandardMaterial
+    return {
       vault: vaultGeometry(), hall: hallMaterial(),
       ice: iceGeometry(), iceMat: iceMaterial(),
       rock: mergeParts(rockParts()), rockMat: rockMaterial(),
-      crystals: crystalGeometry(), crystalMat: crystalMaterial(),
-    }),
-    []
-  )
+      crystals: crystalGeometry(cuts.map((c) => c.geometry)), crystalMat: crystalMaterial(skin.map, skin.normalMap),
+    }
+  }, [scene])
   useEffect(() => () => Object.values(parts).forEach((d) => d.dispose()), [parts])
   return (
     <>

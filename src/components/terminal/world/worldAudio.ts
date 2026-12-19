@@ -105,6 +105,12 @@ export function startWorldAudio(): () => void {
 /** The music outdoors, or nothing while the orchestra has the sky */
 export const setScore = (on: boolean) => setLayer('music', on ? MUSIC_LEVEL : 0)
 
+/** Quiets the whole outdoors, for the trip to the moon */
+export function hushWorld(hushed: boolean) {
+  if (!running) return
+  running.out.gain.setTargetAtTime(hushed ? 0 : 1, running.out.context.currentTime, 0.6)
+}
+
 /** Eases a layer towards a level */
 export function setLayer(name: Layer, level: number) {
   if (!running) return

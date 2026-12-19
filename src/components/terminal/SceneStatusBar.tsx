@@ -8,6 +8,7 @@ import { CAMERA_PRESET_NAMES, sceneStore, useSceneStore } from './sceneStore'
 /** Hints, discovery count, camera views and frame rate */
 export function SceneStatusBar() {
   const walk = useSceneStore((s) => s.walk)
+  const arena = useSceneStore((s) => s.arena)
   const cameraPreset = useSceneStore((s) => s.cameraPreset)
   const fps = useSceneStore((s) => s.fps)
   const quality = useSceneStore((s) => s.quality)
@@ -19,7 +20,7 @@ export function SceneStatusBar() {
           <span className="hidden sm:inline font-mono text-[10px] text-terminal uppercase tracking-wider">3D Mode</span>
         </div>
         <span className="hidden lg:inline font-mono text-[10px] text-gray-600">
-          {walk ? 'WASD to walk • E to use things • hold the mouse to pick up, let go to throw' : 'click anything • drag things to pick them up and throw them • drag the room to look around'}
+          {arena ? 'ROOT ACCESS • Q to leave' : walk ? 'WASD to walk • E to use things • hold the mouse to pick up, let go to throw' : 'click anything • drag things to pick them up and throw them • drag the room to look around'}
         </span>
         <DiscoveryCounter />
       </div>

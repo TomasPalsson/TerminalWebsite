@@ -8,11 +8,29 @@ export type Sdf = (x: number, y: number, z: number) => number
 const CORNERS = Array.from({ length: 8 }, (_, i) => [i & 1, (i >> 1) & 1, (i >> 2) & 1])
 const EDGES = CORNERS.flatMap((_, a) => [1, 2, 4].filter((bit) => !(a & bit)).map((bit) => [a, a | bit]))
 
-/** Distance at every grid point, x running fastest */
-function sample(sdf: Sdf, { min }: Bounds, [nx, ny, nz]: number[], cell: number): Float32Array {
+const BLOCK = 4
+/** How far past a block's corner the surface must be before the block is skipped. ponytail: assumes the field
+ * never changes faster than twice the true distance; the test checks every field that is skinned today. */
+const MARGIN = 2
+
+/**
+ * Distance at every grid point, x running fastest. Asked once at the middle of each 4x4x4 block first: a block far
+ * from the surface takes that one answer everywhere (right side, wrong size, and only the side is ever read there).
+ */
+export function sample(sdf: Sdf, { min }: Bounds, [nx, ny, nz]: number[], cell: number): Float32Array {
   const field = new Float32Array(nx * ny * nz)
-  let i = 0
-  for (let z = 0; z < nz; z++) for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) field[i++] = sdf(min[0] + x * cell, min[1] + y * cell, min[2] + z * cell)
+  const reach = MARGIN * Math.sqrt(3) * ((BLOCK - 1) / 2) * cell
+  const at = (x: number, y: number, z: number) => sdf(min[0] + x * cell, min[1] + y * cell, min[2] + z * cell)
+  for (let bz = 0; bz < nz; bz += BLOCK)
+    for (let by = 0; by < ny; by += BLOCK)
+      for (let bx = 0; bx < nx; bx += BLOCK) {
+        const [ex, ey, ez] = [Math.min(bx + BLOCK, nx), Math.min(by + BLOCK, ny), Math.min(bz + BLOCK, nz)]
+        const middle = at((bx + ex - 1) / 2, (by + ey - 1) / 2, (bz + ez - 1) / 2)
+        const far = Math.abs(middle) > reach
+        for (let z = bz; z < ez; z++)
+          for (let y = by; y < ey; y++)
+            for (let x = bx; x < ex; x++) field[x + nx * (y + ny * z)] = far ? middle : at(x, y, z)
+      }
   return field
 }
 

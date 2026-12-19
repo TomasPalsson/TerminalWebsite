@@ -20,6 +20,7 @@ export const HIDDEN_LIGHTS: HiddenLight[] = [
   { id: 'cave', ...near('cave', -8.5, 4), up: 1.4, hint: 'at the foot of the columns' },
   { id: 'pier', ...near('pier', -4.5, 7), up: 1.2, hint: 'where the pier meets the shore' },
   { id: 'lighthouse', ...near('lighthouse', 6, 5), up: 1.5, hint: 'in the lighthouse’s shadow' },
+  { id: 'launchpad', ...near('launchpad', -7, 6), up: 0.6, hint: 'where the rocket stands' },
 ]
 
 /** How long the sky answers once they are all home, in seconds */

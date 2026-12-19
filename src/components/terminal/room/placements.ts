@@ -78,7 +78,8 @@ const STORAGE: Placement[] = [
   { model: 'thermos', at: [SHELF.x - 0.36, F + 1.63, SHELF.z], turn: 1 },
   { model: 'cine_camera', at: [SHELF.x + 0.37, F + 1.63, SHELF.z], turn: 2.8, scale: 1.2 },
   { model: 'cardboard_box', at: [2.92, F, 3.82], turn: 0.2 },
-  { model: 'plant', at: [-2.75, F, 4.75], turn: 2, scale: 1.1 },
+  // Beside the sideboard's end, clear of the opening into the nook
+  { model: 'plant', at: [-2.85, F, 3.45], turn: 2, scale: 1.1 },
   { model: 'ukulele', at: [ROOM.maxX - 0.05, 0.45, 4.1], turn: [0, -Math.PI / 2, 0.08], scale: 1.25 },
   { model: 'wall_phone', at: [-2.35, 0.35, ROOM.maxZ - 0.1], turn: Math.PI },
 ]

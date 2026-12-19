@@ -22,7 +22,7 @@ function houseField(cz: number): Sdf {
 }
 
 /** All three houses, joined, with the hillside piled up behind them and the turf lumpy where nobody will lay boards */
-function turfField(): Sdf {
+export function turfField(): Sdf {
   const houses = HOUSE.zs.map(houseField)
   const bank = ellipsoid([HOUSE.depth + 0.6, 0.1, 0], [2.6, 2.4, 7.4])
   const joined = unionOf([...houses, bank], 0.4)

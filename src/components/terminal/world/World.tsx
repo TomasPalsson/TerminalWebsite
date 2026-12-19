@@ -5,7 +5,8 @@ import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { Heavens, Snowfall, Water, WorldLight } from './Atmosphere'
 import { QUALITY } from '../quality'
-import { sceneStore } from '../sceneStore'
+import { sceneStore, useSceneStore } from '../sceneStore'
+import { Space } from './space/Space'
 import { PlaceContext, arrived } from './place'
 import { PLACES_ON_STAGE } from './places'
 import { Footprints } from './Footprints'
@@ -18,6 +19,7 @@ import { Snowballs } from './Snowballs'
 import { Snowmen } from './Snowmen'
 import { WorldSound } from './WorldSound'
 import { coverPlaces, useScans } from './scans'
+import { shadersReady } from './warmUp'
 import { whereabouts } from './whereabouts'
 import { worldUniforms } from './worldUniforms'
 
@@ -59,6 +61,16 @@ function OutdoorView() {
   return null
 }
 
+const materialsOf = (o: THREE.Object3D): THREE.Material[] => {
+  const m = (o as THREE.Mesh).material
+  return m ? (Array.isArray(m) ? m : [m]) : []
+}
+const texturesOf = (m: THREE.Material): THREE.Texture[] => {
+  const own = Object.values(m).filter((v): v is THREE.Texture => v instanceof THREE.Texture)
+  const uniforms = 'uniforms' in m ? Object.values((m as THREE.ShaderMaterial).uniforms).map((u) => u.value) : []
+  return [...own, ...uniforms.filter((v): v is THREE.Texture => v instanceof THREE.Texture)]
+}
+
 /** Any target will do: shaders drawn into one differ from those drawn straight to the screen */
 const offscreen = () => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType })
 
@@ -80,12 +92,14 @@ function useCurtainUp(stage: React.RefObject<THREE.Group | null>) {
     const target = postprocessing && sceneStore.getState().effects ? offscreen() : null
     const before = gl.getRenderTarget()
     gl.setRenderTarget(target)
-    const ready = gl.compileAsync(group, camera, scene)
+    const ready = shadersReady(gl, group, camera, scene)
     gl.setRenderTarget(before)
     target?.dispose()
     let gone = false
-    void ready.catch(() => {}).then(() => {
+    void ready.then(() => {
       if (gone) return
+      // Pictures go up to the graphics card now too, not on the first frame they are seen
+      group.traverse((o) => materialsOf(o).forEach((m) => texturesOf(m).forEach((t) => gl.initTexture(t))))
       wings.visible = true
       frames.current = 0
     })
@@ -120,6 +134,19 @@ export function Wilderness({ children }: { children?: React.ReactNode }) {
   )
 }
 
+/** The world, hidden while the rocket is out in space, which is drawn instead */
+function Earthbound({ children }: { children: React.ReactNode }) {
+  const away = useSceneStore((s) => s.voyage === 'space')
+  return (
+    <>
+      <group visible={!away}>
+        <Wilderness>{children}</Wilderness>
+      </group>
+      {away && <Space />}
+    </>
+  )
+}
+
 /** Everything behind the door. Out of sight until it is ready to be looked at. */
 export default function World() {
   const stage = useRef<THREE.Group>(null)
@@ -127,7 +154,7 @@ export default function World() {
     <group visible={false}>
       <group ref={stage}>
         <Suspense fallback={null}>
-          <Wilderness>
+          <Earthbound>
             <Footprints />
             <Lake />
             <group name="signpost">
@@ -143,7 +170,7 @@ export default function World() {
                 <Part />
               </group>
             ))}
-          </Wilderness>
+          </Earthbound>
           <CurtainUp stage={stage} />
         </Suspense>
       </group>

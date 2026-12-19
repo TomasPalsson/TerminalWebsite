@@ -10,4 +10,11 @@ await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval'
 const t = Date.now(); await p.keyboard.press('q'); await p.waitForTimeout(0); await p.evaluate(() => 0); await p.getByRole('button', { name: 'Outside' }).click(); await p.waitForFunction(() => /\d+\/12 lights/.test(document.body.innerText), null, { timeout: 90000 }); console.log('door:', Date.now() - t, 'ms, long tasks', await p.evaluate(() => JSON.stringify(__long)))
 const { profile } = await cdp.send('Profiler.stop'); const self = new Map(), dt = profile.timeDeltas, byId = new Map(profile.nodes.map(n => [n.id, n])), parent = new Map(); profile.nodes.forEach(n => n.children?.forEach(k => parent.set(k, n.id)))
 profile.samples.forEach((id, i) => { const n = byId.get(id); const k = `${n.callFrame.functionName || '(anon)'} ${n.callFrame.url.split('/').pop()}:${n.callFrame.lineNumber}:${n.callFrame.columnNumber}`; self.set(k, (self.get(k) || 0) + dt[i] / 1000) })
-;[...self].sort((a, b) => b[1] - a[1]).slice(0, 22).forEach(([k, v]) => console.log(v.toFixed(0).padStart(6), 'ms', k)); await b.close()
+;[...self].sort((a, b) => b[1] - a[1]).slice(0, 22).forEach(([k, v]) => console.log(v.toFixed(0).padStart(6), 'ms', k))
+// INCLUSIVE=1: time spent in each function and everything it called (our own chunks only), to find the builders
+if (process.env.INCLUSIVE) {
+  const total = new Map(), name = n => `${n.callFrame.functionName || '(anon)'} ${n.callFrame.url.split('/').pop()}:${n.callFrame.lineNumber}:${n.callFrame.columnNumber}`
+  profile.samples.forEach((id, i) => { const seen = new Set(); for (let n = byId.get(id); n; n = byId.get(parent.get(n.id))) { if (!n.callFrame.url.includes('/chunks/')) continue; const k = name(n); if (!seen.has(k)) { seen.add(k); total.set(k, (total.get(k) || 0) + dt[i] / 1000) } } })
+  console.log('--- inclusive'); ;[...total].sort((a, b) => b[1] - a[1]).slice(0, 40).forEach(([k, v]) => console.log(v.toFixed(0).padStart(6), 'ms', k))
+}
+await b.close()
