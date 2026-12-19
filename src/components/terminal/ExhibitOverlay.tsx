@@ -116,6 +116,8 @@ export function WalkHud() {
   const outside = useSceneStore((s) => s.place === 'world')
   const locked = useSceneStore((s) => s.pointerLocked)
   const cardOpen = useSceneStore((s) => s.focusedExhibit !== null)
+  // The map outdoors covers the view, and its last line would lie on this one on a small phone
+  const map = useSceneStore((s) => s.map && s.place === 'world')
   if (!walk) return null
   const target = pointed ?? exhibits.find((e) => e.id === near)?.title
   return (
@@ -137,10 +139,12 @@ export function WalkHud() {
           <span className="text-terminal">[E]</span> {target}
         </div>
       )}
-      <div className="absolute bottom-4 left-1/2 -translate-x-1/2 px-3 py-1.5 font-mono text-[10px] text-gray-400 bg-black/70 border border-neutral-800 rounded-full whitespace-nowrap">
-        <Footprints size={10} className="inline mr-1 text-terminal" />
-        {touch ? 'left thumb walks · right thumb looks' : `WASD move · shift run · space jump · E use${outside ? ' · F snowball · M map' : ' · hold to pick up, let go to throw'} · Esc terminal`}
-      </div>
+      {!map && (
+        <div className="absolute bottom-4 left-1/2 -translate-x-1/2 px-3 py-1.5 font-mono text-[10px] text-gray-400 bg-black/70 border border-neutral-800 rounded-full whitespace-nowrap">
+          <Footprints size={10} className="inline mr-1 text-terminal" />
+          {touch ? 'left thumb walks · right thumb looks' : `WASD move · shift run · space jump · E use${outside ? ' · F snowball · M map' : ' · hold to pick up, let go to throw'} · Esc terminal`}
+        </div>
+      )}
     </div>
   )
 }

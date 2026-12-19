@@ -21,6 +21,7 @@ import { SceneToolbar } from './SceneToolbar'
 import { SceneStatusBar } from './SceneStatusBar'
 import { TouchControls } from './TouchControls'
 import { useSceneBoot } from './useSceneBoot'
+import { useTooSlow } from './useTooSlow'
 import { useTouchDevice } from './useTouchDevice'
 
 /** Covers the scene until its assets are in */
@@ -39,13 +40,15 @@ function LoadingOverlay({ progress }: { progress: number }) {
 
 /** Offered once the lightest setting still crawls, e.g. without any graphics card */
 function SlowHint() {
-  const tooSlow = useSceneStore((s) => s.quality === 'minimal' && s.fps > 0 && s.fps < 15)
-  // Outdoors the top row is the lights, the map and the way back to the terminal, and under it what the terminal says
-  // across the width of a phone: there it sits between the thumbs, over the hint at the bottom, on every screen
+  const tooSlow = useTooSlow()
+  const touch = useTouchDevice()
+  // Outdoors the top row is the lights, the map and the way back to the terminal, and under it what the terminal says;
+  // with a mouse the link sits low in the middle, over nothing that is played
   const outdoors = useSceneStore((s) => s.place === 'world')
   // The map would lie under it
   const map = useSceneStore((s) => s.map && s.place === 'world')
-  if (!tooSlow || map) return null
+  // On a phone outdoors the low middle is where the left thumb starts the stick: the top row offers it instead
+  if (!tooSlow || map || (touch && outdoors)) return null
   return (
     <a
       href="/terminal"
@@ -102,7 +105,9 @@ export default function TerminalCanvas() {
   const effects = useSceneStore((s) => s.effects)
   const sound = useSceneStore((s) => s.sound)
   const touch = useTouchDevice()
-  // A phone held sideways is too short for the bars and the world both: outside, the world gets the whole height
+  // A phone held sideways is too short for the bars and the world both: outside, the world gets the whole height.
+  // The command line and the tour are put away outside on every phone: walking keys keep typing from the terminal
+  // there, the tour flies round the room, and the HUD's own Terminal button is the way back in
   const outdoors = useSceneStore((s) => s.place === 'world' && s.walk)
   const bars = outdoors ? 'contents [@media(max-height:500px)]:hidden' : 'contents'
   const playClick = useKeyClick(sound)
@@ -134,7 +139,7 @@ export default function TerminalCanvas() {
           <SlowHint />
         </div>
         <div className={bars}>
-          {touch && <TouchControls />}
+          {touch && !outdoors && <TouchControls />}
           <SceneStatusBar />
         </div>
       </div>

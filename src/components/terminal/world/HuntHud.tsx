@@ -78,19 +78,30 @@ function usePings(warmth: number) {
   }, [])
 }
 
-/** One line in the terminal's voice: what the hunt has to say, or else the hint of the light that is near; a ticked note goes quietly under it */
+/** How wide the line and its note may be: on a phone on its side, the left 56%, clear of the buttons on the right */
+const LINE_WIDTH = 'max-w-[85vw] [@media(max-height:500px)]:max-w-[56vw] [@media(min-width:640px)_and_(min-height:501px)]:max-w-md'
+
+/**
+ * One line in the terminal's voice: what the hunt has to say, or else the hint of the light that is near; a ticked
+ * note goes quietly under it. Both step aside while the closing card or the map is up, which would lie on them on a
+ * short screen (the map's own notes show what was ticked).
+ */
 function HuntLine({ hint }: { hint: string | null }) {
   const line = useHuntNews((n) => n.line)
   const nonce = useHuntNews((n) => n.nonce)
   const note = useHuntNews((n) => n.note)
-  const text = line ?? hint
+  const ending = useHuntNews((n) => n.ending)
+  const map = useSceneStore((s) => s.map)
+  const aside = ending || map
+  const text = aside ? null : (line ?? hint)
+  if (map) return null
   return (
     <div className="basis-full flex flex-col items-start gap-1">
-      <p key={line ? nonce : 'hint'} className={`max-w-[85vw] sm:max-w-md px-3 py-1.5 font-mono text-xs sm:text-sm text-gray-200 bg-black/70 border border-neutral-800 rounded-sm transition-opacity duration-700 ${text ? 'opacity-100' : 'opacity-0'}`}>
+      <p key={line ? nonce : 'hint'} className={`${LINE_WIDTH} px-3 py-1.5 font-mono text-xs sm:text-sm text-gray-200 bg-black/70 border border-neutral-800 rounded-sm transition-opacity duration-700 ${text ? 'opacity-100' : 'opacity-0'}`}>
         <span className="text-terminal">&gt; </span>
         {text ?? ''}
       </p>
-      {note && <p className="max-w-[85vw] sm:max-w-md px-3 py-1 font-mono text-xs text-gray-300 bg-black/70 border border-neutral-800 rounded-sm">{note}</p>}
+      {note && !aside && <p className={`${LINE_WIDTH} px-3 py-1 font-mono text-xs text-gray-300 bg-black/70 border border-neutral-800 rounded-sm`}>{note}</p>}
     </div>
   )
 }
@@ -109,13 +120,16 @@ export function HotEdge({ warmth }: { warmth: number }) {
   )
 }
 
+/** The closing card on a phone on its side: where it stands, and how it is packed */
+const SIDEWAYS_CARD = ['[@media(max-height:500px)]:top-14', '[@media(max-height:500px)]:max-w-lg [@media(max-height:500px)]:gap-1 [@media(max-height:500px)]:py-2'] as const
+
 /** Seconds the closing card stays up unless put away */
 const CARD = 16
 
 /** The closing moment: what was done, kept light, the best time, and an invitation to stay or go again */
 function EndCard() {
   const ending = useHuntNews((n) => n.ending)
-  // The map's own start-over answers R while it is open
+  // The map would lie under it and has its own start-over (which answers R): the card steps aside while it is open
   const map = useSceneStore((s) => s.map)
   const [lines, setLines] = useState<string[]>([])
   useEffect(() => {
@@ -127,12 +141,14 @@ function EndCard() {
       clearTimeout(timer)
     }
   }, [ending])
-  if (!ending || !lines.length) return null
+  if (!ending || !lines.length || map) return null
   const [title, score, best, invite] = lines
   return (
-    <div className="absolute inset-x-4 top-[30%] flex justify-center">
-      <div className="flex flex-col items-center gap-2 max-w-md px-6 py-4 font-mono text-center bg-black/80 border border-terminal/50 rounded-lg shadow-lg">
-        <p className="text-lg sm:text-2xl text-terminal">{title}</p>
+    // Under the top row on a narrow phone, where 30% down it would reach the walking hint at the bottom; on a phone on
+    // its side wider, tighter and just under the top row, or it runs off the bottom
+    <div className={`absolute inset-x-4 top-[30%] [@media(max-width:639px)_and_(min-height:501px)]:top-24 ${SIDEWAYS_CARD[0]} flex justify-center`}>
+      <div className={`flex flex-col items-center gap-2 max-w-md px-6 py-4 ${SIDEWAYS_CARD[1]} font-mono text-center bg-black/80 border border-terminal/50 rounded-lg shadow-lg`}>
+        <p className="text-lg [@media(min-width:640px)_and_(min-height:501px)]:text-2xl text-terminal">{title}</p>
         <p className="text-sm text-gray-200">{score}</p>
         <p className="text-xs sm:text-sm text-gray-300">{best}</p>
         <p className="text-xs sm:text-sm text-gray-500">{invite}</p>
@@ -140,7 +156,7 @@ function EndCard() {
           <button onClick={() => showEnding(false)} className="pointer-events-auto inline-flex items-center gap-2 px-4 py-2 font-mono text-xs sm:text-sm transition rounded-sm text-terminal hover:bg-terminal hover:text-black">
             keep wandering
           </button>
-          <StartOver keyed={!map} label="start over" />
+          <StartOver label="start over" />
         </div>
       </div>
     </div>

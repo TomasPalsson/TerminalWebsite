@@ -11,7 +11,7 @@ Pictures land in `shots/`. Set `CHROME=/path/to/chrome` if Chrome is not install
 | Script | What it does |
 |---|---|
 | `outside.mjs` | A whole visit: door, walk, jump, snowballs, map, 12 lights (near misses with a snowball told to come closer), storm, closing card with the best time, start over, sledge, home (`WAIT=ms` a light on a slow machine) |
-| `phoneworld.mjs`, `phonegame.mjs` | Outside and the games on an emulated phone (`SLOW=4` for a slow one); phoneworld cracks the lake's ice with the Jump button, tolls the bell and reports any button over the HUD (`DEVICE='iPhone SE landscape'`, `SHOTS=prefix`) |
+| `phoneworld.mjs`, `phonegame.mjs` | Outside and the games on an emulated phone (`SLOW=4` for a slow one); phoneworld plays the whole hunt with the thumbs (stick, look drag, Jump, snowball and use buttons; getting to each place and waiting out the geyser are teleports, and it says so), photographs the HUD at its busiest (hint, hot edge, use prompt, note, closing card, the map's two tabs) and lists anything on the screen lying on anything else (`DEVICE='iPhone SE landscape'`, `SHOTS=prefix`) |
 | `film.mjs` | All 20 shots, and how far each is from the beat |
 | `leave.mjs` | Every way back from walking; `unlock` is what Esc does in a real browser |
 | `everything.mjs` | Touches every thing indoors, starts every game |

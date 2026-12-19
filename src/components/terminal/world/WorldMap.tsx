@@ -1,9 +1,9 @@
 'use client'
 
-import React, { useEffect, useRef } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { useSceneStore } from '../sceneStore'
 import { HIDDEN_LIGHTS } from './lightHunt'
-import { MapNotes } from './MapNotes'
+import { MapNotes, useNotesDone } from './MapNotes'
 import { SIGHTS } from './sights'
 import { StartOver } from './StartOver'
 import { PLACES, SEA_LEVEL, groundAt, slopeAt, type PlaceId } from './terrain'
@@ -99,9 +99,36 @@ function drawMap(ctx: CanvasRenderingContext2D, here: PlaceId | null, lights: st
   ctx.restore()
 }
 
+/** Small screens (a phone either way up) show the map or the notes, one at a time, chosen by two tabs */
+const SMALL_ONLY = 'hidden max-sm:flex [@media(max-height:500px)]:flex'
+/** Put away on a narrow phone held upright, and on a phone on its side */
+const OFF_UPRIGHT = '[@media(max-width:639px)_and_(min-height:501px)]:hidden'
+const OFF_SIDEWAYS = '[@media(max-height:500px)]:hidden'
+const OFF_ON_SMALL = `${OFF_UPRIGHT} ${OFF_SIDEWAYS}`
+
+type Tab = 'map' | 'notes'
+
+/** The two tabs over a small screen's map: the paper, or the notes with their count */
+function Tabs({ tab, onTab }: { tab: Tab; onTab: (tab: Tab) => void }) {
+  const [done, all] = useNotesDone()
+  const style = (on: boolean) =>
+    `pointer-events-auto inline-flex items-center gap-2 px-4 py-2 font-mono text-sm transition rounded-sm ${on ? 'bg-terminal text-black' : 'text-terminal hover:bg-terminal hover:text-black'}`
+  return (
+    <div role="tablist" className={`${SMALL_ONLY} [@media(max-height:500px)]:flex-col shrink-0 gap-1 p-1 bg-black/70 border border-terminal/50 rounded-sm`}>
+      <button role="tab" aria-selected={tab === 'map'} className={style(tab === 'map')} onClick={() => onTab('map')}>
+        map
+      </button>
+      <button role="tab" aria-selected={tab === 'notes'} className={style(tab === 'notes')} onClick={() => onTab('notes')}>
+        notes {done}/{all}
+      </button>
+    </div>
+  )
+}
+
 export function WorldMap({ here }: { here: PlaceId | null }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const lights = useSceneStore((s) => s.lights)
+  const [tab, setTab] = useState<Tab>('map')
   useEffect(() => {
     const ctx = canvas.current?.getContext('2d')
     if (!ctx) return
@@ -110,17 +137,28 @@ export function WorldMap({ here }: { here: PlaceId | null }) {
     const timer = setInterval(draw, 100)
     return () => clearInterval(timer)
   }, [here, lights])
+  const [onMap, onNotes] = [tab === 'notes' ? OFF_ON_SMALL : '', tab === 'map' ? OFF_ON_SMALL : '']
+  // The credits go with the notes on an upright phone, and beside the paper on one on its side, where it is wide
+  const credits = tab === 'map' ? OFF_UPRIGHT : OFF_SIDEWAYS
   return (
-    // A phone on its side is short: the note goes beside the map rather than under it, so the map can be taller, and
-    // the map stays under the top row, whose Map button closes it
-    <div className="absolute inset-0 flex flex-col [@media(max-height:500px)]:flex-row items-center justify-center gap-2 p-4 [@media(max-height:500px)]:pt-14">
-      <canvas ref={canvas} width={SIZE} height={SIZE} className="max-w-full min-h-0 max-h-full aspect-square border border-terminal/50 rounded-lg shadow-lg" />
-      {/* On a plate of its own, or it cannot be read against the snow; narrow on a phone */}
-      <p className="max-w-[64%] sm:max-w-md px-3 py-1.5 font-mono text-xs text-center text-gray-300 bg-black/70 border border-neutral-800 rounded-sm">
-        Animals and recordings by other people: type <span className="text-terminal">credits</span> in the terminal
-      </p>
-      <MapNotes />
-      {lights.length > 0 && <StartOver />}
+    // Under the top row, whose Map button closes it. A big screen has the paper, the notes and the credits in a
+    // column; a phone has one tab at a time, so the paper is as big as the screen allows; on its side the tabs and
+    // everything else go side by side, as the screen is short
+    <div className="flex-1 min-h-0 flex flex-col [@media(max-height:500px)]:flex-row items-center justify-center gap-2 p-4 [@media(max-height:500px)]:p-2">
+      <Tabs tab={tab} onTab={setTab} />
+      <div className="flex-1 min-h-0 min-w-0 max-w-full self-stretch flex flex-col [@media(max-height:500px)]:flex-row items-center justify-center gap-2">
+        <canvas ref={canvas} width={SIZE} height={SIZE} className={`max-w-full min-h-0 max-h-full aspect-square border border-terminal/50 rounded-lg shadow-lg ${onMap}`} />
+        <MapNotes className={onNotes} />
+        {/* On a plate of its own, or it cannot be read against the snow */}
+        <p className={`max-w-full sm:max-w-md px-3 py-1.5 font-mono text-xs text-center text-gray-300 bg-black/70 border border-neutral-800 rounded-sm ${credits}`}>
+          Animals and recordings by other people: type <span className="text-terminal">credits</span> in the terminal
+        </p>
+        {lights.length > 0 && (
+          <div className={onNotes}>
+            <StartOver />
+          </div>
+        )}
+      </div>
     </div>
   )
 }

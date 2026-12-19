@@ -177,6 +177,35 @@ lists the makers (also `public/models/CREDITS.md`, `public/audio/world/CREDITS.m
   thumb. On an iPhone SE upright the "Running slowly?" link lies where the left thumb starts the stick (the script's
   walk there did not move), the map leaves no room for its own picture under the notes, and on a phone on its side
   the "use" button (what is pointed at) can still cover the line's note for a moment.
+- **Fourteenth wave (small phones)**: the hunt laid out for phones, an iPhone SE first. The "Running slowly?" link
+  lay where the left thumb starts the stick and took the touch: on a phone outdoors it is a "slow? 2D terminal" pill
+  in the top row (`SlowLink` in `WorldHud.tsx`, `useTooSlow.ts`; with a mouse it stays low in the middle); a stick
+  drag from where it was now walks 1.8 to 1.9 m on every phone tried. The command line and Tour bar under the view are
+  put away while walking outside on any phone (every key is swallowed by the walk there, Tour flies round the room,
+  and the HUD's Terminal pill is the way back; they come back indoors): the view gains about 60 px (iPhone SE
+  381 to 440 px tall, Pixel 7 652 to 711). The top row and the map are one column, so the map always starts under the
+  row however many lines it wraps to; on a phone (narrower than 640 px or shorter than 500) the map has two tabs,
+  "map" (the paper alone, as big as it goes: iPhone SE 270 px, was 220 with no room for its notes; Pixel 7 380; SE on
+  its side 210, was 140) and "notes n/7" (the notes, the credits and "start the hunt over"; on its side the credits
+  sit beside the paper instead), `Tabs` in `WorldMap.tsx`, tested in `WorldMap.test.tsx`; a big screen is as before.
+  On a phone on its side the line and its note keep to the left 56% and the use button to the right 36%; on a phone a
+  place's name comes up in the HUD's column under the line and its note instead of over the view (on an upright SE
+  the name at 18% lay on the line, on its side at 42% on the note). The line, its note, the walking hint and the
+  slow pill step aside while the map is open; the line, the note and the thumb buttons while the closing card is up,
+  and the card itself while the map is open (on the desktop it lay over the map); the card sits under the top row on
+  an upright phone and is packed tighter just under it on one on its side, where it ran off the bottom.
+  `phoneworld.mjs` now plays the whole hunt with the thumbs: the stick held forward walks up to all seven lights that
+  are only found (from 3.6 m, the first from 6 m), Jump cracks the lake's ice, the use button tolls the bell, turns
+  the telescope and starts the sledge, a look drag turns onto the tree's light and the snowball button knocks it down;
+  getting to each place, the 5 m pitch for the tree and waiting out the geyser are teleports, and it says so. It
+  photographs the HUD at its busiest (hint, hot edge, use prompt, note, closing card, map tab, notes tab) and lists
+  anything on the screen lying on anything else or off it (top row, line, note, thumb buttons, walking hint, card,
+  map parts, slow link). On the final tree: Pixel 7, iPhone SE and iPhone SE on its side all reach twelve lights and
+  the closing card with nothing on anything at any of those moments.
+  Still rough: the "noted:" line lives about two seconds, so on the SE on its side the screenshot (one frame a second)
+  missed it although the page had it; the walking hint at the bottom stays up all visit; the status bar (camera
+  presets of the room, fps) still takes a row under the view on an upright phone; nothing was tried on a real phone,
+  a notch or Safari's toolbars.
 - **Before deploying**: nothing left to do by hand. Production still serves glb, mp3 and webp as immutable for a
   year under unhashed names, so every baked file the world fetches is now asked for as `name?v=<hash of its bytes>`
   (`src/utils/assetVersions.ts`; table written by `node scripts/asset-versions.mjs`, which `npm run build` runs first

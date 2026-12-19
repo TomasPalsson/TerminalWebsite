@@ -230,9 +230,16 @@ The hunt is the game outside, and it should stay quiet: one line of the terminal
 - **Thumbs**: on a phone the right thumb has round buttons over the look area (`ThumbButtons` in `WorldHud.tsx`):
   what is pointed at (when something is), and under it a snowball and Jump side by side, Jump in the corner. Jump goes
   off on the press (`jump` in `wishes.ts`, read by `useStride` as Space is, buffered in the air the same way), so the
-  lake's ice is cracked by jumping on a phone too. They sit above the hint at the bottom and the "Running slowly?"
-  link (`bottom-24`; on a phone on its side 48 px and lower, under the line's note) and are put away while the map is open, whose notes take the right-hand side of a phone on its
-  side; `recheck/phoneworld.mjs` reports anything a button covers (`DEVICE=` Pixel 7, iPhone SE, either way up).
+  lake's ice is cracked by jumping on a phone too. They sit at `bottom-24` (on a phone on its side 48 px and lower)
+  and are put away while the map is open. Below the top row nothing that takes a touch lies on the left 45% of the
+  view, which is the stick: on a phone the "slow? 2D terminal" link is a pill in the top row (`SlowLink`; with a mouse it stays low in
+  the middle, `SlowHint` in `TerminalCanvas.tsx`), and the command line and Tour bar under the view are put away
+  while walking outside (every key is the walk's there, and the tour flies round the room; the Terminal pill is the
+  way back). On a phone on its side the line and its note keep to the left 56% and what is pointed at to the right
+  36%, so they sit side by side; on a phone a place's name comes up in the same column under the line and its note
+  (with a mouse it stays big over the view). The line and its note
+  step aside while the closing card or the map is up. `recheck/phoneworld.mjs` plays the whole hunt with the thumbs
+  and reports anything on the screen lying on anything else (`DEVICE=` Pixel 7, iPhone SE, either way up).
 - **Throwing on a phone**: a target with `assist` (the tree's light, the ice) catches a throw within 0.2 radians of it
   on a phone (0.07 with a mouse): the ball is sent on the arc that lands on it (`assistAim`).
 - **Catching one**: a thin ring in the light's two colours opens round it on the screen, it flies off the way the
@@ -248,14 +255,15 @@ The hunt is the game outside, and it should stay quiet: one line of the terminal
   (`huntRecord.ts`, kept in `localStorage` beside the found ids); place names wait while it is up.
 - **Best time** (`finishHunt`, `best` in `huntRecord.ts`; `bestLine` in `huntRules.ts`): finishing keeps the fewest
   seconds any hunt took. The closing card says it quietly (kept, beaten, or still standing) and offers "start over"
-  beside "keep wandering" (`StartOver.tsx`, asked twice, R on a keyboard; the card's gives R to the map's while the
-  map is open); the notes under the map show the best and this hunt's time. Starting over keeps the best.
+  beside "keep wandering" (`StartOver.tsx`, asked twice, R on a keyboard; the card steps aside while the map is open,
+  which has its own); the notes under the map show the best and this hunt's time. Starting over keeps the best.
 - **Sounds, measured**: rendered off line and weighed A-weighted (`scripts/recheck/huntsound.mjs`, which also
   writes them as WAVs): pings -42 dB(A) at the edge of the range to -34 hot, 880 to 1760 Hz; the catch chime -29 to
   -25, G major pentatonic from G4 and in tune; the ice's crack -29 and its break -25; the bell -25. Nothing peaks
   above -9 dBFS.
 - **Notes** (`huntNotes.ts`, `huntNotesLive.ts`, `MapNotes.tsx`): small things to do besides the hunt, listed under
-  the map and kept in `localStorage` (`terminal3d-notes`): pet five of the eight kinds of animal, ride the sledge, toll the bell,
+  the map (on a phone, either way up, the map and the notes are two tabs over the map, the notes' with their count:
+  `Tabs` in `WorldMap.tsx`; the paper and the credits are one tab, the notes and "start the hunt over" the other) and kept in `localStorage` (`terminal3d-notes`): pet five of the eight kinds of animal, ride the sledge, toll the bell,
   see the geyser blow, throw 20 snowballs, catch a yule lad at his mischief (in season), get into the hot spring.
   They are ticked by what touches say (every touch is told to `touchHeard` in `touch/touches.ts`), by throws, by the
   geyser seen from near and by a lad frozen under a stare; when one is ticked a quieter line goes under the

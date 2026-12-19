@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { ArrowUp, ChevronsUp, Map as MapIcon, Snowflake, Sparkles } from 'lucide-react'
 import { useSceneStore, sceneStore } from '../sceneStore'
 import { touchAimed } from '../touch/TouchWorld'
+import { useTooSlow } from '../useTooSlow'
 import { useTouchDevice } from '../useTouchDevice'
 import { HotEdge, Hunt, HuntEnding, endTrip, sinceFind } from './HuntHud'
 import { useHuntNews } from './huntNews'
@@ -35,8 +36,15 @@ function useWhereabouts() {
   return here
 }
 
-/** The name of a place, on the way in; held back while the hunt's closing card is up */
-function PlaceName({ place }: { place: PlaceId | null }) {
+/** Where a place's name goes: big over the view with a mouse; on a phone in the HUD's own column, under the line and
+ * its note, so on a small screen it can lie on neither (on its side within the left 56%, clear of the buttons) */
+const NAME_AT = {
+  over: 'absolute inset-x-0 top-[18%] text-2xl sm:text-4xl',
+  column: 'basis-full [@media(max-height:500px)]:basis-[56vw] text-xl',
+} as const
+
+/** The name of a place, on the way in; held back while the hunt's closing card is up, and hidden while the map is */
+function PlaceName({ place, at, hidden = false }: { place: PlaceId | null; at: keyof typeof NAME_AT; hidden?: boolean }) {
   const ending = useHuntNews((n) => n.ending)
   const [named, setShown] = useState<PlaceId | null>(null)
   const shown = ending ? null : named
@@ -52,7 +60,7 @@ function PlaceName({ place }: { place: PlaceId | null }) {
     }
   }, [place])
   return (
-    <p className={`absolute inset-x-0 top-[18%] text-center font-mono text-2xl sm:text-4xl text-white drop-shadow-lg transition-opacity duration-1000 ${shown ? 'opacity-100' : 'opacity-0'}`}>
+    <p className={`${NAME_AT[at]} ${hidden ? 'hidden' : ''} text-center font-mono text-white drop-shadow-lg transition-opacity duration-1000 ${shown ? 'opacity-100' : 'opacity-0'}`}>
       {shown && PLACES[shown].name}
     </p>
   )
@@ -109,8 +117,9 @@ function Lights({ bearing, metres, needle: out }: { bearing: number; metres: num
 
 /**
  * What thumbs need besides the stick: use, and side by side under the right thumb a snowball and Jump (in the
- * corner). Jump goes on the press, not the release, or it comes late. Over the hint at the bottom and the slow-machine
- * link, under the line at the top, even on a phone as small as an iPhone SE either way up.
+ * corner). Jump goes on the press, not the release, or it comes late. Under the line at the top, even on a phone as
+ * small as an iPhone SE either way up; on its side the line keeps to the left 56% and what is pointed at to the right
+ * 36%, so a long name and a wrapped note sit side by side instead of on each other.
  */
 function ThumbButtons() {
   const label = useSceneStore((s) => s.pointedAt)
@@ -120,7 +129,7 @@ function ThumbButtons() {
     // A phone on its side is short: smaller buttons, lower, so the line and its note at the top stay clear
     <div className="absolute right-4 bottom-24 [@media(max-height:500px)]:bottom-20 flex flex-col items-end gap-3">
       {label && (
-        <button className={`${button} px-4 py-3 text-xs max-w-[60vw]`} onPointerDown={(e) => e.stopPropagation()} onClick={() => touchAimed()}>
+        <button className={`${button} px-4 py-3 text-xs max-w-[60vw] [@media(max-height:500px)]:max-w-[36vw]`} onPointerDown={(e) => e.stopPropagation()} onClick={() => touchAimed()}>
           {label}
         </button>
       )}
@@ -143,6 +152,20 @@ function ThumbButtons() {
   )
 }
 
+/**
+ * The way to the 2D terminal for a phone that crawls, in the top row: low in the middle, where it is with a mouse, it
+ * lay where the left thumb starts the stick and took the touch from it.
+ */
+function SlowLink() {
+  const tooSlow = useTooSlow()
+  if (!tooSlow) return null
+  return (
+    <a href="/terminal" className={`${PILL} pointer-events-auto border-terminal/50 text-terminal transition hover:bg-terminal hover:text-black`}>
+      slow? 2D terminal
+    </a>
+  )
+}
+
 /** Everything written over the world outside */
 export function WorldHud() {
   const indoors = useSceneStore((s) => s.place === 'room')
@@ -157,28 +180,35 @@ export function WorldHud() {
 function Outside() {
   const touch = useTouchDevice()
   const map = useSceneStore((s) => s.map)
+  const ending = useHuntNews((n) => n.ending)
   const here = useWhereabouts()
   return (
     <div className="absolute inset-0 z-20 pointer-events-none">
       <HotEdge warmth={warmth(here.metres)} />
-      <PlaceName place={here.place} />
-      <div className="absolute left-4 right-4 top-4 flex flex-wrap items-center gap-2">
-        <Lights bearing={here.bearing} metres={here.metres} needle={here.needle} />
-        <button onClick={() => sceneStore.toggle('map')} className={`${PILL} pointer-events-auto transition hover:text-terminal`}>
-          <MapIcon size={12} className="text-terminal" />
-          Map{!touch && ' (M)'}
-        </button>
-        {touch && (
-          <button onClick={() => void travel('room', false)} className={`${PILL} pointer-events-auto transition hover:text-terminal`}>
-            Terminal
+      {!touch && <PlaceName place={here.place} at="over" />}
+      {/* The top row, and the map under it however many rows the row wraps to on a narrow phone */}
+      <div className="absolute inset-0 flex flex-col">
+        <div className="flex flex-wrap items-center gap-2 px-4 pt-4">
+          <Lights bearing={here.bearing} metres={here.metres} needle={here.needle} />
+          <button onClick={() => sceneStore.toggle('map')} className={`${PILL} pointer-events-auto transition hover:text-terminal`}>
+            <MapIcon size={12} className="text-terminal" />
+            Map{!touch && ' (M)'}
           </button>
-        )}
-        <Hunt warmth={warmth(here.metres)} hint={here.hint} />
+          {touch && (
+            <button onClick={() => void travel('room', false)} className={`${PILL} pointer-events-auto transition hover:text-terminal`}>
+              Terminal
+            </button>
+          )}
+          {/* Room for the map, as with a mouse */}
+          {touch && !map && <SlowLink />}
+          <Hunt warmth={warmth(here.metres)} hint={here.hint} />
+          {touch && <PlaceName place={here.place} at="column" hidden={map} />}
+        </div>
+        {map && <WorldMap here={here.place} />}
       </div>
       <HuntEnding />
-      {/* The map covers the view, and its notes take the right-hand side when the phone is on its side */}
-      {touch && !map && <ThumbButtons />}
-      {map && <WorldMap here={here.place} />}
+      {/* The map covers the view, and the closing card on a small phone reaches down to where they are */}
+      {touch && !map && !ending && <ThumbButtons />}
     </div>
   )
 }
